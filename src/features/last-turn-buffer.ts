@@ -43,6 +43,8 @@ export class LastTurnBuffer {
     this.subscriptions.push(
       this.events.on('audio:chunk', (chunk) => {
         if (!chunk.bytes.length || chunk.sampleRate <= 0) return;
+        // A turn has one rate. Another one means other audio (a sample phrase after an answer): the replay would get the wrong pitch.
+        if (this.chunks.length > 0 && chunk.sampleRate !== this.sampleRate) this.clear();
         const chunkSec = chunk.bytes.byteLength / 2 / chunk.sampleRate;
         if (this.durationSec + chunkSec > this.maxSeconds) {
           console.warn('[LastTurnBuffer] Turn length limit reached — clearing the buffer.');

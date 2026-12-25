@@ -110,6 +110,7 @@ vi.mock('../src/audio/audio-engine', () => ({
     hardStop = vi.fn();
     getEpoch = vi.fn(() => 0);
     getTailTime = vi.fn(() => 0);
+    hasPendingAudio = vi.fn(() => false);
     getActiveNodesCount = vi.fn(() => 0);
     unlock = vi.fn(async () => undefined);
     // Like the real engine: it owns the context it created and closes it on dispose.

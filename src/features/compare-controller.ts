@@ -1,6 +1,10 @@
 /**
  * CompareController (Phase 11, 11-05, Pattern 5): sequential A/B comparison on the last turn.
  *
+ * Track A is the track that is heard first, whatever its source; `CompareResultEvent.order` names the sources.
+ * A2F is asked before the first sound, so nothing plays when the server does not answer, and no pause between
+ * the tracks gives away which one had to wait for it.
+ *
  * Fairness: both tracks play EXACTLY the same PCM from LastTurnBuffer; the A2F track sends
  * the same buffer to `/predict` (encodeWav).
  *
@@ -19,6 +23,9 @@ import { AppEvents, CompareResultEvent } from '../app/app-types';
 import { t } from '../app/copy';
 
 export type CompareState = 'idle' | 'ready' | 'predicting' | 'playing-a' | 'playing-b' | 'done' | 'error';
+
+/** The state while a track is heard: its place in the order, not its source. */
+type TrackState = Extract<CompareState, 'playing-a' | 'playing-b'>;
 
 export interface CompareControllerDeps {
   buffer: LastTurnBuffer;
@@ -107,28 +114,20 @@ export class CompareController {
 
     try {
       if (!this.isCurrent(token)) return true;
-      let a2f: A2fPrepared | null = null;
-      if (liveFirst) {
-        await this.playLive(turn, token, face);
+      const a2f = await this.ensureA2f(turn, token);
+      if (!this.isCurrent(token)) return true;
+      if (!a2f) return false;
+      for (const slot of ['playing-a', 'playing-b'] as const) {
+        if (slot === 'playing-b') {
+          await this.sleep(liveDurationMs + 150);
+          if (!this.isCurrent(token)) return true;
+        }
+        const live = (slot === 'playing-a') === liveFirst;
+        if (live) await this.playLive(slot, turn, token, face);
+        else await this.playA2f(slot, turn, a2f, token, face);
         if (!this.isCurrent(token)) return true;
-        await this.sleep(liveDurationMs + 150);
-        if (!this.isCurrent(token)) return true;
-        a2f = await this.ensureA2f(turn, token);
-        if (!this.isCurrent(token)) return true;
-        if (!a2f) return false;
-        await this.playA2f(turn, a2f, token, face);
-      } else {
-        a2f = await this.ensureA2f(turn, token);
-        if (!this.isCurrent(token)) return true;
-        if (!a2f) return false;
-        await this.playA2f(turn, a2f, token, face);
-        if (!this.isCurrent(token)) return true;
-        await this.sleep(liveDurationMs + 150);
-        if (!this.isCurrent(token)) return true;
-        await this.playLive(turn, token, face);
       }
 
-      if (!this.isCurrent(token)) return true;
       await this.sleep(liveDurationMs + 150);
       if (!this.isCurrent(token)) return true;
       while (this.deps.audioEngine.hasPendingAudio()) {
@@ -137,17 +136,17 @@ export class CompareController {
         if (!this.isCurrent(token)) return true;
       }
 
-      const a2fDurationSec = a2f?.clip.frames.at(-1)?.timeSec ?? 0;
+      const a2fDurationSec = a2f.clip.frames.at(-1)?.timeSec ?? 0;
       const liveDurationSec = liveDurationMs / 1000;
       const result: CompareResultEvent = {
         order: liveFirst ? ['live', 'a2f'] : ['a2f', 'live'],
         blind,
         live: {},
         a2f: {
-          predictMs: a2f?.predictMs,
-          frames: a2f?.clip.frames.length,
-          fps: a2f?.clip.fps,
-          rtf: a2f && liveDurationSec > 0 ? a2f.predictMs / (liveDurationSec * 1000) : undefined,
+          predictMs: a2f.predictMs,
+          frames: a2f.clip.frames.length,
+          fps: a2f.clip.fps,
+          rtf: liveDurationSec > 0 ? a2f.predictMs / (liveDurationSec * 1000) : undefined,
         },
         partial: a2fDurationSec > 0 && liveDurationSec > 0 ? a2fDurationSec < 0.8 * liveDurationSec : undefined,
       };
@@ -208,8 +207,8 @@ export class CompareController {
   }
 
   // eslint-disable-next-line @typescript-eslint/require-await -- Promise-returning contract; async keeps a throw a rejection
-  private async playLive(turn: LastTurn, token: number, faceController: FaceController): Promise<void> {
-    this.setState('playing-a');
+  private async playLive(slot: TrackState, turn: LastTurn, token: number, faceController: FaceController): Promise<void> {
+    this.setState(slot);
     if (!this.isCurrent(token)) return;
     this.deps.audioEngine.hardStop();
     if (faceController.getAnimationMode() !== 'viseme') faceController.setAnimationMode('viseme');
@@ -255,8 +254,14 @@ export class CompareController {
   }
 
   // eslint-disable-next-line @typescript-eslint/require-await -- Promise-returning contract; async keeps a throw a rejection
-  private async playA2f(turn: LastTurn, prepared: A2fPrepared, token: number, faceController: FaceController): Promise<void> {
-    this.setState('playing-b');
+  private async playA2f(
+    slot: TrackState,
+    turn: LastTurn,
+    prepared: A2fPrepared,
+    token: number,
+    faceController: FaceController
+  ): Promise<void> {
+    this.setState(slot);
     if (!this.isCurrent(token)) return;
     this.deps.audioEngine.hardStop();
     let baseSec = 0;

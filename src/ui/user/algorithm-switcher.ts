@@ -15,6 +15,8 @@ const RUNNING_STATES = new Set(['ready', 'predicting', 'playing-a', 'playing-b']
 
 const A2F_PROBE_TIMEOUT_MS = 1500;
 
+const COMPARE_RECHECK_MS = 500;
+
 export function createAlgorithmSwitcher(): PanelDefinition {
   return {
     id: 'algorithm-switcher',
@@ -53,7 +55,8 @@ export function createAlgorithmSwitcher(): PanelDefinition {
       };
       refreshSegment();
 
-      // --- A2F availability (S13): advisory probe, never blocks a compare attempt
+      // --- A2F availability (S13): enabled until a comparison has failed; the probe never blocks a compare attempt.
+      // Nothing is asked when the page loads: few visitors compare, and a production build blocks the address.
       const a2fButtons = [...segmentButtons.entries()].filter(([id]) => services.animationSources.get(id)?.short === t('algo.nameA2f'));
       const probeA2fAlive = async (): Promise<boolean> => {
         if (typeof fetch !== 'function') return true;
@@ -70,18 +73,14 @@ export function createAlgorithmSwitcher(): PanelDefinition {
           window.clearTimeout(timer);
         }
       };
-      const refreshA2fAvailability = (): void => {
-        void probeA2fAlive().then((alive) => {
-          if (destroyed) return;
-          for (const [, button] of a2fButtons) {
-            const unavailable = !alive && !button.classList.contains('active');
-            button.disabled = unavailable;
-            button.title = unavailable ? t('algo.a2fUnavailable') : button.title;
-            button.classList.toggle('unavailable', unavailable);
-          }
-        });
+      const setA2fAvailable = (available: boolean): void => {
+        for (const [id, button] of a2fButtons) {
+          const unavailable = !available && !button.classList.contains('active');
+          button.disabled = unavailable;
+          button.title = unavailable ? t('algo.a2fUnavailable') : (services.animationSources.get(id)?.label ?? '');
+          button.classList.toggle('unavailable', unavailable);
+        }
       };
-      refreshA2fAvailability();
 
       // --- Compare A/B
       const compareButton = el('button', { className: 'btn btn-small', type: 'button', text: t('algo.compare') });
@@ -166,13 +165,18 @@ export function createAlgorithmSwitcher(): PanelDefinition {
         revealButton.classList.add('hidden');
       });
 
+      // Writes the line only when it is empty or holds its own text: a result or an interruption must stay readable.
       const refreshCompare = (): void => {
         const can = services.compare.canCompare();
         compareButton.disabled = !can;
-        if (!can && services.compare.getState() === 'idle') {
+        if (can && statusLine.textContent === t('algo.empty')) {
+          statusLine.textContent = '';
+        } else if (!can && services.compare.getState() === 'idle' && statusLine.textContent === '') {
           statusLine.textContent = t('algo.empty');
         }
       };
+      // The face, the sound and the buffer come to rest without an event.
+      const recheck = window.setInterval(refreshCompare, COMPARE_RECHECK_MS);
 
       const unsubSource = events.on('animation:source', () => refreshSegment());
       const unsubState = events.on('compare:state', (state) => {
@@ -193,7 +197,13 @@ export function createAlgorithmSwitcher(): PanelDefinition {
           highlight(state === 'playing-a' ? 0 : 1);
         } else {
           highlight(null);
-          if (state === 'error') refreshA2fAvailability();
+          if (state === 'done') setA2fAvailable(true); // the server has just answered
+          if (state === 'error') {
+            statusLine.textContent = ''; // the toast has said what happened
+            void probeA2fAlive().then((alive) => {
+              if (!destroyed) setA2fAvailable(alive);
+            });
+          }
           refreshCompare();
         }
       });
@@ -233,6 +243,7 @@ export function createAlgorithmSwitcher(): PanelDefinition {
       return {
         destroy(): void {
           destroyed = true;
+          window.clearInterval(recheck);
           unsubSource();
           unsubState();
           unsubResult();
