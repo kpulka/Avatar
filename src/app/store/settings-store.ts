@@ -40,6 +40,12 @@ const STUDIO_KEYS: ReadonlyArray<keyof StudioSettings> = ['agentId', 'a2fUrl', '
 
 const NOT_A_PROFILE = 'Import rejected: this file is not an avatar profile.';
 
+/** A group with values, none of which belongs to it. */
+function isForeignGroup(group: Record<string, unknown>, known: readonly string[]): boolean {
+  const keys = Object.keys(group);
+  return keys.length > 0 && !keys.some((key) => known.includes(key));
+}
+
 function cloneState(state: SettingsStateV1): SettingsStateV1 {
   return JSON.parse(JSON.stringify(state)) as SettingsStateV1;
 }
@@ -182,9 +188,9 @@ export class SettingsStore {
     // `schemaVersion` is a common name; an exported profile always has both groups.
     if (!isRecord(candidate.user) || !isRecord(candidate.studio)) return { ok: false, error: NOT_A_PROFILE };
     // Another program can use the same group names. A profile without any value stands for the defaults.
-    const keys = [...Object.keys(candidate.user), ...Object.keys(candidate.studio)];
-    const known: readonly string[] = [...USER_KEYS, ...STUDIO_KEYS];
-    if (keys.length > 0 && !keys.some((key) => known.includes(key))) return { ok: false, error: NOT_A_PROFILE };
+    if (isForeignGroup(candidate.user, USER_KEYS) || isForeignGroup(candidate.studio, STUDIO_KEYS)) {
+      return { ok: false, error: NOT_A_PROFILE };
+    }
 
     const previous = this.state;
     this.state = result.value;

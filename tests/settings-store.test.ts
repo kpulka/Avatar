@@ -483,6 +483,8 @@ describe('import of a profile (20-05)', () => {
     ['a file that only shares the version field', '{"schemaVersion":1,"name":"other"}'],
     ['groups that are not objects', '{"schemaVersion":1,"user":[],"studio":3}'],
     ['a foreign file with the same group names', '{"schemaVersion":1,"user":{"name":"Alice"},"studio":{"name":"Film"}}'],
+    ['known keys in the wrong group', '{"schemaVersion":1,"user":{"agentId":"foreign"},"studio":{}}'],
+    ['known keys in the wrong group, both', '{"schemaVersion":1,"user":{"agentId":"foreign"},"studio":{"volume":0.1}}'],
   ])('refuses %s and changes nothing', (_name, json) => {
     const storage = createMemoryStorage();
     const store = new SettingsStore(storage);
