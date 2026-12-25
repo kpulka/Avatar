@@ -64,7 +64,7 @@ describe('agent settings in the repository', () => {
   });
 
   it('leaves the storage time to the owner', () => {
-    // The placeholder is no number, so a copy without a decision is not accepted by the service.
+    // The placeholder is no number on purpose: nobody gets a storage time that he has not chosen.
     const days = agent().platform_settings.privacy.retention_days;
     expect(days === 'OWNER_CHOOSES_DAYS' || (typeof days === 'number' && Number.isInteger(days) && days > 0)).toBe(true);
   });
