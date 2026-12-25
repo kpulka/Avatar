@@ -79,7 +79,7 @@ Points 1 and 5 are not built. Their state is in `.planning/REQUIREMENTS.md` (ROB
 | Lip-sync drift when playing through the SDK (WebRTC) | high | medium | The PoC uses raw WSS: audio + alignment on one `AudioContext` time axis ([docs/2](2-elevenlabs-wss-integration.md), [docs/4](4-audio-and-barge-in.md)). |
 | Browser autoplay policy (AudioContext blocked) | certain | PoC blocker | Start the conversation only after a user gesture (click "Talk"); `ctx.resume()` in the handler. |
 | Blendshape names other than ARKit camelCase in the export | medium | high | Validation on load: missing keys → list of errors in the console + name normalization (`jaw_open` → `jawOpen`) ([docs/1](1-architecture-and-3d-models.md)). |
-| Gaps/crackles between audio chunks | medium | medium | PCM format (not mp3) — `createBuffer` + `copyToChannel`, no decoder cost; start buffer of 2–3 chunks ([docs/4](4-audio-and-barge-in.md)). |
+| Gaps/crackles between audio chunks | medium | medium | PCM format (not mp3) — `createBuffer` + `copyToChannel`, no decoder cost; 80 ms of reserve before the first chunk of a queue ([docs/4](4-audio-and-barge-in.md)). |
 | MetaPerson licenses (commercial cost) | medium | high | Check the Avatar SDK price list before the product phase; alternatives in [docs/1](1-architecture-and-3d-models.md). |
 | ElevenLabs agent costs (conversation minutes, bursts) | low | medium | Budget in the dashboard; shared-layer/flash TTS agent; usage monitoring. |
 | Data retention (conversation recordings) — GDPR | medium | high | Agent privacy/retention configuration; Zero Retention mode if required ([docs/6](6-opensource-analysis-and-future.md)). |
