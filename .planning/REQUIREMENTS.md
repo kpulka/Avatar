@@ -254,6 +254,35 @@ Milestone v1.3 (planned 2026-12-25): what the page shows, says and moves is what
 - [x] **USER-10**: The Studio has drawn icons, readable names, gaps between its sections and one left drawer at a time, and the accessibility check finds nothing in any of its tabs
 - [x] **USER-11**: Before the first interaction the page says in visible text, and in the description of "Start conversation" and "Play demo" for screen readers, that the visitor meets an AI; also in the public build and inside an iframe
 
+## v1.4 Requirements — No dead ends, ready to embed (Phases 23–27)
+
+Milestone v1.4 (planned 2026-12-25). Source: `.planning/research/v1.4/04-lead-audit.md` and the three reports next to it.
+
+- [ ] **CALL-01**: An answer that does not come is said after 12 s, and the visitor knows what to do
+- [ ] **CALL-02**: Suspended sound is named, repaired at the next click, or ends the call after 20 s with its own message
+- [ ] **CALL-03**: After Skip the next answer is always heard, whatever empty packets came before
+- [ ] **CALL-04**: After a reconnect the visitor learns that the conversation has begun again
+- [ ] **CALL-05**: Compare, captions, latency and emotion refer to the same single answer and the same speaker
+- [ ] **CALL-06**: Changing the avatar never leaves sound without a moving mouth
+- [ ] **VIEW-01**: On a first visit no block of the page is longer than 1.5 s
+- [ ] **VIEW-02**: The page asks for one WebGL context only
+- [ ] **VIEW-03**: The first screen covers no part of the face down to 320x480
+- [ ] **VIEW-04**: A screen reader hears loading once, and the visitor decides whether it reads the answers
+- [ ] **VIEW-05**: The page says that the voice service may store the conversation
+- [ ] **PROOF-01**: `npm run acceptance` runs all browser probes from the repository
+- [ ] **PROOF-02**: CI checks the public build and the size of the page
+- [ ] **PROOF-03**: A real call can be recorded without the voice of the visitor and played again in a test
+- [ ] **EMB-01**: A page of another origin can embed the avatar with the guide alone
+- [ ] **EMB-02**: In a frame nobody uses the agent of the owner by accident, and no visitor opens the Studio
+- [ ] **EMB-03**: The host learns the id, the end, the reason and the length of each conversation
+- [ ] **EMB-04**: Every error for the host has a code and a sentence
+- [ ] **EMB-05**: The allowed parents can be fixed at build time
+- [ ] **EASY-01**: A new source of mouth movement needs no change in the state machine of the face
+- [ ] **EASY-02**: A wrong name or type of a setting does not compile, and stored settings survive
+- [ ] **EASY-03**: A locked setting is neither stored nor applied, and Settings show which agent really counts
+- [ ] **EASY-04**: After `dispose()` no listener is left, kept by a test
+- [ ] **EASY-05**: The settings that the avatar needs from its agent stand in the repository and are compared with the code
+
 ## Out of Scope
 
 | Feature | Reason |
@@ -318,6 +347,11 @@ Milestone v1.3 (planned 2026-12-25): what the page shows, says and moves is what
 | SIG-21..22 | Phase 20 | Complete (20-VERIFICATION) |
 | OWN-01..11 | Phase 21 | Complete (21-VERIFICATION); OWN-11 works for a visitor when the owner has registered the tool |
 | USER-01..11 | Phase 22 | Complete (22-VERIFICATION); words and voice to be approved by the owner |
+| CALL-01..06 | Phase 23 | Planned (23-01, 23-02) |
+| VIEW-01..05 | Phase 24 | Planned (24-01, 24-02) |
+| PROOF-01..03 | Phase 25 | Planned (25-01, 25-02) |
+| EMB-01..05 | Phase 26 | Planned (26-01) |
+| EASY-01..05 | Phase 27 | Planned (27-01 to 27-04) |
 
 **Coverage:**
 
