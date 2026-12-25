@@ -24,7 +24,7 @@ In the ElevenLabs dashboard (Agents section) we configure:
 * **LLM model** (built-in models or a custom LLM endpoint),
 * **Advanced → client_events**: enable the events used by the client (including `agent_response_metadata` if we want emotions — [docs/6](6-opensource-analysis-and-future.md)). `agent_response_complete` is optional: with it the client knows the end of an answer also when the agent sends no `is_final` ([below](#which-audio-is-dropped)).
 
-What the page needs from these settings (sound formats, client events, limits, the waiting and the end sentence, storage time, the tool `set_emotion`) is in [`agent_configs/`](../agent_configs/README.md), and a test compares it with the code. The owner copies it into a pulled agent with the ElevenLabs CLI. Voice, model and the real prompt are not versioned here.
+What the page needs from these settings (sound formats, client events, limits, the waiting and the end sentence, storage time, the tool `set_emotion`, and a voice and a model that suit the free plan) is in [`agent_configs/`](../agent_configs/README.md), and a test compares it with the code. The owner copies it into a pulled agent with the ElevenLabs CLI. The real prompt is not versioned here.
 
 ### Endpoint and authorization
 
@@ -142,6 +142,7 @@ A reconnect is a new conversation, and the owner of the agent pays for it. `RawW
 | :--- | :--- |
 | 1000 after the metadata of this connection | the agent has ended the call: no reconnect, the microphone is released, the last sentence is heard to its end |
 | any code after the metadata, when the close message names the longest duration ("time limit", "max duration") | the same, and the page says that the time limit was reached. The words are an assumption: nobody has recorded the real message. With other words and code 1000 the page only says that the conversation has ended |
+| any code, when the close message names used up credits or calls ("quota", "credits", "daily call limit") | the error `no-calls-left`, no reconnect: the next attempt would be refused too |
 | 1008 and 4000–4999 | the agent has rejected the connection: the error `rejected`, no reconnect |
 | everything else, also 1000 before the metadata | reconnect after 1, 2, 4, 8 and 16 s, then the error `unreachable` |
 

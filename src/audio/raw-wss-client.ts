@@ -9,6 +9,9 @@ const STABLE_MS = 10_000;
 /** The words of a close message that names the longest duration of a call. Nobody has recorded the real one yet. */
 const TIME_LIMIT = /time[ _-]limit|max(imum)?[ _-](call[ _-]|conversation[ _-])?duration/i;
 
+/** The words of a close message when the credits, the calls of the day or the calls at the same time are used up. */
+const USED_UP = /quota|credits?\b|(daily|call|concurren\w*)[ _-](call[ _-])?limit/i;
+
 type EndReason = Parameters<VoiceBackendEvents['ended']>[0];
 
 export type ConnectionState = 'disconnected' | 'connecting' | 'connected' | 'reconnecting';
@@ -160,6 +163,11 @@ export class RawWssClient {
       }
       // The agent has ended the call. A reconnect would be a new conversation that the owner pays for.
       const isTimeUp = TIME_LIMIT.test(event.reason);
+      // Whatever the code is: a new attempt would be refused too.
+      if (!isTimeUp && USED_UP.test(event.reason)) {
+        this.fail('no-calls-left', `The voice agent has no calls left (code ${event.code}, limit).`);
+        return;
+      }
       if ((event.code === 1000 || isTimeUp) && this.liveSinceMs !== null) {
         this.tap?.ended('agent');
         this.setState('disconnected');

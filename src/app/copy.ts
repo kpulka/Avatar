@@ -118,6 +118,7 @@ export const COPY = {
   'errors.mic.missing': 'No microphone could be opened. Connect one, or close other programs that use it, then press {button}.',
   'errors.agent.unreachable': 'The voice service did not answer. Check your internet connection and try again.',
   'errors.agent.rejected': 'This voice agent is not available right now.',
+  'errors.agent.noCallsLeft': 'This voice agent has no calls left at the moment. Please try again later.',
   'errors.sound.lost': 'The browser paused the sound of this page for too long. To talk again, press {button}.',
   'errors.avatarBody': 'The 3D avatar could not be loaded.',
   'algo.a2fUnavailable': 'A2F service not reachable. Check the URL in Studio, A2F.',
@@ -415,6 +416,7 @@ export const VOICE_ERROR_SLOTS: Readonly<Record<VoiceErrorCode, CopySlot>> = {
   'mic-missing': 'errors.mic.missing',
   unreachable: 'errors.agent.unreachable',
   rejected: 'errors.agent.rejected',
+  'no-calls-left': 'errors.agent.noCallsLeft',
   'sound-lost': 'errors.sound.lost',
 };
 

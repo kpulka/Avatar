@@ -229,7 +229,7 @@ describe('SessionRecorder: what the file holds', () => {
 
   it.each([
     [1000, '', 'agent', 'none'],
-    [1008, 'Quota exceeded for conv_1111testtesttesttesttest', 'rejected', 'limit'],
+    [1008, 'Quota exceeded for conv_1111testtesttesttesttest', 'no-calls-left', 'limit'],
     [4001, 'Not authorized', 'rejected', 'refused'],
   ])('the end by the agent with the code %i', async (code, words, by, reason) => {
     const recorder = new SessionRecorder();

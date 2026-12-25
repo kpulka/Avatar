@@ -109,6 +109,19 @@ describe('ElevenLabsBackend', () => {
     expect(events.reconnecting).not.toHaveBeenCalled();
   });
 
+  it.each([
+    [1008, 'Agent has exceeded its daily call limit of 5'],
+    [1008, 'This request exceeds your quota. You have 3 credits remaining.'],
+    [1002, 'quota_exceeded'], // no reconnect: the next attempt would be refused too
+    [1000, 'Concurrent call limit reached'],
+  ])('close %i "%s" says that no calls are left', (code, reason) => {
+    const { events, socket } = connect();
+    if (code !== 1002) socket.say(metadata()); // 1002: refused before the greeting
+    socket.onclose?.({ code, reason });
+    expect(events.ended.mock.calls).toEqual([['no-calls-left']]);
+    expect(events.reconnecting).not.toHaveBeenCalled();
+  });
+
   it('translates every message of the agent', () => {
     const { events, socket } = connect();
     socket.say(metadata());

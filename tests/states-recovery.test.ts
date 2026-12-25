@@ -102,6 +102,7 @@ describe('conversation feedback hygiene and recovery (15-05)', () => {
       ['mic-missing', 'errors.mic.missing'],
       ['unreachable', 'errors.agent.unreachable'],
       ['rejected', 'errors.agent.rejected'],
+      ['no-calls-left', 'errors.agent.noCallsLeft'],
       ['sound-lost', 'errors.sound.lost'],
     ] as const) {
       fixture.events.emit('voice:error', code);

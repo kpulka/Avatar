@@ -128,6 +128,7 @@ or the service, also at its time limit), `connection-lost`, or a code of the nex
 | `mic-missing` | No microphone could be opened, or the browser refuses sound |
 | `unreachable` | The service did not answer in time, or a lost connection did not come back |
 | `rejected` | The service refused the call, for example because of a wrong id, an agent that is not public or a host that is not allowed. Or `agent_id` is missing |
+| `no-calls-left` | The credits, the calls of the day or the calls at the same time of the agent are used up |
 | `sound-lost` | The browser stopped the sound of the page for 20 s |
 | `avatar-missing` | The 3D file could not be loaded. The frame offers "Try again"; `avatar:ready` follows when that works |
 

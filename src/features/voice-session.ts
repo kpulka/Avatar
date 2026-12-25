@@ -250,7 +250,7 @@ export class VoiceSession {
       toolCall: guard((call) => void this.runTool(call, signal)),
 
       ended: guard((reason) => {
-        if (reason === 'unreachable' || reason === 'rejected') {
+        if (reason !== 'agent' && reason !== 'time-limit') {
           this.fail(reason);
           return;
         }

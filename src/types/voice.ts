@@ -17,7 +17,7 @@ export interface SessionState {
 }
 
 /** Why a call failed. `src/app/copy.ts` holds the sentences. */
-export type VoiceErrorCode = 'mic-denied' | 'mic-missing' | 'unreachable' | 'rejected' | 'sound-lost';
+export type VoiceErrorCode = 'mic-denied' | 'mic-missing' | 'unreachable' | 'rejected' | 'no-calls-left' | 'sound-lost';
 
 /** Why a conversation is over. `agent`: the service or the agent has hung up. `connection-lost`: the next greeting begins a new one. */
 export type ConversationEnd = 'visitor' | 'host' | 'agent' | 'connection-lost' | VoiceErrorCode;
@@ -61,8 +61,8 @@ export interface VoiceBackendEvents {
   toolCall(call: VoiceToolCall): void;
   /** The connection was lost and is being opened again. */
   reconnecting(): void;
-  /** The call is over. No event follows. `time-limit`: the provider allows no longer call. */
-  ended(reason: 'agent' | 'time-limit' | 'unreachable' | 'rejected'): void;
+  /** The call is over. No event follows. `time-limit`: the provider allows no longer call. `no-calls-left`: the credits or the calls are used up. */
+  ended(reason: 'agent' | 'time-limit' | 'unreachable' | 'rejected' | 'no-calls-left'): void;
 }
 
 /** One voice provider. */
