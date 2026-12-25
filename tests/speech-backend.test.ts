@@ -42,7 +42,7 @@ function makeBackend() {
   const backend = new ElevenAgentsSpeechBackend(engine as never, () => 'agent_test');
   const chunks = vi.fn((_pcm: Uint8Array, _alignment: CharAlignment, _sampleRate: number) => 1.25);
   backend.onAudioChunk = chunks;
-  return { backend, chunks };
+  return { backend, chunks, engine };
 }
 
 afterEach(() => {
