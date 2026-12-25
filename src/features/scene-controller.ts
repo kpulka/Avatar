@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { AppRenderer } from '../core/renderer';
 import { AppCamera } from '../core/camera';
 import { AppScene } from '../core/scene';
+import { disposeObject3D } from '../core/dispose';
 import { StudioLighting } from '../scene/lighting';
 import { EnvironmentManager } from '../scene/environment';
 import { enhanceAvatarMaterials } from '../scene/materials';
@@ -42,6 +43,9 @@ export class SceneController implements SceneService {
   private gazeWeights: EyeLookWeights | null = null;
   /** Gate for the procedural eyeball bones; false when an A2F clip carries its own eyes. */
   private proceduralEyesGate: () => boolean = () => true;
+  /** Loads are numbered in the order in which they were started; an older one never replaces a newer one. */
+  private started = 0;
+  private shown = 0;
 
   constructor(private readonly deps: SceneControllerDeps) {}
 
@@ -72,34 +76,50 @@ export class SceneController implements SceneService {
   }
 
   public loadDefaultAvatar(): void {
+    const run = ++this.started;
     this.deps.loader
       .load(DEFAULT_AVATAR.url, undefined, (loadedBytes) => {
         this.deps.events.emit('avatar:progress', { fraction: Math.min(1, loadedBytes / DEFAULT_AVATAR.sizeBytes) });
       })
       .then((avatar) => {
-        this.onLoaded(avatar, DEFAULT_AVATAR.name);
-        console.debug('[Avatar] Successfully loaded the rigged MetaPerson avatar.glb model');
+        if (this.show(run, avatar, DEFAULT_AVATAR.name)) {
+          console.debug('[Avatar] Successfully loaded the rigged MetaPerson avatar.glb model');
+        }
       })
       .catch((error) => {
-        console.warn('[Avatar] /models/avatar.glb is missing or failed to load, using the demo avatar:', error);
-        try {
-          this.onLoaded(createTestAvatar(), 'Demo ARKit Avatar (52 shapes)');
-        } catch (fallbackError) {
-          console.error('Demo avatar error:', fallbackError);
-          this.deps.events.emit('avatar:error', {
-            message: 'The 3D avatar could not be loaded. Please reload the page.',
-          });
-        }
+        if (run < this.shown) return; // something newer is on the stage, or the application is closed
+        console.error('[Avatar] The avatar file could not be loaded:', error);
+        this.deps.events.emit('avatar:error', {
+          message: 'The 3D avatar could not be loaded. Please reload the page.',
+        });
       });
   }
 
   public async loadFile(file: File): Promise<void> {
+    const run = ++this.started;
     const loaded = await this.deps.loader.load(file);
-    this.onLoaded(loaded, file.name);
+    this.show(run, loaded, file.name);
   }
 
   public loadDemo(): void {
-    this.onLoaded(createTestAvatar(), 'Demo ARKit Avatar (52 shapes)');
+    const run = ++this.started;
+    this.show(run, createTestAvatar(), 'Demo ARKit Avatar (52 shapes)');
+  }
+
+  /** The application is closing: a load that ends from now on is thrown away and not reported. */
+  public dispose(): void {
+    this.shown = Infinity;
+  }
+
+  /** Puts a loaded avatar on the stage, unless one that was started later is already there. */
+  private show(run: number, avatar: LoadedAvatar, name: string): boolean {
+    if (run < this.shown) {
+      disposeObject3D(avatar.root);
+      return false;
+    }
+    this.shown = run;
+    this.onLoaded(avatar, name);
+    return true;
   }
 
   private onLoaded(avatar: LoadedAvatar, name: string): void {

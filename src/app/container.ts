@@ -100,29 +100,35 @@ export function createApp(canvas: HTMLCanvasElement): AppHandle {
   const vignette = el('div', { className: 'vignette-overlay' });
   hostRoot.append(vignette);
   const toast = createToast(hostRoot);
-  // The retry of an avatar load failure falls back to the synchronous demo avatar (known good).
-  const loaderUi = createLoader(hostRoot, {
-    onRetry: () => sceneController.loadDemo(),
-    retryLabel: t('errors.avatarRetry'),
-  });
+  const loaderUi = createLoader(hostRoot, { onRetry: () => loadAvatar() });
   const modal = createModal(hostRoot);
   const unsubToast = events.on('toast', (payload) => toast.show(payload.message, payload.type));
-  // The loader disappears when the avatar is ready — also on the fallback path (demo avatar),
-  // because `loadDefaultAvatar()` emits `avatar:loaded` in both cases.
-  // Without this `hide()` was never called and the floating indicator stayed on screen forever.
+  // True as soon as a load has ended, well or badly: a percentage that still arrives must not cover the result.
   let avatarReady = false;
+  let hostToldReady = false;
+  const loadAvatar = (): void => {
+    avatarReady = false;
+    loaderUi.show(t('loader.avatar'));
+    sceneController.loadDefaultAvatar();
+  };
   const unsubAvatarLoaded = events.on('avatar:loaded', () => {
     avatarReady = true;
     loaderUi.hide();
+    document.body.classList.remove('avatar-missing');
+    if (hostToldReady) return;
+    hostToldReady = true;
+    embedBridge.notifyReady();
   });
   const unsubAvatarProgress = events.on('avatar:progress', ({ fraction }) => {
     if (avatarReady) return;
     loaderUi.show(fraction === null ? t('loader.avatar') : t('loader.avatarProgress', { percent: Math.round(fraction * 100) }));
   });
-  // S1: a double failure keeps the loader pill visible as an error with a retry (demo avatar), no dead end.
+  // S1: the loader stays as an error with "Try again". The class takes the dock away: nobody talks to an empty stage.
   const unsubAvatarError = events.on('avatar:error', () => {
     avatarReady = true;
     loaderUi.error(t('errors.avatarBody'));
+    document.body.classList.add('avatar-missing');
+    embedBridge.notifyError(t('errors.avatarBody'));
   });
 
   const ui: PanelUi = { toast, loader: loaderUi, modal };
@@ -352,10 +358,10 @@ export function createApp(canvas: HTMLCanvasElement): AppHandle {
     start(): void {
       applyInputDevice();
       scenePresetController.apply(store.getEffective<string>('scenePreset'));
-      loaderUi.show(t('loader.avatar'));
-      sceneController.loadDefaultAvatar();
+      // The stored theme brings its scene along, as switching the theme does; a scene chosen by hand stays.
+      scenePresetController.onThemeChange(store.getEffective<'dark' | 'light'>('theme'));
+      loadAvatar();
       rafId = requestAnimationFrame(animate);
-      embedBridge.notifyReady();
       console.debug('Avatar application initialized successfully.');
     },
     dispose(): void {
@@ -392,6 +398,7 @@ export function createApp(canvas: HTMLCanvasElement): AppHandle {
       toast.destroy();
       loaderUi.destroy();
       modal.destroy();
+      sceneController.dispose();
       environment.dispose();
       renderer.dispose();
     },

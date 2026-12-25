@@ -9,8 +9,6 @@ import { t } from '../../app/copy';
 export interface LoaderOptions {
   /** Retry action shown in the error state (omit for a message-only error). */
   onRetry?: () => void;
-  /** Label of the retry button (default: the generic "Try again"). */
-  retryLabel?: string;
 }
 
 export interface LoaderHandle {
@@ -28,7 +26,7 @@ export function createLoader(container: HTMLElement, options: LoaderOptions = {}
   const retry = el('button', {
     className: 'btn btn-small btn-secondary loader-retry hidden',
     type: 'button',
-    text: options.retryLabel ?? t('panel.retry'),
+    text: t('panel.retry'),
   });
   retry.addEventListener('click', () => options.onRetry?.());
   const node = el('div', { className: 'loader-overlay hidden', role: 'status', attrs: { 'aria-live': 'polite' } }, [

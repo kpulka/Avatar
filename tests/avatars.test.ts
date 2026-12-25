@@ -47,13 +47,11 @@ describe('DEFAULT_AVATAR', () => {
     ).toBe(GLB.length);
   });
 
-  it('is loaded from the base path of the build', async () => {
-    expect(DEFAULT_AVATAR.url).toBe('/models/avatar.glb');
-
-    vi.stubEnv('BASE_URL', '/Avatar/');
+  it.each(['/', '/Avatar/'])('is loaded from the base path of the build, here %s', async (base) => {
+    vi.stubEnv('BASE_URL', base);
     vi.resetModules();
-    const underSubPath = await import('../src/avatar/avatars');
-    expect(underSubPath.DEFAULT_AVATAR.url).toBe('/Avatar/models/avatar.glb');
+    const build = await import('../src/avatar/avatars');
+    expect(build.DEFAULT_AVATAR.url).toBe(`${base}models/avatar.glb`);
   });
 
   it('no address in the code begins at the root of the server', () => {

@@ -313,6 +313,11 @@ body, html {
   z-index: var(--z-dock);
 }
 
+/* The avatar could not be loaded: nobody to talk to, the loader says so and offers another try. */
+body.avatar-missing .user-dock {
+  display: none;
+}
+
 .dock-btn {
   display: inline-flex;
   align-items: center;
