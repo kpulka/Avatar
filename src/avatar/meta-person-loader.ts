@@ -1,22 +1,17 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { AvatarLoader, LoadedAvatar } from '../types/avatar';
 import { ArKitBlendshapeDriver } from './face-driver';
 import { assertRequiredShapes, normalizeShapeName, REQUIRED_SHAPES } from './shape-normalizer';
 
 export class MetaPersonLoader implements AvatarLoader {
-  private readonly gltfLoader: GLTFLoader;
-  private readonly dracoLoader: DRACOLoader;
+  private readonly gltfLoader = new GLTFLoader();
 
-  constructor() {
-    this.gltfLoader = new GLTFLoader();
-    this.dracoLoader = new DRACOLoader();
-    this.dracoLoader.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.6/');
-    this.gltfLoader.setDRACOLoader(this.dracoLoader);
-  }
-
-  public async load(urlOrFile: string | File, scene?: THREE.Scene, onProgress?: (fraction: number | null) => void): Promise<LoadedAvatar> {
+  /**
+   * `onProgress` gets the bytes that have arrived so far. Measuring them against the size of the file is up to the
+   * caller: a server that compresses names the compressed size, while the browser counts after unpacking.
+   */
+  public async load(urlOrFile: string | File, scene?: THREE.Scene, onProgress?: (loadedBytes: number) => void): Promise<LoadedAvatar> {
     let url: string;
     let isBlob = false;
 
@@ -28,14 +23,7 @@ export class MetaPersonLoader implements AvatarLoader {
     }
 
     try {
-      const gltf = await this.gltfLoader.loadAsync(
-        url,
-        isBlob
-          ? undefined
-          : (event) => {
-              onProgress?.(event.lengthComputable && event.total > 0 ? event.loaded / event.total : null);
-            }
-      );
+      const gltf = await this.gltfLoader.loadAsync(url, (event) => onProgress?.(event.loaded));
       const avatar = gltf.scene;
       avatar.name = 'MetaPersonAvatar';
 
@@ -140,10 +128,6 @@ export class MetaPersonLoader implements AvatarLoader {
         URL.revokeObjectURL(url);
       }
     }
-  }
-
-  public dispose(): void {
-    this.dracoLoader.dispose();
   }
 }
 

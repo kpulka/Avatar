@@ -49,10 +49,22 @@ const ALIAS_MAP: Record<string, string> = {
   viseme_ou: 'mouthPucker',
 };
 
+/** Results of `normalizeShapeName`. The face asks for the same few dozen names in every frame. */
+const normalizedNames = new Map<string, string>();
+
 /**
  * Normalizes a key name to the ARKit camelCase standard
  */
 export function normalizeShapeName(rawName: string): string {
+  let name = normalizedNames.get(rawName);
+  if (name === undefined) {
+    name = applyNameRules(rawName);
+    normalizedNames.set(rawName, name);
+  }
+  return name;
+}
+
+function applyNameRules(rawName: string): string {
   const clean = rawName.trim();
   const direct = ALIAS_MAP[clean];
   if (direct !== undefined) return direct;

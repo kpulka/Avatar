@@ -73,12 +73,11 @@ The head mesh contains 52 FACS keys compatible with Apple ARKit. Key morph targe
 
 ## 💻 Implementation in Three.js: loading a GLB
 
+The app loads plain GLB files; a file with Draco, meshopt or KTX2 compression must be converted first, because the app ships no decoder.
+
 ```javascript
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
-import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
-import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 
 const REQUIRED_SHAPES = ['jawOpen', 'mouthClose', 'mouthFunnel', 'mouthPucker',
   'mouthSmileLeft', 'mouthSmileRight', 'eyeBlinkLeft', 'eyeBlinkRight'];
@@ -86,13 +85,6 @@ const REQUIRED_SHAPES = ['jawOpen', 'mouthClose', 'mouthFunnel', 'mouthPucker',
 export class MetaPersonLoader {
   constructor() {
     this.loader = new GLTFLoader();
-    const draco = new DRACOLoader();
-    draco.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.6/');
-    this.loader.setDRACOLoader(draco);
-    // KTX2/meshopt: if the export uses Basis compression (recommended for VRAM)
-    // const ktx2 = new KTX2Loader().setTranscoderPath('/basis/').detectSupport(renderer);
-    // this.loader.setKTX2Loader(ktx2);
-    // this.loader.setMeshoptDecoder(MeshoptDecoder);
   }
 
   load(url, scene) {
@@ -133,6 +125,6 @@ export class MetaPersonLoader {
 1. **Verify key naming**: the export must use the exact ARKit `camelCase` names (`jawOpen`, not `Jaw_Open` or `viseme_aa`). If the exporter produces variants — normalize the names on load (alias map), but keep a log of the originals.
 2. **Synchronize the speech-apparatus sub-meshes**: skin, teeth and tongue often have **their own** copies of morph targets (`jawOpen` on each). `FaceDriver.applyTargets()` must write the same weight to all speech meshes — otherwise the teeth "stick out" when the mouth is open.
 3. **Frustum culling**: morph targets can push geometry outside the bounding sphere. Set `mesh.frustumCulled = false` for head meshes or update `boundingSphere` after the first animation frame.
-4. **Resource budget**: `.glb` ≤ 25 MB (PoC), textures ≤ 2K, prefer KTX2/Basis compression (less VRAM than PNG) and meshopt for geometry. Head/bust for PoC — full body only in the MVP, if at all.
+4. **Resource budget**: `.glb` ≤ 25 MB (PoC), textures ≤ 2K, no compressed geometry or textures (see the note above the sample). Head/bust for PoC — full body only in the MVP, if at all.
 5. **Materials after export**: MetaPerson exports PBR-ready materials (albedo/normal/roughness). Realism configuration (SSS, sheen, lighting) — in [docs/5](5-shaders-and-realism.md).
 6. **Eyes**: the cornea and iris are usually separate meshes with their own shader/highlight. Check the "eye parallax/reflection" options in the exporter — realistic eyes are the second most important factor in perceived realism after skin.

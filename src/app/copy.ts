@@ -69,7 +69,6 @@ export const COPY = {
   // ---- Error / recovery surfaces (15-05)
   'errors.connection.title': 'The conversation could not start',
   'errors.avatarBody': 'The 3D avatar could not be loaded.',
-  'errors.avatarRetry': 'Load demo avatar',
   'algo.a2fUnavailable': 'A2F service not reachable. Check the URL in Studio, A2F.',
   'algo.nameLive': 'LIVE',
   'algo.nameA2f': 'A2F',

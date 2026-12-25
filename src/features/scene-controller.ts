@@ -7,9 +7,11 @@ import * as THREE from 'three';
 import { AppRenderer } from '../core/renderer';
 import { AppCamera } from '../core/camera';
 import { AppScene } from '../core/scene';
+import { disposeObject3D } from '../core/dispose';
 import { StudioLighting } from '../scene/lighting';
 import { EnvironmentManager } from '../scene/environment';
 import { enhanceAvatarMaterials } from '../scene/materials';
+import { AvatarParts, DEFAULT_AVATAR, findAvatarParts } from '../avatar/avatars';
 import { MetaPersonLoader } from '../avatar/meta-person-loader';
 import { createTestAvatar } from '../avatar/test-avatar-generator';
 import { HeadMicroMovements } from '../realism/head-micro-movements';
@@ -33,12 +35,17 @@ export interface SceneControllerDeps {
 export class SceneController implements SceneService {
   private root: THREE.Object3D | null = null;
   private faceDriver: FaceDriver | null = null;
+  /** Parts of the avatar on the stage that move besides the face. */
+  private parts: AvatarParts = { torso: undefined, leftEye: undefined, rightEye: undefined };
   private avatarInfo: { name: string; shapesCount: number; speechMeshes: number } | null = null;
   private faceY = 0;
   /** Last gaze morph weights (computed here, APPLIED by FaceController — single writer). */
   private gazeWeights: EyeLookWeights | null = null;
   /** Gate for the procedural eyeball bones; false when an A2F clip carries its own eyes. */
   private proceduralEyesGate: () => boolean = () => true;
+  /** Loads are numbered in the order in which they were started; an older one never replaces a newer one. */
+  private started = 0;
+  private shown = 0;
 
   constructor(private readonly deps: SceneControllerDeps) {}
 
@@ -69,39 +76,56 @@ export class SceneController implements SceneService {
   }
 
   public loadDefaultAvatar(): void {
+    const run = ++this.started;
     this.deps.loader
-      .load('/models/avatar.glb', undefined, (fraction) => {
-        this.deps.events.emit('avatar:progress', { fraction });
+      .load(DEFAULT_AVATAR.url, undefined, (loadedBytes) => {
+        this.deps.events.emit('avatar:progress', { fraction: Math.min(1, loadedBytes / DEFAULT_AVATAR.sizeBytes) });
       })
       .then((avatar) => {
-        this.onLoaded(avatar, 'MetaPerson Rigged Avatar (avatar.glb)');
-        console.debug('[Avatar] Successfully loaded the rigged MetaPerson avatar.glb model');
+        if (this.show(run, avatar, DEFAULT_AVATAR.name)) {
+          console.debug('[Avatar] Successfully loaded the rigged MetaPerson avatar.glb model');
+        }
       })
       .catch((error) => {
-        console.warn('[Avatar] /models/avatar.glb is missing or failed to load, using the demo avatar:', error);
-        try {
-          this.onLoaded(createTestAvatar(), 'Demo ARKit Avatar (52 shapes)');
-        } catch (fallbackError) {
-          console.error('Demo avatar error:', fallbackError);
-          this.deps.events.emit('avatar:error', {
-            message: 'The 3D avatar could not be loaded. Please reload the page.',
-          });
-        }
+        if (run < this.shown) return; // something newer is on the stage, or the application is closed
+        console.error('[Avatar] The avatar file could not be loaded:', error);
+        this.deps.events.emit('avatar:error', {
+          message: 'The 3D avatar could not be loaded. Please reload the page.',
+        });
       });
   }
 
   public async loadFile(file: File): Promise<void> {
+    const run = ++this.started;
     const loaded = await this.deps.loader.load(file);
-    this.onLoaded(loaded, file.name);
+    this.show(run, loaded, file.name);
   }
 
   public loadDemo(): void {
-    this.onLoaded(createTestAvatar(), 'Demo ARKit Avatar (52 shapes)');
+    const run = ++this.started;
+    this.show(run, createTestAvatar(), 'Demo ARKit Avatar (52 shapes)');
+  }
+
+  /** The application is closing: a load that ends from now on is thrown away and not reported. */
+  public dispose(): void {
+    this.shown = Infinity;
+  }
+
+  /** Puts a loaded avatar on the stage, unless one that was started later is already there. */
+  private show(run: number, avatar: LoadedAvatar, name: string): boolean {
+    if (run < this.shown) {
+      disposeObject3D(avatar.root);
+      return false;
+    }
+    this.shown = run;
+    this.onLoaded(avatar, name);
+    return true;
   }
 
   private onLoaded(avatar: LoadedAvatar, name: string): void {
     this.root = avatar.root;
     this.faceDriver = avatar.faceDriver;
+    this.parts = findAvatarParts(avatar.root);
     this.deps.headMicro.reset();
     enhanceAvatarMaterials(avatar.root, this.deps.renderer.instance);
     this.deps.scene.setAvatar(avatar.root);
@@ -137,8 +161,7 @@ export class SceneController implements SceneService {
   public update(dt: number, timestampMs: number): void {
     const root = this.root;
     if (root) {
-      const torso = (root.userData?.torso || root.getObjectByName('Avatar_Torso')) as THREE.Object3D | undefined;
-      this.deps.headMicro.update(dt, root, torso);
+      this.deps.headMicro.update(dt, root, this.parts.torso);
     } else {
       this.deps.headMicro.update(dt, this.deps.scene.avatarContainer);
     }
@@ -152,19 +175,7 @@ export class SceneController implements SceneService {
 
     // Eyeball bones: skipped when the active A2F clip carries its own eyes.
     if (root && this.proceduralEyesGate()) {
-      // userData is an untyped bag (any): the eye objects, when a loader sets them, are Object3Ds.
-      const eyeData = root.userData as { leftEye?: THREE.Object3D; rightEye?: THREE.Object3D };
-      const leftEye =
-        eyeData.leftEye ||
-        root.getObjectByName('LeftEye') ||
-        root.getObjectByName('AvatarLeftEyeball') ||
-        root.getObjectByName('Avatar_LeftEye');
-      const rightEye =
-        eyeData.rightEye ||
-        root.getObjectByName('RightEye') ||
-        root.getObjectByName('AvatarRightEyeball') ||
-        root.getObjectByName('Avatar_RightEye');
-      this.deps.gaze.applyToEyeObjects(leftEye, rightEye);
+      this.deps.gaze.applyToEyeObjects(this.parts.leftEye, this.parts.rightEye);
     }
 
     this.deps.renderer.render(this.deps.scene.instance, this.deps.camera.instance);

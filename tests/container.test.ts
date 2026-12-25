@@ -8,6 +8,7 @@ const created = vi.hoisted(() => ({
   renderers: [] as Array<{ dispose: ReturnType<typeof vi.fn> }>,
   audioEngines: [] as Array<{ ctx: { close: ReturnType<typeof vi.fn> } }>,
   speechBackends: [] as Array<{ stop: ReturnType<typeof vi.fn> }>,
+  embedBridges: [] as Array<{ notifyReady: ReturnType<typeof vi.fn>; notifyError: ReturnType<typeof vi.fn> }>,
 }));
 
 vi.mock('../src/app/events', async (importOriginal) => {
@@ -84,7 +85,6 @@ vi.mock('../src/avatar/meta-person-loader', async () => {
           morphTargetDictionary: {},
         };
       });
-      dispose = vi.fn();
     },
   };
 });
@@ -143,10 +143,14 @@ vi.mock('../src/audio/speech-backend', () => ({
 }));
 vi.mock('../src/prod/embed-bridge', () => ({
   EmbedBridge: class {
+    constructor() {
+      created.embedBridges.push(this);
+    }
     setCallbacks = vi.fn();
     notifyStateChange = vi.fn();
     notifyTranscript = vi.fn();
     notifyReady = vi.fn();
+    notifyError = vi.fn();
     dispose = vi.fn();
   },
 }));
@@ -204,6 +208,7 @@ describe('createApp (container smoke, jsdom)', () => {
     created.renderers.length = 0;
     created.audioEngines.length = 0;
     created.speechBackends.length = 0;
+    created.embedBridges.length = 0;
   });
 
   it('assembles the app and registers 6 panels in the shell', () => {
@@ -238,6 +243,19 @@ describe('createApp (container smoke, jsdom)', () => {
     expect(document.body.classList.contains('theme-light')).toBe(false);
   });
 
+  it('a stored light theme starts with the light scene, but a scene chosen by hand stays', () => {
+    const sceneAtStart = (user: Record<string, unknown>): string | null => {
+      localStorage.setItem('avatar_settings_v1', JSON.stringify({ schemaVersion: 1, user }));
+      const app = createApp(setupDom());
+      app.start();
+      app.dispose();
+      return document.body.getAttribute('data-scene');
+    };
+    expect(sceneAtStart({ theme: 'light' })).toBe('light');
+    expect(sceneAtStart({ theme: 'light', scenePreset: 'cinema', scenePresetManual: true })).toBe('cinema');
+    expect(sceneAtStart({ theme: 'dark' })).toBe('studio-dark');
+  });
+
   it('Esc with an open dialog does not toggle presentation mode (15-04, A10); h works', () => {
     const app = createApp(setupDom());
     const dialog = document.createElement('dialog');
@@ -254,31 +272,56 @@ describe('createApp (container smoke, jsdom)', () => {
     app.dispose();
   });
 
-  it('double avatar load failure: loader shows an error with retry (demo), no dead end (15-05, S1)', async () => {
-    const { createTestAvatar } = await import('../src/avatar/test-avatar-generator');
+  it('missing avatar: the loader says so, the dock is gone and "Try again" loads the real avatar, no dead end (15-05, S1)', async () => {
     (globalThis as { __failAvatarLoad?: boolean }).__failAvatarLoad = true;
-    vi.mocked(createTestAvatar).mockImplementationOnce(() => {
-      throw new Error('demo failed');
-    });
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     try {
       const app = createApp(setupDom());
+      const bus = created.buses[0] as unknown as { emit(type: string, payload: unknown): void };
+      const embed = defined(created.embedBridges[0], 'the embed bridge');
       app.start();
       await new Promise((resolve) => setTimeout(resolve, 0));
       const loader = document.querySelector('.loader-overlay') as HTMLElement;
       expect(loader.classList.contains('hidden')).toBe(false);
       expect(loader.classList.contains('loader-error')).toBe(true);
+      expect(document.body.classList.contains('avatar-missing')).toBe(true);
+      expect(app.services.scene.getAvatarInfo()).toBeNull();
+      // An embedding page reads the same sentence as the visitor.
+      const message = loader.querySelector('.loader-text')?.textContent;
+      expect(message).toBe('The 3D avatar could not be loaded.');
+      expect(embed.notifyError.mock.calls).toEqual([[message]]);
+      expect(embed.notifyReady).not.toHaveBeenCalled();
+
       const retry = loader.querySelector('button.loader-retry') as HTMLButtonElement;
       expect(retry.classList.contains('hidden')).toBe(false);
-      retry.click(); // retry = demo avatar (createTestAvatar works again)
+      expect(retry.textContent).toBe('Try again');
+      delete (globalThis as { __failAvatarLoad?: boolean }).__failAvatarLoad;
+      retry.click();
+      bus.emit('avatar:progress', { fraction: 0.4 });
+      expect(loader.textContent).toContain('40%'); // the second try counts from the start again
       await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(app.services.scene.getAvatarInfo()?.name).toContain('MetaPerson Rigged Avatar');
       expect(loader.classList.contains('hidden')).toBe(true);
       expect(loader.classList.contains('loader-error')).toBe(false);
+      expect(document.body.classList.contains('avatar-missing')).toBe(false);
+      expect(embed.notifyReady).toHaveBeenCalledTimes(1);
       app.dispose();
     } finally {
       delete (globalThis as { __failAvatarLoad?: boolean }).__failAvatarLoad;
     }
+  });
+
+  it('an embedding page hears "ready" when the avatar is there, and only once', async () => {
+    const app = createApp(setupDom());
+    const embed = defined(created.embedBridges[0], 'the embed bridge');
+    app.start();
+    expect(embed.notifyReady).not.toHaveBeenCalled();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(embed.notifyReady).toHaveBeenCalledTimes(1);
+    app.services.scene.loadDemo();
+    expect(embed.notifyReady).toHaveBeenCalledTimes(1);
+    expect(embed.notifyError).not.toHaveBeenCalled();
+    app.dispose();
   });
 
   it('Ctrl+Shift+D toggles the mode and opens/closes the studio shell (15-06)', () => {
@@ -334,6 +377,14 @@ describe('createApp (container smoke, jsdom)', () => {
     bus.on('toast', () => undefined); // the bug this regression guards against: no Unsub collected
     app.dispose();
     expect(bus.handlerCount()).toBe(1);
+  });
+
+  it('an avatar that arrives after dispose() is thrown away', async () => {
+    const app = createApp(setupDom());
+    app.start();
+    app.dispose();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(app.services.scene.getAvatarInfo()).toBeNull();
   });
 
   it('dispose() removes the vignette overlay it created', () => {

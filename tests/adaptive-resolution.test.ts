@@ -32,6 +32,14 @@ describe('AdaptiveResolution', () => {
     expect(gov.current).toBe(1);
   });
 
+  it('leaves a screen ratio below 1 alone, whether the page is slow or fast (browser zoom under 100 %)', () => {
+    for (const fps of [20, 60]) {
+      const gov = AdaptiveResolution.create(0.8);
+      expect(feed(gov, fps, 0, 60000), `${fps} FPS`).toEqual([]);
+      expect(gov.current, `${fps} FPS`).toBe(0.8);
+    }
+  });
+
   it('raises the ratio by 0.25 after 4 s above 58 FPS, never above max', () => {
     const gov = AdaptiveResolution.create(2);
     feed(gov, 40, 0, 2000); // -> 1.75, hold until 5000
