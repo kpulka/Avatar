@@ -18,6 +18,7 @@ import { CharAlignment } from '../../types/avatar';
 import { wordToPhonemesSync } from './g2p-en';
 import { g2pPl } from './g2p-pl';
 import { detectWordLanguage, WORD_CHAR, G2pLanguage } from './language';
+import { NUMBER_LOOKAHEAD, NUMBER_START, readNumber } from './number-words';
 import { DIPHTHONG_END_POSES } from './phoneme-visemes';
 
 export interface PhonemeSpan {
@@ -58,6 +59,7 @@ const MIN_SPAN_MS = 35;
 export const HARD_MIN_SPAN_MS = MIN_SPAN_MS / 2;
 /** Share of a diphthong's time spent on its own pose before the glide end pose. */
 const DIPHTHONG_START_SHARE = 0.6;
+const BLANK = /\s/;
 
 interface Unit {
   phoneme: string;
@@ -135,6 +137,9 @@ function toUnits(phonemes: readonly string[]): Unit[] {
  * the English lexicon does not know) sends it to the rule-based Polish G2P; every other word follows
  * `options.defaultLanguage` (default 'en'). Both languages produce the same `PhonemeSpan[]` shape and the
  * same weighting / renormalization.
+ *
+ * Numbers are spoken as words. Their own character times are unusable (often 0 ms), so all words of a number
+ * share the time between the text before it and the text after it.
  */
 export function mergeCharAlignmentToPhonemes(alignment: CharAlignment, options: { defaultLanguage?: G2pLanguage } = {}): PhonemeSpan[] {
   const defaultLanguage = options.defaultLanguage ?? 'en';
@@ -150,8 +155,66 @@ export function mergeCharAlignmentToPhonemes(alignment: CharAlignment, options: 
   const spans: PhonemeSpan[] = [];
   let i = 0;
   const n = chars.length;
+  const startOf = (k: number): number => starts[k] ?? 0;
+  const endOf = (k: number): number => startOf(k) + (durations[k] ?? 0);
+  const isBlank = (k: number): boolean => BLANK.test(chars[k] ?? '');
+  const numberAt = (k: number): ReturnType<typeof readNumber> =>
+    NUMBER_START.test(chars[k] ?? '') ? readNumber(chars.slice(k, k + NUMBER_LOOKAHEAD).join(''), defaultLanguage) : null;
+
+  const pushSpans = (phonemes: readonly string[], startMs: number, endMs: number): void => {
+    const spanMs = endMs - startMs;
+    if (phonemes.length === 0 || spanMs <= 0) return;
+
+    const units = toUnits(phonemes);
+    const lengths = distributeDurations(
+      units.map((u) => u.weight),
+      spanMs
+    );
+
+    let cursorMs = startMs;
+    for (let k = 0; k < units.length; k++) {
+      const unit = units[k];
+      if (!unit) continue; // k < units.length
+      const isLast = k === units.length - 1;
+      // The last span is pinned to the window end so rounding can never leak into the next word.
+      const durationMs = isLast ? startMs + spanMs - cursorMs : (lengths[k] ?? 0); // lengths has one entry per unit
+      const span: PhonemeSpan = { phoneme: unit.phoneme, startMs: cursorMs, durationMs };
+      if (unit.glideOf) span.glideOf = unit.glideOf;
+      spans.push(span);
+      cursorMs += durationMs;
+    }
+  };
+
+  // Where the previous number ends, and the time at which it stops speaking.
+  let numberEnd = 0;
+  let numberEndMs = 0;
 
   while (i < n) {
+    const number = numberAt(i);
+    if (number) {
+      let before = i - 1;
+      while (before >= 0 && isBlank(before)) before -= 1;
+      const end = i + number.length;
+      let after = end;
+      while (after < n && isBlank(after)) after += 1;
+
+      // Two numbers with only blanks between them would claim the same time: each gets half of it.
+      const followsNumber = numberEnd > 0 && before === numberEnd - 1;
+      const startMs = followsNumber ? numberEndMs : before >= 0 ? endOf(before) : startOf(0);
+      let endMs = after < n ? startOf(after) : endOf(n - 1);
+      if (numberAt(after)) endMs = (endOf(end - 1) + startOf(after)) / 2;
+
+      pushSpans(
+        number.words.flatMap((word) => (defaultLanguage === 'pl' ? g2pPl(word) : (wordToPhonemesSync(word) ?? []))).filter((p) => p !== ''),
+        startMs,
+        endMs
+      );
+      numberEnd = end;
+      numberEndMs = endMs;
+      i = end;
+      continue;
+    }
+
     // Boundary: look for the start of a run of letters
     if (!WORD_CHAR.test(chars[i] ?? '')) {
       // i < n
@@ -173,33 +236,16 @@ export function mergeCharAlignmentToPhonemes(alignment: CharAlignment, options: 
 
     const wordStartMs = starts[firstIdx] ?? 0;
     const wordEndMs = (starts[lastIdx] ?? wordStartMs) + (durations[lastIdx] ?? 0);
-    const wordSpanMs = Math.max(0, wordEndMs - wordStartMs);
 
     // A run without a single letter (a lone "-" or "'") has no sound: the rules return [''] for it,
     // which must not become a silent span that eats part of the word window.
     const language = detectWordLanguage(wordText, defaultLanguage);
     const raw = language === 'pl' ? g2pPl(wordText) : wordToPhonemesSync(wordText);
-    const phonemes = (raw ?? []).filter((p) => p !== '');
-    if (phonemes.length === 0 || wordSpanMs <= 0) continue;
-
-    const units = toUnits(phonemes);
-    const lengths = distributeDurations(
-      units.map((u) => u.weight),
-      wordSpanMs
+    pushSpans(
+      (raw ?? []).filter((p) => p !== ''),
+      wordStartMs,
+      wordEndMs
     );
-
-    let cursorMs = wordStartMs;
-    for (let k = 0; k < units.length; k++) {
-      const unit = units[k];
-      if (!unit) continue; // k < units.length
-      const isLast = k === units.length - 1;
-      // The last span is pinned to the window end so rounding can never leak into the next word.
-      const durationMs = isLast ? wordStartMs + wordSpanMs - cursorMs : (lengths[k] ?? 0); // lengths has one entry per unit
-      const span: PhonemeSpan = { phoneme: unit.phoneme, startMs: cursorMs, durationMs };
-      if (unit.glideOf) span.glideOf = unit.glideOf;
-      spans.push(span);
-      cursorMs += durationMs;
-    }
   }
 
   return spans;

@@ -2,39 +2,100 @@
  * Utilities for audio resampling, PCM format conversion and base64 encoding (docs/2, docs/4)
  */
 
+/** What the voice server gets: 16 kHz, one channel, 25 ms per message. */
+export const MIC_RATE = 16000;
+export const MIC_CHUNK_SAMPLES = 400;
+
+/** Half the length of the low-pass filter in output samples, and its cut-off as a share of the output rate (7.2 kHz). */
+const FILTER_HALF = 10;
+const FILTER_CUT = 0.45;
+
+const gcd = (a: number, b: number): number => (b === 0 ? a : gcd(b, a % b));
+
 /**
- * Resamples a Float32 buffer from inSampleRate to outSampleRate (default 16000 Hz)
- * using linear interpolation.
+ * Turns microphone blocks of any size into chunks for the voice server. A low-pass filter (windowed sinc) removes what
+ * 16 kHz cannot carry; without it those tones come back as wrong tones inside the speech. The state between two blocks
+ * is kept, so they join without a click. It runs on the audio thread and creates nothing except the finished chunks.
  */
-export function resampleFloat32(input: Float32Array, inSampleRate: number, outSampleRate = 16000): Float32Array {
-  if (inSampleRate === outSampleRate || input.length === 0) {
-    return new Float32Array(input);
+export class MicResampler {
+  /** Output sample n lies at the input position (phase + n * down) / up. */
+  private readonly up: number;
+  private readonly down: number;
+  private phase = 0;
+  /** Length of the filter in input samples. */
+  private readonly taps: number;
+  /** One set of `taps` weights per fraction of an input sample, one set after the other. */
+  private readonly weights: Float32Array;
+  /** Input that is still needed. Only the first `filled` samples count. */
+  private buffer: Float32Array;
+  private filled: number;
+  private readonly chunk = new Float32Array(MIC_CHUNK_SAMPLES);
+
+  constructor(
+    inRate: number,
+    private readonly onChunk: (chunk: Int16Array<ArrayBuffer>) => void
+  ) {
+    const common = gcd(inRate, MIC_RATE);
+    this.up = MIC_RATE / common;
+    this.down = inRate / common;
+    const ratio = Math.max(1, inRate / MIC_RATE);
+    const half = Math.ceil(FILTER_HALF * ratio);
+    const cut = FILTER_CUT / ratio; // cycles per input sample
+    this.taps = 2 * half;
+    this.weights = new Float32Array(this.up * this.taps);
+    for (let fraction = 0; fraction < this.up; fraction++) {
+      const set = this.weights.subarray(fraction * this.taps, (fraction + 1) * this.taps);
+      let sum = 0;
+      for (let k = 0; k < this.taps; k++) {
+        const x = k - (half - 1) - fraction / this.up; // distance to the output sample in input samples
+        const sinc = x === 0 ? 2 * cut : Math.sin(2 * Math.PI * cut * x) / (Math.PI * x);
+        const weight = sinc * (0.5 + 0.5 * Math.cos((Math.PI * x) / half)); // Hann window
+        set[k] = weight;
+        sum += weight;
+      }
+      set.set(set.map((weight) => weight / sum)); // a constant signal keeps its level
+    }
+    this.buffer = new Float32Array(this.taps + Math.ceil((MIC_CHUNK_SAMPLES * this.down) / this.up) + 1024);
+    this.filled = this.taps - 1; // silence before the first sample
   }
 
-  const ratio = inSampleRate / outSampleRate;
-  const outputLength = Math.round(input.length / ratio);
-  const output = new Float32Array(outputLength);
-
-  for (let i = 0; i < outputLength; i++) {
-    const originalPos = i * ratio;
-    const index1 = Math.floor(originalPos);
-    const index2 = Math.min(index1 + 1, input.length - 1);
-    const fraction = originalPos - index1;
-
-    // Linear interpolation between samples
-    // Rounding of outputLength can put index1 one past the end on the last sample: silence instead of NaN
-    const a = input[index1] ?? 0;
-    const b = input[index2] ?? a;
-    output[i] = a + fraction * (b - a);
+  public push(block: Float32Array): void {
+    if (this.filled + block.length > this.buffer.length) {
+      const larger = new Float32Array(this.filled + block.length);
+      larger.set(this.buffer.subarray(0, this.filled));
+      this.buffer = larger;
+    }
+    this.buffer.set(block, this.filled);
+    this.filled += block.length;
+    while (this.inputIndex(MIC_CHUNK_SAMPLES - 1) + this.taps <= this.filled) this.finishChunk();
   }
 
-  return output;
+  /** First input sample that output sample n needs. */
+  private inputIndex(n: number): number {
+    return Math.floor((this.phase + n * this.down) / this.up);
+  }
+
+  private finishChunk(): void {
+    for (let n = 0; n < MIC_CHUNK_SAMPLES; n++) {
+      const from = this.inputIndex(n);
+      const set = ((this.phase + n * this.down) % this.up) * this.taps;
+      let value = 0;
+      // Both indices are inside their arrays: k < taps, and push() waits for the input that the whole chunk needs.
+      for (let k = 0; k < this.taps; k++) value += (this.weights[set + k] ?? 0) * (this.buffer[from + k] ?? 0);
+      this.chunk[n] = value;
+    }
+    const used = this.inputIndex(MIC_CHUNK_SAMPLES);
+    this.phase = (this.phase + MIC_CHUNK_SAMPLES * this.down) % this.up;
+    this.buffer.copyWithin(0, used, this.filled);
+    this.filled -= used;
+    this.onChunk(float32ToInt16(this.chunk));
+  }
 }
 
 /**
  * Converts Float32 samples [-1.0, 1.0] to 16-bit PCM Int16 [-32768, 32767]
  */
-export function float32ToInt16(input: Float32Array): Int16Array {
+export function float32ToInt16(input: Float32Array): Int16Array<ArrayBuffer> {
   const output = new Int16Array(input.length);
   for (let i = 0; i < input.length; i++) {
     // Clamp to the range [-1.0, 1.0] and scale to Int16

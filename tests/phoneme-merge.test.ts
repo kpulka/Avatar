@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { mergeCharAlignmentToPhonemes, distributeDurations, HARD_MIN_SPAN_MS } from '../src/lipsync/g2p/phoneme-merge';
+import { mergeCharAlignmentToPhonemes, distributeDurations, HARD_MIN_SPAN_MS, PhonemeSpan } from '../src/lipsync/g2p/phoneme-merge';
 import { CharAlignment } from '../src/types/avatar';
 import { wordToPhonemesSync } from '../src/lipsync/g2p/g2p-en';
 import { beforeAll } from 'vitest';
@@ -225,8 +225,59 @@ describe('degenerate alignments (pinned behavior)', () => {
     }
   });
 
-  it('digits only -> no spans, no crash', () => {
-    expect(mergeCharAlignmentToPhonemes(alignmentFor('123', 50))).toEqual([]);
+  it('digits are spoken as words', () => {
+    const spans = mergeCharAlignmentToPhonemes(alignmentFor('123', 50));
+    expect(spans.map((s) => s.phoneme)).toEqual(
+      mergeCharAlignmentToPhonemes(alignmentFor('one hundred twenty three', 50)).map((s) => s.phoneme)
+    );
+    expect(defined(spans[0]).startMs).toBe(0);
+    expect(endOf(spans)).toBeCloseTo(150, 6);
+  });
+});
+
+const endOf = (spans: PhonemeSpan[]): number => defined(spans[spans.length - 1]).startMs + defined(spans[spans.length - 1]).durationMs;
+
+/** The phonemes of a text of words, in order. */
+const phonemesOf = (text: string): string[] => mergeCharAlignmentToPhonemes(alignmentFor(text)).map((s) => s.phoneme);
+
+/** 100 ms per character, except that every digit and colon takes `digitMs`. */
+function timed(text: string, digitMs: number, blankMs = 100): CharAlignment {
+  const chars = text.split('');
+  const durations = chars.map((c, i) => (/[\d:]/.test(c) ? digitMs : c === ' ' && /\d/.test(chars[i - 1] ?? '') ? blankMs : 100));
+  let at = 0;
+  return { chars, char_start_times_ms: durations.map((d) => (at += d) - d), char_durations_ms: durations, source: 'elevenlabs' };
+}
+
+describe('written numbers (SIG-21)', () => {
+  beforeAll(async () => {
+    await ensureG2pLoaded();
+  });
+
+  it('take the time between their neighbours, also when their characters have no length', () => {
+    const alignment = timed('in 5:30 we', 0);
+    const spans = mergeCharAlignmentToPhonemes(alignment);
+    expect(spans.map((s) => s.phoneme)).toEqual([...phonemesOf('in'), ...phonemesOf('five thirty'), ...phonemesOf('we')]);
+    const number = spans.slice(phonemesOf('in').length, -phonemesOf('we').length);
+    expect(defined(number[0]).startMs).toBeCloseTo(200, 6); // end of "in"
+    expect(endOf(number)).toBeCloseTo(400, 6); // start of "we"
+  });
+
+  it('are followed by the letters that touch them', () => {
+    expect(phonemesOf('3D')).toEqual([...phonemesOf('three'), ...phonemesOf('d')]);
+  });
+
+  it('share the blank between them and never overlap', () => {
+    const spans = mergeCharAlignmentToPhonemes(timed('12 34', 0, 800));
+    expect(spans.map((s) => s.phoneme)).toEqual(phonemesOf('twelve thirty four'));
+    for (let k = 1; k < spans.length; k++) {
+      expect(defined(spans[k]).startMs).toBeGreaterThanOrEqual(defined(spans[k - 1]).startMs + defined(spans[k - 1]).durationMs - 1e-6);
+    }
+    expect(defined(spans[phonemesOf('twelve').length]).startMs).toBeCloseTo(400, 6); // middle of the blank
+    expect(endOf(spans)).toBeCloseTo(800, 6);
+  });
+
+  it('give nothing when there is no time for them', () => {
+    expect(mergeCharAlignmentToPhonemes(timed('7', 0))).toEqual([]);
   });
 });
 
