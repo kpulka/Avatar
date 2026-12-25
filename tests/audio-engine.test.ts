@@ -111,6 +111,32 @@ describe('AudioEngine', () => {
     expect(engine.getActiveNodesCount()).toBe(2);
   });
 
+  it('a chunk that arrives while sound is left follows without a gap', () => {
+    engine.playChunk(new Uint8Array(8820), 44100);
+    const tail = engine.getTailTime();
+    mockCtx.currentTime = tail - 0.05; // less than the prebuffer is left
+    expect(engine.playChunk(new Uint8Array(8820), 44100)).toBe(tail);
+  });
+
+  it.each([
+    ['1 ms before the end of the queue', -0.001],
+    ['after the end of the queue', 0.3],
+  ])('%s: a new start with the whole prebuffer', (_name, offset) => {
+    engine.playChunk(new Uint8Array(8820), 44100);
+    mockCtx.currentTime = engine.getTailTime() + offset;
+    expect(engine.playChunk(new Uint8Array(8820), 44100)).toBeCloseTo(mockCtx.currentTime + 0.08, 9);
+  });
+
+  it('hasPendingAudio() answers for a given time, or for the clock of the context', () => {
+    engine.playChunk(new Uint8Array(8820), 44100);
+    const tail = engine.getTailTime();
+    expect(engine.hasPendingAudio()).toBe(true);
+    expect(engine.hasPendingAudio(tail + 0.01)).toBe(false);
+    mockCtx.currentTime = tail + 0.01;
+    expect(engine.hasPendingAudio()).toBe(false);
+    expect(engine.hasPendingAudio(tail - 0.01)).toBe(true); // what is heard is behind the context
+  });
+
   it('hardStop() stops all active nodes, resets tailTime and increments epoch', () => {
     const chunk = new Uint8Array(8820);
     engine.playChunk(chunk, 44100);

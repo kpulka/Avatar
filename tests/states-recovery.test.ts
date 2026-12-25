@@ -27,6 +27,7 @@ function makeController(overrides: Partial<Record<string, unknown>> = {}) {
     setMuted: vi.fn(),
     start: vi.fn(async () => undefined),
     stop: vi.fn(async () => undefined),
+    triggerInterruption: vi.fn(),
     triggerDemoSpeech: vi.fn(),
     ...overrides,
   };

@@ -144,14 +144,22 @@ export type VisemeOverrideMap = Record<string, Record<string, number>>;
 
 const STORAGE_KEY = 'avatar_viseme_overrides_v1';
 
-/** Reads viseme overrides from localStorage (empty when none). */
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** Reads viseme overrides from localStorage (empty when none). Nobody else checks this key, so broken entries are left out here. */
 export function loadVisemeOverrides(): VisemeOverrideMap {
   if (typeof localStorage === 'undefined') return {};
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return {};
-    const parsed = JSON.parse(raw) as VisemeOverrideMap;
-    return parsed && typeof parsed === 'object' ? parsed : {};
+    const stored: unknown = JSON.parse(raw);
+    if (!isRecord(stored)) return {};
+    const overrides: VisemeOverrideMap = {};
+    for (const [viseme, shapes] of Object.entries(stored)) {
+      if (!isRecord(shapes)) continue;
+      overrides[viseme] = Object.fromEntries(Object.entries(shapes).filter((e): e is [string, number] => Number.isFinite(e[1])));
+    }
+    return overrides;
   } catch (e) {
     console.warn('[VisemeOverrides] Error reading overrides:', e);
     return {};

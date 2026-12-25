@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { FaceController } from '../src/lipsync/face-controller';
-import { FaceDriver } from '../src/types/avatar';
+import { FaceDriver, PoseFrame } from '../src/types/avatar';
 import { AudioEngine } from '../src/audio/audio-engine';
 
 class MockFaceDriver implements FaceDriver {
@@ -79,5 +79,66 @@ describe('FaceController audible clock (SHOW-05)', () => {
     engine.ctx.currentTime = 5.25;
     for (let i = 0; i < 5; i++) controller.render(0.016);
     expect(driver.appliedWeights['jawOpen'] ?? 0).toBeLessThan(0.01);
+  });
+});
+
+describe('the end of an answer is the end of what is heard (SIG-06)', () => {
+  const LATENCY_SEC = 0.2;
+  const TAIL_SEC = 1;
+
+  /** One second of sound that leaves the loudspeaker 200 ms after the position of the context. */
+  function setup() {
+    const ctx = { currentTime: 0 };
+    const engine = { ctx, getEpoch: () => 0, hasPendingAudio: (atSec = ctx.currentTime): boolean => TAIL_SEC > atSec };
+    const controller = new FaceController(new MockFaceDriver(), engine as unknown as AudioEngine, {
+      audibleClock: () => ctx.currentTime - LATENCY_SEC,
+    });
+    controller.setLipSyncEngine('char');
+    controller.setCalibrationProfile({ syncOffsetMs: 0 });
+    /** Heard time at which the face leaves SPEAKING. */
+    const heardUntil = (): number => {
+      for (let frame = 0; frame < 120; frame++) {
+        ctx.currentTime = frame / 60;
+        controller.render(1 / 60);
+        if (controller.getState() !== 'SPEAKING') return ctx.currentTime - LATENCY_SEC;
+      }
+      throw new Error('the answer never ended');
+    };
+    return { controller, heardUntil };
+  }
+
+  it('viseme mode', () => {
+    const { controller, heardUntil } = setup();
+    controller.onAudioChunk({ chars: ['a'], char_start_times_ms: [0], char_durations_ms: [400] }, 0, 0);
+    const end = heardUntil();
+    expect(end).toBeGreaterThanOrEqual(TAIL_SEC);
+    expect(end).toBeLessThan(TAIL_SEC + 0.05);
+  });
+
+  it('frames mode', () => {
+    const { controller, heardUntil } = setup();
+    controller.setAnimationMode('frames');
+    const frames: PoseFrame[] = Array.from({ length: 30 }, (_, i) => ({ timeSec: i / 30, weights: { jawOpen: 0.4 } }));
+    controller.feedFrames({ frames, fps: 30, shapes: ['jawOpen'], carriesEyes: false }, 0, 0);
+    const end = heardUntil();
+    expect(end).toBeGreaterThanOrEqual(TAIL_SEC);
+    expect(end).toBeLessThan(TAIL_SEC + 0.05);
+  });
+});
+
+describe('blinking belongs to the wall clock (SIG-07)', () => {
+  it('the avatar blinks before the first click, while the audio clock stands still', () => {
+    const driver = new MockFaceDriver();
+    const engine = new MockAudioEngine();
+    engine.ctx.currentTime = 0;
+    let wallMs = 0;
+    const controller = new FaceController(driver, engine as unknown as AudioEngine, { audibleClock: () => 0, nowMs: () => wallMs });
+    let closed = 0;
+    for (let frame = 0; frame < 20 * 60; frame++) {
+      wallMs += 1000 / 60;
+      controller.render(1 / 60);
+      closed = Math.max(closed, driver.appliedWeights['eyeBlinkLeft'] ?? 0);
+    }
+    expect(closed).toBeGreaterThan(0.9);
   });
 });

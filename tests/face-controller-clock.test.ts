@@ -67,7 +67,7 @@ describe('FaceController clocks (16-03): injectable wall clock + audio clock', (
     return wallMs - start;
   }
 
-  beforeEach(() => {
+  function setup(): void {
     audible = 0;
     wallMs = 1_000_000; // arbitrary non-zero origin: only differences may matter
     driver = new RecordingDriver();
@@ -78,7 +78,8 @@ describe('FaceController clocks (16-03): injectable wall clock + audio clock', (
     });
     controller.setLipSyncEngine('char');
     controller.setCalibrationProfile({ syncOffsetMs: 0 });
-  });
+  }
+  beforeEach(setup);
 
   it('(a) RELAXING completes exactly at the relax duration on the injected clock (150 ms)', () => {
     speak();
@@ -113,6 +114,34 @@ describe('FaceController clocks (16-03): injectable wall clock + audio clock', (
     wallMs += 150;
     controller.render(0.016);
     expect(controller.getState()).toBe('IDLE');
+  });
+
+  it('the way back to neutral has the same speed at every frame rate', () => {
+    /** The part of the pose that is left 66.7 ms after an interruption. */
+    const restAt = (fps: number): number => {
+      setup();
+      speak();
+      const start = controller.getCurrentWeight('jawOpen');
+      controller.onInterruption();
+      for (let frame = 0; frame < fps / 15; frame++) {
+        wallMs += 1000 / fps;
+        controller.render(1 / fps);
+      }
+      return controller.getCurrentWeight('jawOpen') / start;
+    };
+    const at60 = restAt(60);
+    expect(at60).toBeCloseTo(0.1, 1);
+    expect(Math.abs(restAt(30) - at60)).toBeLessThan(0.06);
+    expect(Math.abs(restAt(120) - at60)).toBeLessThan(0.06);
+  });
+
+  it('a last frame that takes no time still ends in the neutral pose', () => {
+    speak();
+    controller.onInterruption();
+    wallMs += 150;
+    controller.render(0);
+    expect(controller.getState()).toBe('IDLE');
+    expect(controller.getCurrentWeight('jawOpen')).toBeCloseTo(0, 9);
   });
 
   it('(c) a chunk arriving mid-RELAXING resumes SPEAKING without a zero-write', () => {

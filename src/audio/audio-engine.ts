@@ -2,6 +2,8 @@ import { pcmBytesToFloat32 } from './pcm-resampler';
 
 /** ~80 ms prebuffer to absorb network jitter before the first scheduled chunk. */
 const PREBUFFER_SEC = 0.08;
+/** A queue that still holds more than this is continued without a gap. */
+const MIN_LEAD_SEC = 0.005;
 
 /**
  * Web Audio Engine for seamless (gapless) playback of raw PCM (docs/4)
@@ -53,8 +55,8 @@ export class AudioEngine {
     buffer.copyToChannel(floatData, 0);
 
     const now = this.ctx.currentTime;
-    // Gapless: start at max(now + prebuffer, end of the existing queue)
-    const startTime = Math.max(now + PREBUFFER_SEC, this.tailTime);
+    // Gapless: right after the queue. The prebuffer is only for a new start; in a running queue it would be heard as a gap.
+    const startTime = this.tailTime > now + MIN_LEAD_SEC ? this.tailTime : now + PREBUFFER_SEC;
     this.tailTime = startTime + buffer.duration;
 
     const source = this.ctx.createBufferSource();
@@ -121,8 +123,9 @@ export class AudioEngine {
     }
   }
 
-  public hasPendingAudio(): boolean {
-    return this.tailTime > this.ctx.currentTime;
+  /** Is sound scheduled beyond `atSec`? What is heard is behind the clock of the context by the output latency. */
+  public hasPendingAudio(atSec: number = this.ctx.currentTime): boolean {
+    return this.tailTime > atSec;
   }
 
   public getEpoch(): number {

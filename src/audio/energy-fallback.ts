@@ -1,14 +1,7 @@
 import { CharAlignment } from '../types/avatar';
 
-/** Analysis window (ms) matching syllable length; shared by the fallback alignment and the speech-bounds probe. */
+/** Analysis window (ms) matching syllable length. */
 const ENERGY_WINDOW_MS = 70;
-
-/**
- * RMS (0..1) above which a window counts as speech. Mirrors `fallback.skipEnergyBelow` in
- * anim-config (the face controller skips jaw visemes at or below it); duplicated here on purpose so
- * the audio layer does not import the lipsync layer.
- */
-const SPEECH_ENERGY_THRESHOLD = 0.02;
 
 /** Int16 view over PCM bytes; copies when the byte offset is odd (an Int16Array view would throw). */
 function toInt16(pcmBytes: Uint8Array): Int16Array {
@@ -79,48 +72,5 @@ export function generateEnergyFallbackAlignment(pcmBytes: Uint8Array, sampleRate
     char_durations_ms,
     energies,
     source: 'energy-fallback',
-  };
-}
-
-/** First and last audible moment of a PCM chunk, in seconds from the chunk start. */
-export interface SpeechBounds {
-  onsetSec: number;
-  offsetSec: number;
-}
-
-/**
- * Finds where speech starts and ends inside a PCM chunk using the same 70 ms RMS windows and
- * threshold as the energy fallback. Returns null when no window exceeds the threshold (silence or
- * very quiet audio), so the caller can keep the plain whole-chunk rescale.
- *
- * Granularity is one window: onset is the start of the first loud window, offset the end of the
- * last loud one (clamped to the chunk length).
- */
-export function detectSpeechBounds(
-  pcmBytes: Uint8Array,
-  sampleRate: number,
-  threshold: number = SPEECH_ENERGY_THRESHOLD
-): SpeechBounds | null {
-  const perSlice = samplesPerWindow(sampleRate);
-  const int16 = toInt16(pcmBytes);
-  if (int16.length === 0) return null;
-
-  const windows = Math.ceil(int16.length / perSlice);
-  let first = -1;
-  let last = -1;
-  for (let w = 0; w < windows; w++) {
-    const start = w * perSlice;
-    const end = Math.min(int16.length, start + perSlice);
-    if (rmsOf(int16, start, end) > threshold) {
-      if (first < 0) first = w;
-      last = w;
-    }
-  }
-  if (first < 0) return null;
-
-  const totalSec = int16.length / sampleRate;
-  return {
-    onsetSec: (first * perSlice) / sampleRate,
-    offsetSec: Math.min(totalSec, ((last + 1) * perSlice) / sampleRate),
   };
 }

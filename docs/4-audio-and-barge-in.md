@@ -7,6 +7,9 @@ In Mode A ([docs/2](2-elevenlabs-wss-integration.md)) **the server detects the i
 1. **Immediate stop of playback** of the scheduled audio.
 2. **Cancelling the viseme queue** and a smooth relaxation of the face.
 3. Clean-up of scheduled but not yet played chunks.
+4. **Dropping audio of the old answer that arrives late** ([docs/2](2-elevenlabs-wss-integration.md#which-audio-is-dropped)).
+
+The "Interrupt" button does the same without the server, which then goes on sending the old answer.
 
 In Mode B (our own pipeline) we additionally need our own VAD and closing of the TTS stream — see the section at the end.
 
@@ -42,8 +45,9 @@ class AudioEngine {
     const buffer = this.ctx.createBuffer(1, pcmBytes.length / 2, sampleRate); // mono, 16-bit
     buffer.copyToChannel(this.toFloat32(pcmBytes), 0);
 
-    // Gapless: start = max(now, end of previous) — with a small prebuffer
-    const start = Math.max(this.ctx.currentTime + 0.06, this.tailTime);
+    // Gapless: exactly at the end of the queue. The prebuffer is only for a queue that has run empty
+    const now = this.ctx.currentTime;
+    const start = this.tailTime > now + 0.005 ? this.tailTime : now + 0.08;
     this.tailTime = start + buffer.duration;
 
     const node = this.ctx.createBufferSource();
@@ -68,7 +72,7 @@ class AudioEngine {
 }
 ```
 
-**Prebuffering**: do not start the first chunk immediately — wait for 2–3 chunks (~100–200 ms) from the first `audio` event, then play gaplessly. This absorbs network jitter and prevents "choppy" starts (recommendation from the ElevenLabs documentation: adaptive buffering).
+**Prebuffering**: the first chunk of a queue starts 80 ms after it arrives (`PREBUFFER_SEC` in `src/audio/audio-engine.ts`), which absorbs small network jitter. Every further chunk starts exactly at the end of the queue, also when less than 80 ms are left: a second prebuffer would be heard as a gap. The buffer does not adapt to the network. When a chunk comes too late, the queue runs empty and the next chunk is a first one again.
 
 ---
 
@@ -76,7 +80,7 @@ class AudioEngine {
 
 ### Bugs we are fixing (they were in the previous version of this document)
 
-1. **The `isInterrupted` flag + `setTimeout(200 ms)` reset** — race condition: a new utterance started within the 200 ms window would be **silently rejected**. Fix: an **epoch** — every start of an utterance increments a counter; all scheduled audio/visemes store the epoch in which they were created; after an interruption everything with the old epoch is ignored and cleaned up. Zero timers, zero time windows.
+1. **The `isInterrupted` flag + `setTimeout(200 ms)` reset** — race condition: a new utterance started within the 200 ms window would be **silently rejected**. Fix: an **epoch** — every start of an utterance increments a counter; all scheduled audio/visemes store the epoch in which they were created; after an interruption everything with the old epoch is ignored and cleaned up. Zero timers, zero time windows. (Audio that *arrives* after the interruption is another matter, see "Late audio".)
 2. **Two modules write to `morphTargetInfluences`** (`updateMorphTargets` and a separate `smoothResetFace`) — the conflict between the writers caused the expression to jitter. Fix: **a single owner — `FaceController`** (state machine).
 3. **AudioEngine managed the viseme queue separately** — visemes were outside interruption control. Fix: the viseme scheduler lives in `FaceController`, which listens to interruptions through the shared epoch.
 
@@ -129,9 +133,10 @@ class FaceController {
   render(dt) {
     if (this.state === 'SPEAKING') {
       // algorithm from docs/3: sum of active visemes + damping, on the AUDIBLE audio clock
-      this.renderSpeaking(this.audibleClock(), dt);
-      if (this.queue.length === 0 && !this.engine.hasPendingAudio()) {
-        this.state = 'RELAXING';                     // natural fade-out at the end of the sentence
+      const heardSec = this.audibleClock();
+      this.renderSpeaking(heardSec, dt);
+      if (this.queue.length === 0 && !this.engine.hasPendingAudio(heardSec)) {
+        this.state = 'RELAXING';                     // natural fade-out when the last sound was heard
         this.relaxStartedAt = this.nowMs();          // injectable wall clock (see "Timebase contract")
       }
     } else if (this.state === 'RELAXING') {
@@ -147,10 +152,17 @@ class FaceController {
 ### Interruption sequence (end-to-end)
 
 ```
-User starts speaking while the agent's utterance is in progress
-        │ (detection on the ElevenAgents side — server VAD/turn-taking)
-        ▼
-Client: { "type": "interruption" }
+User starts speaking while the agent's       User presses "Interrupt"
+utterance is in progress                        │
+        │ (detection on the ElevenAgents        │
+        │  side — server VAD/turn-taking)       │
+        ▼                                       ▼
+{ "type": "interruption",                  ElevenAgentsSpeechBackend
+  "interruption_event":                      .triggerInterruption()
+    { "event_id": 12 } }                        │
+        │                                       │
+        │ audio below id 12 is dropped          │ the rest of this answer is dropped
+        ├───────────────────────────────────────┘
         │
    ┌────┴──────────────────────────┐
    ▼                               ▼
@@ -158,9 +170,11 @@ AudioEngine.hardStop()        FaceController.onInterruption()
    • epoch++                     • epoch ignored in the check
    • stop() all nodes            • clear the viseme queue and the frame buffer
    • tailTime = 0                 • state → RELAXING (150 ms ease; IDLE stays IDLE)
-   • (the server itself stops     • mouth returns to neutral
-     the TTS generation)             — never a "frozen face"
+                                  • mouth returns to neutral
+                                     — never a "frozen face"
 ```
+
+After its own `interruption` the server also stops generating. After the button it does not know that anything happened.
 
 ```javascript
 hardStop() {
@@ -212,12 +226,21 @@ One clock per concern, **no arithmetic across clocks**:
 | Clock | Owns | Why |
 | :--- | :--- | :--- |
 | Audio clock (`audibleClock`: `AudioContext` time compensated for output latency) | viseme scheduling, frames playback (`baseSec + timeSec`), the end-of-turn test | lips must match what is *heard*, not what is queued |
-| Wall clock (`nowMs`, default `performance.now`, injectable) | `RELAXING`, turn-boundary re-anchoring | the 150 ms ease-out is a UI-time ramp, not an audio event; injectable so tests drive it by hand |
-| rAF timestamp / `dt` (capped at 0.1 s by the render loop) | damping `1 − exp(−λ·dt)`, emotion cross-fade, gaze/saccade scheduling | FPS-independent by construction; the cap makes integrators run in deliberate slow motion under very long frames |
+| Wall clock (`nowMs`, default `performance.now`, injectable) | `RELAXING`, turn-boundary re-anchoring, blinking | the 150 ms ease-out is a UI-time ramp and a blink is not lip-synced: neither may stand still while the audio context is suspended, as it is before the first click; injectable so tests drive it by hand |
+| rAF timestamp / `dt` (capped at 0.1 s by the render loop) | damping `1 − exp(−λ·dt)`, the part of the ease-out that one frame applies (`ease^(60·dt)`), emotion cross-fade, gaze/saccade scheduling | FPS-independent by construction; the cap makes integrators run in deliberate slow motion under very long frames |
 
-Blink deliberately uses the raw `ctx.currentTime` (monotonic, not lip-synced). All tuning constants live in `src/realism/anim-config.ts` ([docs/3](3-lip-sync-and-coarticulation.md)).
+All tuning constants live in `src/realism/anim-config.ts` ([docs/3](3-lip-sync-and-coarticulation.md)).
 
-**Why this is sensitive to races, and why the epoch solves it:** the `audio` event may already be "in flight" when the `interruption` arrives (WS ordering does not guarantee that the browser processed them in the same microtask order). With the epoch: a chunk delayed past the interruption arrives at `onAudioChunk` with the old epoch → ignored. A new agent utterance → a new epoch → everything is clean. No timers.
+### Late audio: what the epoch does and what it cannot do
+
+The epoch invalidates everything that was **scheduled before** the interruption: sound, visemes and frames that carry the old number are ignored. It cannot recognise a chunk that **arrives after** it. Such a chunk gets the new epoch like every other one, so the old answer would simply go on.
+
+That decision is made on arrival, in `ElevenAgentsSpeechBackend`, before anything is scheduled:
+
+* **Interruption by the server**: its `event_id` is the first valid one. Audio with a lower id is dropped.
+* **"Interrupt" button**: the rest of the answer is dropped until its end is seen (`is_final`, `agent_response_complete`, the next `user_transcript`, an interruption by the server), or until no chunk has come for 2 s.
+
+The complete table is in [docs/2](2-elevenlabs-wss-integration.md#which-audio-is-dropped). When both ways are possible, an old word that is still heard is better than a new answer that is lost.
 
 ---
 
@@ -234,6 +257,6 @@ Without ElevenAgents we have to do the following ourselves:
 
 - [ ] `AudioContext` unlocked by a user gesture (autoplay policy).
 - [ ] PCM chunks 44.1 kHz mono 16-bit (`agent_output_audio_format` read from the metadata).
-- [ ] Prebuffer of 2–3 chunks before the first sound.
+- [x] 80 ms prebuffer before the first chunk of a queue, no gap between the chunks after it (`tests/audio-engine.test.ts`).
 - [ ] All `AudioBufferSourceNode`s cleaned up in `onended` (no leaks in a 10-minute conversation).
-- [x] Interruption: audio stop < 50 ms, face neutral < 300 ms, zero "trapped" chunks — verified by automated tests: `hardStop()` stops and disconnects every node synchronously (`tests/barge-in-pipeline.test.ts`), the face reaches `IDLE` at the 150 ms relax duration on the injected wall clock (`tests/face-controller-clock.test.ts`), stale-epoch chunks are dropped (`tests/race-condition-epoch.test.ts`). Real-device latency (output device buffers) and the "interrupt 10× at random moments" feel check remain a manual UAT item.
+- [x] Interruption: audio stop < 50 ms, face neutral < 300 ms, zero "trapped" chunks — verified by automated tests: `hardStop()` stops and disconnects every node synchronously (`tests/barge-in-pipeline.test.ts`), the face reaches `IDLE` at the 150 ms relax duration on the injected wall clock (`tests/face-controller-clock.test.ts`), stale-epoch chunks are dropped (`tests/race-condition-epoch.test.ts`), and so is audio of the old answer that arrives late (`tests/speech-backend.test.ts`). Real-device latency (output device buffers) and the "interrupt 10× at random moments" feel check remain a manual UAT item.

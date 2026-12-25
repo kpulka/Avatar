@@ -29,7 +29,8 @@ audio_event.alignment (letters + times)          src/audio/speech-backend.ts
    • normalizeAlignmentPayload()                 src/audio/alignment-normalize.ts (pure, tested)
        aliases, ms/seconds units, length + finite guards, negative times clamped to 0
    • rescaleAlignmentToAudio()                   src/audio/alignment-rescale.ts
-       first char -> speech onset, last char -> speech offset (70 ms RMS windows), factor clamped [0.5, 2.5]
+       text that covers 90 to 110 % of the chunk keeps its times; otherwise the whole chunk is scaled
+       (0 stays 0, last char -> end of the audio), factor clamped [0.5, 2.5]
         │  source: 'elevenlabs'
         ▼
 mergeCharAlignmentToPhonemes()                  src/lipsync/g2p/phoneme-merge.ts

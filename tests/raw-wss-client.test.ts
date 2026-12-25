@@ -66,12 +66,9 @@ describe('RawWssClient', () => {
     // The socket opens
     mockWs.open();
 
-    // Should send conversation_initiation_client_data
+    // The whole object: a field that the protocol does not know must not slip in.
     expect(mockWs.sentData).toHaveLength(1);
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- test double / mock typing: the value comes from an untyped mock or JSON fixture
-    const sent = JSON.parse(defined(mockWs.sentData[0]));
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access -- test double / mock typing: the value comes from an untyped mock or JSON fixture
-    expect(sent.type).toBe('conversation_initiation_client_data');
+    expect(JSON.parse(defined(mockWs.sentData[0]))).toEqual({ type: 'conversation_initiation_client_data' });
     expect(client.getState()).toBe('connected');
   });
 
@@ -100,25 +97,22 @@ describe('RawWssClient', () => {
     expect(onAudioChunk).toHaveBeenCalledWith(sampleAudioPayload);
   });
 
-  it('replies with pong when ping event is received', async () => {
+  it('replies with pong when ping event is received', () => {
     vi.useFakeTimers();
-    const client = new RawWssClient('test-agent-123');
-    client.connect();
-    const mockWs = defined(MockWebSocket.instances[0]);
-    mockWs.open();
+    try {
+      const client = new RawWssClient('test-agent-123');
+      client.connect();
+      const mockWs = defined(MockWebSocket.instances[0]);
+      mockWs.open();
 
-    mockWs.receiveMessage({
-      type: 'ping',
-      ping_event: { event_id: 42, ping_ms: 50 },
-    });
+      // ping_ms is the delay the server has measured, not a wish to wait. The clock never moves here.
+      mockWs.receiveMessage({ type: 'ping', ping_event: { event_id: 42, ping_ms: 900 } });
 
-    vi.advanceTimersByTime(50);
-
-    const pongMsg = mockWs.sentData.find((msg) => msg.includes('"type":"pong"'));
-    expect(pongMsg).toBeDefined();
-    expect(JSON.parse(pongMsg!)).toEqual({ type: 'pong', event_id: 42 });
-
-    vi.useRealTimers();
+      expect(JSON.parse(defined(mockWs.sentData[1]))).toEqual({ type: 'pong', event_id: 42 });
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('ignores delayed events and pongs from a stopped session after restarting', () => {
@@ -176,13 +170,60 @@ describe('RawWssClient', () => {
     const mockWs = defined(MockWebSocket.instances[0]);
     mockWs.open();
 
-    mockWs.receiveMessage({
-      type: 'interruption',
-      interruption_event: { reason: 'user_speaking' },
-    });
+    mockWs.receiveMessage({ type: 'interruption', interruption_event: { event_id: 12 } });
 
     expect(onInterruption).toHaveBeenCalledTimes(1);
-    expect(onInterruption).toHaveBeenCalledWith('user_speaking');
+    expect(onInterruption).toHaveBeenCalledWith(12);
+  });
+
+  it('an interruption without a usable event id still interrupts (0 drops nothing)', () => {
+    const onInterruption = vi.fn();
+    const client = new RawWssClient('test-agent-123', { onInterruption });
+    client.connect();
+    const mockWs = defined(MockWebSocket.instances[0]);
+    mockWs.open();
+
+    mockWs.receiveMessage({ type: 'interruption' });
+    mockWs.receiveMessage({ type: 'interruption', interruption_event: { event_id: null } });
+
+    expect(onInterruption.mock.calls).toEqual([[0], [0]]);
+  });
+
+  it('agent_response_complete reports that the whole answer has been sent', () => {
+    const onReplyDone = vi.fn();
+    const client = new RawWssClient('test-agent-123', { onReplyDone });
+    client.connect();
+    const mockWs = defined(MockWebSocket.instances[0]);
+    mockWs.open();
+
+    mockWs.receiveMessage({ type: 'agent_response_complete' });
+
+    expect(onReplyDone).toHaveBeenCalledTimes(1);
+  });
+
+  describe('client tool calls', () => {
+    function answersTo(call: Record<string, unknown>): unknown[] {
+      const client = new RawWssClient('test-agent-123');
+      client.connect();
+      const mockWs = defined(MockWebSocket.instances[0]);
+      mockWs.open();
+      mockWs.receiveMessage({ type: 'client_tool_call', client_tool_call: call });
+      return mockWs.sentData.slice(1).map((data) => JSON.parse(data) as unknown);
+    }
+    const CALL = { tool_name: 'open_door', tool_call_id: 't1', parameters: { door: 2 }, event_id: 3 };
+    const UNKNOWN = { type: 'client_tool_result', tool_call_id: 't1', result: 'Unknown tool: open_door', is_error: true };
+
+    it('answers a call at once with an error, so that the agent does not wait', () => {
+      expect(answersTo({ ...CALL, expects_response: true })).toEqual([UNKNOWN]);
+    });
+
+    it('answers when the server does not say whether it expects an answer', () => {
+      expect(answersTo(CALL)).toEqual([UNKNOWN]);
+    });
+
+    it('sends nothing when the server expects no answer', () => {
+      expect(answersTo({ ...CALL, expects_response: false })).toEqual([]);
+    });
   });
 
   it('sends user_audio_chunk when sendUserAudio is called', () => {

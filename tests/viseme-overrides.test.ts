@@ -7,6 +7,7 @@ import {
   isEditableViseme,
 } from '../src/lipsync/viseme-overrides';
 import { mapCharToShapes, charDefaultShapesForToken, charTokenFor } from '../src/lipsync/viseme-mappings';
+import { FaceController } from '../src/lipsync/face-controller';
 
 describe('Viseme editor — overrides (viseme-overrides)', () => {
   const mockStorage: Record<string, string> = {};
@@ -30,6 +31,22 @@ describe('Viseme editor — overrides (viseme-overrides)', () => {
   it('saves and reads overrides (round-trip)', () => {
     saveVisemeOverrides({ M: { mouthClose: 0.5, mouthPressLeft: 0.1 } });
     expect(loadVisemeOverrides()).toEqual({ M: { mouthClose: 0.5, mouthPressLeft: 0.1 } });
+  });
+
+  it('broken entries in the storage are left out, and the face still starts', () => {
+    mockStorage['avatar_viseme_overrides_v1'] = '{"M":null,"A":{"jawOpen":0.5,"mouthClose":"x"},"B":[]}';
+    expect(loadVisemeOverrides()).toEqual({ A: { jawOpen: 0.5 } });
+
+    const driver = { listAvailableShapes: () => ['jawOpen'], applyWeight: () => undefined };
+    const engine = { ctx: { currentTime: 0 }, getEpoch: () => 0, hasPendingAudio: () => false };
+    const face = new FaceController(driver as never, engine as never);
+    expect(face.getVisemeOverridesRecord()).toEqual({ A: { jawOpen: 0.5 } });
+  });
+
+  it.each(['null', '[{"jawOpen":1}]', '"text"', '{broken'])('storage without a map of overrides (%s): no overrides', (stored) => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    mockStorage['avatar_viseme_overrides_v1'] = stored;
+    expect(loadVisemeOverrides()).toEqual({});
   });
 
   it('clearVisemeOverrides clears the saved data', () => {
