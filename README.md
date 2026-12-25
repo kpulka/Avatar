@@ -79,6 +79,7 @@ The server (ElevenAgents) does the AI; the client does the timing. Audio playbac
 | [docs/5-shaders-and-realism.md](docs/5-shaders-and-realism.md) | Skin materials, lighting, tone mapping |
 | [docs/6-opensource-analysis-and-future.md](docs/6-opensource-analysis-and-future.md) | Open-source landscape, agent-driven emotions, later phases |
 | [docs/7-audio2face-cloudrun.md](docs/7-audio2face-cloudrun.md) | Neural track: local PoC to a Cloud Run deployment plan |
+| [docs/9-directions.md](docs/9-directions.md) | Where the app can go next: showcase, component, one use; cost, models, law, order |
 | [docs/a2f-local-setup.md](docs/a2f-local-setup.md) | Local Audio2Face environment setup |
 | [docs/en-visemes.md](docs/en-visemes.md) | Working notes: English articulation → ARKit parameters |
 
