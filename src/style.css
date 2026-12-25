@@ -241,7 +241,6 @@ body, html {
 .btn-exit-presentation {
   background: var(--glass-bg);
   backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
   border: 1px solid var(--glass-border);
   box-shadow: var(--shadow-panel);
 }
@@ -715,7 +714,6 @@ body[data-mode="user"] .studio-shell {
   z-index: var(--z-drawers);
   background: var(--glass-bg-strong);
   backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
   border: 1px solid var(--glass-border);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-drawer);

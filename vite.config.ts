@@ -31,6 +31,8 @@ export default defineConfig({
   },
   build: {
     target: 'esnext',
+    // The CSS sources hold standard properties only; the build adds vendor prefixes for these browsers.
+    cssTarget: ['chrome111', 'edge111', 'firefox114', 'safari16.4'],
     rollupOptions: {
       output: {
         // Vendor chunking: three (~596 kB) separate from the app code (~154 kB), so that changes
