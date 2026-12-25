@@ -21,7 +21,9 @@ export class TelemetryController {
         this.telemetry.markFirstAudioChunk();
         this.telemetry.recordAlignmentChunk(chunk.alignment.source ?? 'elevenlabs');
       }),
-      events.on('speech:interruption', () => this.telemetry.recordBargeIn()),
+      events.on('speech:interruption', (reason) => {
+        if (reason === 'user_interrupted' || reason === 'client_interrupted') this.telemetry.recordBargeIn();
+      }),
       events.on('a2f:stats', (stats) => {
         if (stats.source === 'local' || stats.source === 'cloud') {
           this.telemetry.recordA2fRequest({

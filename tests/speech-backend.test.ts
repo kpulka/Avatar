@@ -27,6 +27,7 @@ vi.mock('../src/audio/mic-capture', () => ({
 }));
 
 import { ElevenAgentsSpeechBackend } from '../src/audio/speech-backend';
+import type { CharAlignment } from '../src/types/avatar';
 import { defined } from './helpers/defined';
 
 function makeBackend() {
@@ -34,14 +35,12 @@ function makeBackend() {
     ctx: {},
     unlock: vi.fn(),
     getEpoch: vi.fn(() => 0),
-    playChunk: vi.fn((_pcm: Uint8Array, _sampleRate: number, _epoch: number) => 1.25),
     hasPendingAudio: vi.fn(() => false),
-    getTailTime: vi.fn(() => 0),
-    hardStop: vi.fn(),
   };
   const backend = new ElevenAgentsSpeechBackend(engine as never, () => 'agent_test');
-  backend.onAudioChunk = vi.fn();
-  return { backend, engine };
+  const chunks = vi.fn((_pcm: Uint8Array, _alignment: CharAlignment, _sampleRate: number) => 1.25);
+  backend.onAudioChunk = chunks;
+  return { backend, chunks };
 }
 
 afterEach(() => {
@@ -50,19 +49,8 @@ afterEach(() => {
 });
 
 describe('ElevenAgentsSpeechBackend sample rates', () => {
-  it('demo speech reports its real 44100 Hz sample rate', () => {
-    vi.useFakeTimers();
-    const { backend, engine } = makeBackend();
-    backend.triggerDemoSpeech('Hi');
-    const call = defined(vi.mocked(backend.onAudioChunk).mock.calls[0]);
-    expect(call[0].byteLength).toBe(Math.floor(44100 * 2.4) * 2);
-    expect(call[4]).toBe(44100);
-    expect(engine.playChunk).toHaveBeenCalledWith(expect.anything(), 44100, 0);
-    vi.runAllTimers();
-  });
-
   it('live chunks report the negotiated agent rate', () => {
-    const { backend, engine } = makeBackend();
+    const { chunks } = makeBackend();
     defined(captured.callbacks.onMetadata)({ outputFormat: 'pcm_24000' });
     defined(captured.callbacks.onAudioChunk)({
       audio_base_64: btoa('\0'.repeat(960)),
@@ -72,8 +60,7 @@ describe('ElevenAgentsSpeechBackend sample rates', () => {
         char_durations_ms: [20],
       },
     });
-    expect(backend.onAudioChunk).toHaveBeenCalledWith(expect.anything(), expect.anything(), 0, 1.25, 24000);
-    expect(engine.playChunk).toHaveBeenCalledWith(expect.anything(), 24000, 0);
+    expect(chunks).toHaveBeenCalledWith(expect.anything(), expect.anything(), 24000);
   });
 
   it('times that cover the chunk reach the face as the server sent them, also when the sound starts with silence', () => {
@@ -137,22 +124,21 @@ describe('ElevenAgentsSpeechBackend sample rates', () => {
   });
 
   it('decodes mu-law (ulaw_8000, telephone agents) before it plays, and returns to PCM with the next agent', () => {
-    const { backend, engine } = makeBackend();
+    const { backend, chunks } = makeBackend();
     const samples = (): number[] => {
-      const pcm = defined(engine.playChunk.mock.calls.at(-1))[0];
+      const pcm = defined(chunks.mock.lastCall)[0];
       return [...new Int16Array(pcm.slice().buffer)];
     };
     defined(captured.callbacks.onMetadata)({ outputFormat: 'ulaw_8000' });
     expect(backend.getOutputSampleRate()).toBe(8000);
     defined(captured.callbacks.onAudioChunk)({ audio_base_64: btoa('\x00\x80\xff\x7f') });
     expect(samples()).toEqual([-32124, 32124, 0, 0]);
-    expect(engine.playChunk).toHaveBeenLastCalledWith(expect.anything(), 8000, 0);
-    expect(backend.onAudioChunk).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), 0, 1.25, 8000);
+    expect(chunks).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), 8000);
 
     defined(captured.callbacks.onMetadata)({ outputFormat: 'pcm_16000' });
     defined(captured.callbacks.onAudioChunk)({ audio_base_64: btoa('\x01\x00\x02\x00') });
     expect(samples()).toEqual([1, 2]);
-    expect(engine.playChunk).toHaveBeenLastCalledWith(expect.anything(), 16000, 0);
+    expect(chunks).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), 16000);
   });
 
   it('warns once when the agent expects another microphone format than 16 kHz PCM', () => {
@@ -170,7 +156,7 @@ describe('ElevenAgentsSpeechBackend sample rates', () => {
 /** The table "Which audio is dropped" in docs/2, row by row. */
 describe('dropping audio of an answer that must not be heard', () => {
   function call() {
-    const { backend, engine } = makeBackend();
+    const { backend, chunks } = makeBackend();
     const states: string[] = [];
     const interruptions: string[] = [];
     backend.onStateChange = (state) => void states.push(state);
@@ -180,13 +166,9 @@ describe('dropping audio of an answer that must not be heard', () => {
     const audio = (name: number, event_id?: number, extra: Record<string, unknown> = {}): void =>
       on('onAudioChunk')({ audio_base_64: btoa('\0\0'.repeat(name)), event_id, ...extra });
     const last = { is_final: true };
-    const played = (): number[] => {
-      // Sound and mouth get the same chunks.
-      expect(backend.onAudioChunk).toHaveBeenCalledTimes(engine.playChunk.mock.calls.length);
-      return engine.playChunk.mock.calls.map(([pcm]) => pcm.byteLength / 2);
-    };
+    const played = (): number[] => chunks.mock.calls.map(([pcm]) => pcm.byteLength / 2);
     on('onMetadata')({ outputFormat: 'pcm_16000', inputFormat: 'pcm_16000' });
-    return { backend, engine, states, interruptions, on, audio, last, played, skip: () => backend.triggerInterruption() };
+    return { backend, states, interruptions, on, audio, last, played, skip: () => backend.triggerInterruption() };
   }
 
   beforeEach(() => {
@@ -268,11 +250,11 @@ describe('dropping audio of an answer that must not be heard', () => {
   });
 
   it('when the last chunk is already here, the button drops nothing and the next answer plays at once', () => {
-    const { audio, engine, last, played, skip } = call();
+    const { audio, interruptions, last, played, skip } = call();
     audio(1, 10);
     audio(2, 10, last);
     skip();
-    expect(engine.hardStop).toHaveBeenCalledTimes(1);
+    expect(interruptions).toEqual(['client_interrupted']);
     expect(vi.getTimerCount()).toBe(0);
     audio(3, 11);
     expect(played()).toEqual([1, 2, 3]);
@@ -310,12 +292,11 @@ describe('dropping audio of an answer that must not be heard', () => {
     expect(played()).toEqual([1, 2, 3, 4]);
   });
 
-  it('an interruption by the server stops the sound and moves the first valid id only upwards', () => {
-    const { on, audio, engine, played, states, interruptions } = call();
+  it('an interruption by the server is reported and moves the first valid id only upwards', () => {
+    const { on, audio, played, states, interruptions } = call();
     audio(1, 10);
     states.length = 0;
     on('onInterruption')(12);
-    expect(engine.hardStop).toHaveBeenCalledTimes(1);
     expect(interruptions).toEqual(['user_interrupted']);
     expect(states).toEqual(['listening']);
     on('onInterruption')(5);
@@ -369,14 +350,13 @@ describe('dropping audio of an answer that must not be heard', () => {
     expect(texts).toEqual(['A long answer.']);
   });
 
-  it('the button stops the sound, reports the reason, and a second click goes on dropping', () => {
-    const { backend, engine, audio, played, states, interruptions } = call();
+  it('the button reports the interruption, and a second click goes on dropping', () => {
+    const { backend, audio, played, states, interruptions } = call();
     audio(1, 10);
     states.length = 0;
-    backend.triggerInterruption('client_interrupted');
+    backend.triggerInterruption();
     vi.advanceTimersByTime(1500);
-    backend.triggerInterruption('client_interrupted');
-    expect(engine.hardStop).toHaveBeenCalledTimes(2);
+    backend.triggerInterruption();
     expect(interruptions).toEqual(['client_interrupted', 'client_interrupted']);
     expect(states).toEqual(['listening', 'listening']);
     vi.advanceTimersByTime(1500); // 3 s after the first click, 1.5 s after the second
@@ -394,15 +374,15 @@ describe('dropping audio of an answer that must not be heard', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it('the agent hangs up: the microphone is released, the last sentence is heard to its end', async () => {
-    const { backend, engine, on, audio, played, skip, states } = call();
+  it('the agent hangs up: the microphone is released, nobody is told to cut the last sentence', async () => {
+    const { backend, on, audio, played, skip, states, interruptions } = call();
     await backend.start();
     audio(1, 10);
     states.length = 0;
     on('onEnded')();
     expect(backend.getIsRunning()).toBe(false);
     expect(captured.micStop).toHaveBeenCalledTimes(1);
-    expect(engine.hardStop).not.toHaveBeenCalled();
+    expect(interruptions).toEqual([]);
     expect(states).toEqual(['idle']);
 
     // The next call opens one more connection and nothing of the old one is left in its way.
@@ -413,31 +393,6 @@ describe('dropping audio of an answer that must not be heard', () => {
     on('onEnded')();
     expect(vi.getTimerCount()).toBe(0);
     expect(played()).toEqual([1, 2]);
-  });
-});
-
-describe('demo phrase', () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-  });
-
-  it('its end is the end of nothing when a call is running: the microphone is open, so the state is not "idle"', async () => {
-    const { backend } = makeBackend();
-    let state = '';
-    backend.onStateChange = (next) => void (state = next);
-    backend.triggerDemoSpeech('Hello');
-    await backend.start(); // the visitor starts a call while the phrase is still heard
-    vi.advanceTimersByTime(3000);
-    expect(state).toBe('listening');
-    backend.triggerDemoSpeech('Hello');
-    expect(state).toBe('speaking');
-    vi.advanceTimersByTime(3000);
-    expect(state).toBe('listening');
-
-    await backend.stop();
-    backend.triggerDemoSpeech('Hello');
-    vi.advanceTimersByTime(3000);
-    expect(state).toBe('idle');
   });
 });
 

@@ -243,6 +243,7 @@ export function createAlgorithmSwitcher(): PanelDefinition {
       return {
         destroy(): void {
           destroyed = true;
+          services.compare.cancel(); // without this panel nobody could
           window.clearInterval(recheck);
           unsubSource();
           unsubState();

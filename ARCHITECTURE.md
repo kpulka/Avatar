@@ -46,8 +46,8 @@ Every TypeScript module under `src/` belongs to one layer. The dependency direct
 | `prod` | `src/prod/`: embed bridge (postMessage), telemetry | nothing |
 | `realism` | `src/realism/`: gaze saccades, head micro-movements, emotion layer, shared animation constants (`anim-config`, `alloc-probe`) | `types` |
 | `avatar` | `src/avatar/`: description of the shipped avatar (`src/avatar/avatars.ts`: address, size, moving parts), GLB loader, ARKit driver, shape normalizer, procedural test avatar | `types` |
-| `audio` | `src/audio/`: WSS client, mic capture, audio engine, speech backend, A2F client | `types` |
-| `lipsync` | `src/lipsync/` (including `g2p/`): face controller, viseme scheduler, phoneme layer, A2F parser | `types`, `avatar`, `audio`, `realism` |
+| `audio` | `src/audio/`: WSS client, mic capture, audio engine, speech backend | `types` |
+| `lipsync` | `src/lipsync/` (including `g2p/`): face controller, viseme scheduler, phoneme layer, A2F client and parser | `types`, `avatar`, `audio`, `realism` |
 | `app-contracts` | `src/app/` contract modules: `app-types`, `events`, `ui-mode`, `copy`, `store/*` | `types`, `audio`, `lipsync` |
 | `features` | `src/features/`: one controller per concern | `types`, `core`, `scene`, `prod`, `realism`, `avatar`, `audio`, `lipsync`, `app-contracts` |
 | `ui` | `src/ui/`: user layer, studio shell and panels, shared widgets | `types`, `scene`, `lipsync`, `app-contracts` |
@@ -61,9 +61,9 @@ Three structural facts make the table work:
 - **`ui/` never imports `features/`.** Panels receive an `AppServices` object by injection (`src/ui/studio/panel-registry.ts#PanelContext`), so presentation stays testable with plain fakes. The gate asserts zero edges, and one edge crosses sideways on purpose: `src/ui/studio/panels/scene-panel.ts` imports `src/scene/skin-shader.ts`, so the subsurface-scattering toggle reaches that module's state directly rather than through a service.
 - **Shared animation constants live in `realism/`.** `ANIM_DEFAULTS` and `clamp01` (`src/realism/anim-config.ts`) and the allocation probe (`src/realism/alloc-probe.ts`) are used by `realism/`, `lipsync/` and the container. In `lipsync/` they would make `realism/` import a higher layer.
 
-**The one documented exception.** `src/audio/a2f-backend.ts` imports `src/lipsync/a2f-parser.ts` (the HTTP client parses the server's frames with the lipsync parser). That edge points upward, so `audio` and `lipsync` form a directory-level pair, although there is no module-level cycle. It is the only entry in `tests/layering-rules.ts#EXCEPTIONS`, the gate fails if the entry goes stale, and the deferred fix (moving `a2f-backend.ts` under `lipsync/`) is recorded in its reason string. The opposite edge, `face-controller.ts` to `audio-engine.ts`, is an ordinary downward import.
+**No exception.** An edge that breaks the table on purpose would need an entry with a reason in `tests/layering-rules.ts#EXCEPTIONS`. The list is empty, and the gate fails on an entry that matches no edge. So `src/lipsync/a2f-backend.ts`, the HTTP client of the Audio2Face server, stands next to the parser that it uses (`src/lipsync/a2f-parser.ts`), and `face-controller.ts` may import `audio-engine.ts`, but not the other way round.
 
-What `tests/layering.test.ts` asserts, beyond the allow-table: no module-level import cycles, every module classified, the rule table itself only points downward, `src/main.ts` stays at or under 100 lines, and no module in the domain layers touches a browser global such as `document`, `window` or `localStorage` at module top level (`tests/layering-rules.ts#SIDE_EFFECT_GLOBALS`; functions and class bodies are fine). Negative self-tests feed the checkers synthetic forbidden edges, so a parser that silently matches nothing would fail.
+What `tests/layering.test.ts` asserts, beyond the allow-table: only `src/features/speech-output.ts` starts and stops sound (section 5), no module-level import cycles, every module classified, the rule table itself only points downward, `src/main.ts` stays at or under 100 lines, and no module in the domain layers touches a browser global such as `document`, `window` or `localStorage` at module top level (`tests/layering-rules.ts#SIDE_EFFECT_GLOBALS`; functions and class bodies are fine). Negative self-tests feed the checkers synthetic forbidden edges, so a parser that silently matches nothing would fail.
 
 ## 3. The composition root and object lifecycle
 
@@ -73,7 +73,7 @@ What `tests/layering.test.ts` asserts, beyond the allow-table: no module-level i
 2. the audio engine and the embed bridge;
 3. the settings store, the speech backend and the UI mode;
 4. the event bus and the shared UI (toast, loader indicator, modal);
-5. the controllers: scene, conversation, animation, telemetry, last-turn buffer, compare, scene presets;
+5. the controllers: scene, animation, the speech output, the samples of the Studio, conversation, telemetry, last-turn buffer, compare, scene presets;
 6. the studio panels, the user-layer panels and the studio shell.
 
 It returns an `src/app/container.ts#AppHandle` with the services, the store and the functions `start()` and `dispose()`.
@@ -84,7 +84,7 @@ It returns an `src/app/container.ts#AppHandle` with the services, the store and 
 
 | Step | What is released |
 |---|---|
-| Session | `src/features/conversation-controller.ts#ConversationController.dispose` stops the speech backend (WSS closed, microphone stopped, audio hard-stopped), then detaches its callbacks from the backend and from the embed bridge |
+| Session | `src/features/conversation-controller.ts#ConversationController.dispose` stops the speech backend (WSS closed, microphone stopped), then detaches its callbacks from the backend and from the embed bridge. Then `src/features/speech-output.ts#SpeechOutput.cancel` stops whatever sounds |
 | Frame loop | the pending animation frame |
 | Window listeners | `pointermove`, `resize`, `keydown` |
 | Subscriptions | the container's own handlers on the bus and on the settings store, the UI-mode keyboard shortcut, the legacy bridge |
@@ -107,7 +107,7 @@ It returns an `src/app/container.ts#AppHandle` with the services, the store and 
 Two directions, two mechanisms, one boundary, stated at the top of `src/app/app-types.ts`:
 
 - **State flows up** on a typed event bus (`src/app/events.ts#TypedEventBus`). It has deliberate invariants, each covered by `tests/events.test.ts`: `on()` returns an idempotent `Unsub`, `emit()` iterates a copy of the handler set so unsubscribing during an emission is safe, and one handler throwing never stops the others.
-- **Commands flow down** by service references. `src/app/app-types.ts#AppServices` exposes typed contracts: `conversation`, `animation`, `telemetry`, `scene`, `animationSources`, `compare`, `lastTurn`, `scenePresets`, `uiMode`. Panels call services; they never reach into controllers.
+- **Commands flow down** by service references. `src/app/app-types.ts#AppServices` exposes typed contracts: `conversation`, `animation`, `samples`, `telemetry`, `scene`, `animationSources`, `compare`, `lastTurn`, `scenePresets`, `uiMode`. Panels call services; they never reach into controllers.
 
 The event surface is small and closed: the keys of `src/app/app-types.ts#AppEvents`. Names follow `domain:action` (`voice:state`, `compare:result`), with one exception, `toast`. TypeScript guarantees every `emit` and `on` uses a declared name with the right payload; the table below fills in who produces and consumes each event, and `tests/architecture-doc.test.ts` compares it with every `emit(` and `on(` call in `src/`.
 
@@ -117,12 +117,12 @@ The event surface is small and closed: the keys of `src/app/app-types.ts#AppEven
 | `voice:state` | `VoiceState` (`app-types.ts`) | `conversation-controller.ts` | `last-turn-buffer.ts`, `algorithm-switcher.ts`, `connection-banner.ts`, `conversation-dock.ts`, `status-pill.ts` |
 | `voice:error` | `string` | `conversation-controller.ts` | `connection-banner.ts` |
 | `voice:muted` | `boolean` | `conversation-controller.ts` | `conversation-dock.ts` |
-| `transcript:user` | `string` | `conversation-controller.ts`, `animation-controller.ts` | `compare-controller.ts`, `last-turn-buffer.ts`, `telemetry-controller.ts`, `captions.ts` |
-| `transcript:agent` | `string` | `conversation-controller.ts`, `animation-controller.ts` | `animation-controller.ts`, `last-turn-buffer.ts`, `captions.ts` |
-| `audio:chunk` | `AudioChunkEvent` (`app-types.ts`) | `conversation-controller.ts` | `animation-controller.ts`, `compare-controller.ts`, `last-turn-buffer.ts`, `telemetry-controller.ts`, `status-pill.ts` |
-| `speech:interruption` | `string` (reason) | `conversation-controller.ts` | `animation-controller.ts`, `compare-controller.ts`, `telemetry-controller.ts`, `captions.ts` |
-| `a2f:stats` | `A2fStatsEvent` (`app-types.ts`) | `animation-controller.ts` | `telemetry-controller.ts`, `a2f-panel.ts` |
-| `toast` | `{ message, type }` | `animation-controller.ts`, `compare-controller.ts`, `conversation-controller.ts` | `container.ts` |
+| `transcript:user` | `string` | `conversation-controller.ts`, `studio-samples.ts` | `compare-controller.ts`, `last-turn-buffer.ts`, `telemetry-controller.ts`, `captions.ts` |
+| `transcript:agent` | `string` | `conversation-controller.ts`, `studio-samples.ts` | `animation-controller.ts`, `last-turn-buffer.ts`, `captions.ts` |
+| `audio:chunk` | `AudioChunkEvent` (`app-types.ts`) | `speech-output.ts` | `last-turn-buffer.ts`, `telemetry-controller.ts`, `status-pill.ts` |
+| `speech:interruption` | `CutReason` (`app-types.ts`) | `speech-output.ts` | `telemetry-controller.ts`, `captions.ts` |
+| `a2f:stats` | `A2fStatsEvent` (`app-types.ts`) | `studio-samples.ts` | `telemetry-controller.ts`, `a2f-panel.ts` |
+| `toast` | `{ message, type }` | `animation-controller.ts`, `compare-controller.ts`, `conversation-controller.ts`, `studio-samples.ts` | `container.ts` |
 | `avatar:loaded` | `AvatarLoadedEvent` (`app-types.ts`) | `scene-controller.ts` | `container.ts`, `animation-controller.ts`, `scene-panel.ts` |
 | `avatar:progress` | `{ fraction }` | `scene-controller.ts` | `container.ts` |
 | `avatar:error` | `{ message }` | `scene-controller.ts` | `container.ts` |
@@ -133,19 +133,23 @@ The event surface is small and closed: the keys of `src/app/app-types.ts#AppEven
 | `compare:cancelled` | `void` | `compare-controller.ts` | `algorithm-switcher.ts` |
 <!-- event-catalog:end -->
 
+Two events describe the sound. `speech:interruption` means that queued sound was cut before it had been heard; it comes once per cut and never when everything was heard. `audio:chunk` comes for sound with letters, but not for a replay by Compare.
+
 Every producer and consumer lives under `src/app`, `src/features` or `src/ui` (the `ui` consumers are in `ui/user/` and `ui/studio/panels/`). Not on this bus: the messages of the embed bridge to a parent window, such as `avatar:ready`, `avatar:state_change` and `avatar:transcript`. They go out by `postMessage` (`src/prod/embed-bridge.ts#EmbedBridge.emit`) and are a separate protocol.
 
 ## 5. The face pipeline
 
 A short version; the full treatment is in [docs/4-audio-and-barge-in.md](docs/4-audio-and-barge-in.md) and [docs/3-lip-sync-and-coarticulation.md](docs/3-lip-sync-and-coarticulation.md).
 
-How one agent utterance reaches the face: `RawWssClient` delivers an audio event; `src/audio/speech-backend.ts#ElevenAgentsSpeechBackend` normalizes the alignment, schedules the PCM with `audioEngine.playChunk(...)` and reports the chunk with its epoch and its start time (`onAudioChunk`); `src/features/conversation-controller.ts#ConversationController` turns that into an `audio:chunk` bus event; `src/features/animation-controller.ts#AnimationController` forwards it to `src/lipsync/face-controller.ts#FaceController.onAudioChunk`. On the way stage directions such as "[laughs]" become blanks (`src/audio/alignment-normalize.ts#blankAudioTags`), and written numbers become words, so that the mouth can form them (`src/lipsync/g2p/number-words.ts#readNumber`).
+How one agent utterance reaches the face: `RawWssClient` delivers an audio event; `src/audio/speech-backend.ts#ElevenAgentsSpeechBackend` decides whether it may still be heard, normalizes the alignment and hands the chunk over (`onAudioChunk`); `src/features/conversation-controller.ts#ConversationController` plays it on its claim of `src/features/speech-output.ts#SpeechOutput`, which schedules the sound (`AudioEngine.playChunk`), gives the letters with the same start time and epoch to `src/lipsync/face-controller.ts#FaceController.onAudioChunk`, and then emits `audio:chunk` for everybody who only watches. On the way stage directions such as "[laughs]" become blanks (`src/audio/alignment-normalize.ts#blankAudioTags`), and written numbers become words, so that the mouth can form them (`src/lipsync/g2p/number-words.ts#readNumber`).
 
+- **One owner of the sound.** Only `SpeechOutput` starts and stops sound. Whoever wants to speak calls `src/features/speech-output.ts#SpeechOutput.claim` with its name (`src/features/speech-output.ts#SpeechOwner`: a live answer, the demo, a comparison, a sample of the Studio). A new claim ends the old one; there is no queue and no priority. The old owner is told (`cancelled`), and its `Playback` plays nothing any more. `claim()` also unlocks the audio context, so it is called in the click, before the first `await`. The claim of the live answers stays open over several answers.
+- **The end is the heard end.** `drained` comes when the last sample has reached the ear (`src/audio/audible-clock.ts#createAudibleClock`), which with wireless headphones is up to 300 ms after the audio clock. Compare waits for it before the second track, and samples report "idle" with it (`src/features/conversation-controller.ts#ConversationController.onSounding`).
 - **Single writer of face morphs.** `FaceController` is the only module that applies facial weights: every `applyWeight` call outside of the driver comes from it (`src/types/avatar.ts#FaceDriver.applyWeight`). The viseme scheduler, A2F frames, the emotion layer and the blink and gaze providers hand it values. The rule is per region, not global: eyeball bones belong to `GazeSaccades` and head and chest bones to `HeadMicroMovements`, as the region table at the top of `src/lipsync/animation-sources.ts` lays out.
 - **Clocks, one per concern.** Speech, frames and the end of an answer (`src/audio/audio-engine.ts#AudioEngine.hasPendingAudio` with the heard time) use the audible audio clock; the 150 ms ease back to neutral (`relax.durationMs` in `src/realism/anim-config.ts#ANIM_DEFAULTS`) and blinking use the wall clock, because neither may stand still while the audio context is suspended, as it is before the first click; damping uses the frame `dt`, so it is frame-rate independent. The comment above the class `FaceController` spells the contract out.
 - **One epoch, owned by the audio engine.** `src/audio/audio-engine.ts#AudioEngine.hardStop` increments the epoch and stops every scheduled node. Every chunk and frame carries the epoch it was produced under and is dropped on mismatch: in `AudioEngine.playChunk`, in `FaceController.onAudioChunk` and in `FaceController.feedFrames`. `FaceController` keeps no epoch of its own; it asks the engine. The epoch drops what was produced before `hardStop()`, no more: audio of the interrupted answer that arrives from the server later is new to the client. The speech backend drops it, by the rules in `docs/2-elevenlabs-wss-integration.md`. When the agent hangs up (close code 1000), the call is over; the reconnect attempts come back only after 10 s live, because every reconnect is a new paid conversation (`src/audio/raw-wss-client.ts#RawWssClient`).
-- **Barge-in path.** An interruption from the server and the Interrupt button (`src/features/conversation-controller.ts#ConversationController.interrupt`, during a call through `src/audio/speech-backend.ts#ElevenAgentsSpeechBackend.triggerInterruption`) have the same effect: `hardStop()`, then the bus event `speech:interruption`, then `src/lipsync/face-controller.ts#FaceController.onInterruption`, which clears the viseme queue and starts RELAXING. Handling is idempotent: an interruption in IDLE stays IDLE, in RELAXING it re-anchors the timer.
-- **Two tracks, one state machine.** `viseme` mode (scheduler plus coarticulation) and `frames` mode (absolute values from Audio2Face output, parsed by `src/lipsync/a2f-parser.ts`) share the IDLE, SPEAKING, RELAXING state machine (`src/lipsync/face-controller.ts#FaceState`), the epoch check and the rig safety clamps. The per-turn choice of track is one pure function, `src/lipsync/animation-router.ts#resolveAnimationSource`; live turns are always visemes because a batch neural pass would break time-to-first-byte.
+- **Barge-in path.** An interruption from the server and the Interrupt button (`src/features/conversation-controller.ts#ConversationController.interrupt`) both end in `src/features/speech-output.ts#SpeechOutput.cancel`: `hardStop()`, then `src/lipsync/face-controller.ts#FaceController.onInterruption`, which clears the viseme queue and starts RELAXING, then, if sound was cut, the bus event `speech:interruption` with its reason (`src/app/app-types.ts#CutReason`). The server cuts only the live answer, the button cuts whatever sounds; during a call it also tells the backend to drop the rest of the answer (`src/audio/speech-backend.ts#ElevenAgentsSpeechBackend.triggerInterruption`). Handling is idempotent: an interruption in IDLE stays IDLE, in RELAXING it re-anchors the timer.
+- **Two tracks, one state machine.** `viseme` mode (scheduler plus coarticulation) and `frames` mode (absolute values from Audio2Face output, parsed by `src/lipsync/a2f-parser.ts`) share the IDLE, SPEAKING, RELAXING state machine (`src/lipsync/face-controller.ts#FaceState`), the epoch check and the rig safety clamps. The data chooses the track: `SpeechOutput` switches the face to `viseme` for a chunk with letters and to `frames` for a clip, and nobody has to restore a mode afterwards. Live answers come with letters, so they are always visemes; a batch neural pass would break time-to-first-byte.
 
 ## 6. Extension seams: how to add things
 
@@ -159,7 +163,7 @@ Each recipe lists the files to touch. If a change needs more than this, that is 
 **An animation source** (the direction for body gestures or a second neural track).
 1. Add an `AnimationSourceSpec` (`{ id, label, short, available, apply }`) in `src/lipsync/animation-sources.ts#createDefaultAnimationSources`. `short` is an open string, so a new badge needs no edit to a union. The user-layer segmented switcher renders whatever the registry lists (`src/ui/user/algorithm-switcher.ts`).
 2. If the source drives the face, register a runtime adapter with `src/lipsync/face-controller.ts#FaceController.registerTrackSource`, where the adapter is a `src/types/avatar.ts#FaceTrackSource`. Its `kind` is an `AnimationMode` (`'viseme' | 'frames'`, same file), which is genuinely closed: a source with a new payload kind extends that union and adds a track in `FaceController`.
-3. If it changes which source wins a turn, that policy belongs in `resolveAnimationSource` (section 5), never in `FaceController`. A source feeds a region owner and never writes a region itself; a new region needs its own owner (the region table in `src/lipsync/animation-sources.ts`).
+3. If its data comes with sound, play both through a claim of `SpeechOutput` (section 5). A new kind of data extends `src/features/speech-output.ts#Mouth`, and `SpeechOutput` picks the track for it, never `FaceController`. A source feeds a region owner and never writes a region itself; a new region needs its own owner (the region table in `src/lipsync/animation-sources.ts`).
 
 **A scene preset.**
 1. Add an entry to `src/features/scene-presets.ts#SCENE_PRESETS`: background, key, fill and rim lights, ambient, exposure, pedestal, framing.
@@ -171,7 +175,7 @@ Each recipe lists the files to touch. If a change needs more than this, that is 
 2. Emit it from the owning controller; subscribe where needed and keep the returned `Unsub` (controllers: their `subscriptions` array and `dispose()`; panels: `destroy()`; the container: its `dispose()`).
 3. Add the catalog row in section 4 above: `tests/architecture-doc.test.ts` fails until the catalog and the code agree. The leak guard, `tests/container.test.ts`, fails if the subscription is never released.
 
-**A speech backend.** The contract is `src/types/avatar.ts#SpeechBackend`, implemented by `ElevenAgentsSpeechBackend` (`src/audio/speech-backend.ts`), which wires `RawWssClient`, `MicCapture` and `AudioEngine`. The seam is real for the audio side and partial for the controller side. To add one: implement the contract and its callbacks (route every chunk through `audioEngine.playChunk(pcm, sampleRate, epoch)`, call `audioEngine.hardStop()` on an interruption, and drop audio of the interrupted answer that arrives later, so the rules of section 5 keep holding); construct it in `src/app/container.ts#createApp`; and widen `ConversationController`, which is typed against the concrete class (`src/features/conversation-controller.ts#ConversationControllerDeps.speechBackend`) and also calls members the interface does not declare, such as `setMuted`, `getIsMuted`, `getIsRunning`, `triggerInterruption` and `triggerDemoSpeech`.
+**A speech backend.** The contract is `src/types/avatar.ts#SpeechBackend`, implemented by `ElevenAgentsSpeechBackend` (`src/audio/speech-backend.ts`), which wires `RawWssClient` and `MicCapture`. It does not play sound itself. The seam is real for the audio side and partial for the controller side. To add one: implement the contract and its callbacks (hand every chunk to `onAudioChunk`, which returns its start time, report an interruption, and drop audio of the interrupted answer that arrives later, so the rules of section 5 keep holding); construct it in `src/app/container.ts#createApp`; and widen `ConversationController`, which is typed against the concrete class (`src/features/conversation-controller.ts#ConversationControllerDeps.speechBackend`) and also calls members the interface does not declare, such as `setMuted`, `getIsMuted`, `getIsRunning` and `triggerInterruption`.
 
 ## 7. Quality gates
 
@@ -203,7 +207,7 @@ A Content-Security-Policy `<meta>` is injected at build time only, so the dev se
 
 ## 9. What this is not yet: honest status
 
-- **Neural lip-sync (NVIDIA Audio2Face).** The client half exists and is tested: an HTTP client (`src/audio/a2f-backend.ts`), a frames parser, the `frames` track, and the A/B comparison. No Audio2Face inference service is wired end to end, so the status in the README is "experimental"; the local proof of concept (`a2f/`) is Phase 9, and a Cloud Run deployment is Phase 10, which waits on it. Both are open in `.planning/ROADMAP.md`.
+- **Neural lip-sync (NVIDIA Audio2Face).** The client half exists and is tested: an HTTP client (`src/lipsync/a2f-backend.ts`), a frames parser, the `frames` track, and the A/B comparison. No Audio2Face inference service is wired end to end, so the status in the README is "experimental"; the local proof of concept (`a2f/`) is Phase 9, and a Cloud Run deployment is Phase 10, which waits on it. Both are open in `.planning/ROADMAP.md`.
 - **There is no public deployment.** The app runs from a clone or from the build that CI uploads.
 - **Deliberately not abstracted:** one avatar rig (MetaPerson GLB with ARKit-52 blendshapes), one speech vendor behind a partial seam (section 6), English speech with Polish phonetic support, desktop browsers first. The seams exist where those decisions would reverse; the code does not pay for flexibility it does not use.
-- **Deferred structural fixes** that are recorded, not hidden: moving `a2f-backend.ts` under `lipsync/` (the one layering exception), the known gaps of `dispose()` (section 3), and removing the legacy localStorage mirror once nothing reads the old keys (`src/app/store/legacy-bridge.ts`, which carries its own REMOVE WHEN block).
+- **Deferred structural fixes** that are recorded, not hidden: the known gaps of `dispose()` (section 3), and removing the legacy localStorage mirror once nothing reads the old keys (`src/app/store/legacy-bridge.ts`, which carries its own REMOVE WHEN block).

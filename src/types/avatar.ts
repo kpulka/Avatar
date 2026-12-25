@@ -19,14 +19,9 @@ export interface CharAlignment {
 export interface SpeechBackend {
   start(): Promise<void>;
   stop(): Promise<void>;
-  onAudioChunk: (
-    pcm: ArrayBuffer,
-    alignment: CharAlignment,
-    epoch: number,
-    scheduledStartTime: number | undefined,
-    sampleRate: number
-  ) => void;
-  onInterruption: (reason: string) => void;
+  /** Hands a chunk over to be played. Returns its start on the audio clock, in seconds. */
+  onAudioChunk: (pcm: Uint8Array, alignment: CharAlignment, sampleRate: number) => number;
+  onInterruption: (reason: 'user_interrupted' | 'client_interrupted') => void;
   onUserTranscript: (text: string) => void;
   onStateChange: (state: 'listening' | 'speaking' | 'thinking' | 'idle') => void;
 }

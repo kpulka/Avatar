@@ -71,10 +71,8 @@ export function createUiFixture(options: FixtureOptions = {}): UiFixture {
       isMuted: () => false,
       isRunning: () => false,
       interrupt: vi.fn(),
-      say: vi.fn(),
       setInputDevice: vi.fn(),
       listInputDevices: vi.fn(async () => [{ id: 'mic-1', label: 'Mic 1' }]),
-      runPocStress: vi.fn(async () => undefined),
     },
     animation: {
       getSource: () => options.source ?? 'viseme',
@@ -85,14 +83,16 @@ export function createUiFixture(options: FixtureOptions = {}): UiFixture {
       applyPreset: vi.fn(),
       saveCalibration: vi.fn(),
       setLipSyncEngine: vi.fn(),
-      testPhrase: vi.fn(),
       testPhoneme: vi.fn(),
-      demoSpeech: vi.fn(),
-      runA2fDemo: vi.fn(async () => undefined),
       applyVisemeOverrides: vi.fn(),
       previewViseme: vi.fn(),
       setManualOverride: vi.fn(),
       resetMorphs: vi.fn(),
+    },
+    samples: {
+      phrase: vi.fn(),
+      a2f: vi.fn(async () => undefined),
+      stress: vi.fn(async () => undefined),
     },
     animationSources: {
       list: () => [

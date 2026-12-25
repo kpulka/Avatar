@@ -7,6 +7,7 @@ import { AppEvents } from '../src/app/app-types';
 import { TypedEventBus } from '../src/app/events';
 import { ElevenAgentsSpeechBackend } from '../src/audio/speech-backend';
 import { ConversationController } from '../src/features/conversation-controller';
+import { SpeechOutput } from '../src/features/speech-output';
 import { defined } from './helpers/defined';
 
 const mic = vi.hoisted(() => ({
@@ -66,18 +67,20 @@ class FakeSocket {
 function makeApp() {
   const events = new TypedEventBus<AppEvents>();
   const engine = {
-    ctx: {},
+    ctx: { currentTime: 0 },
     unlock: vi.fn(async () => undefined),
     getEpoch: () => 0,
+    getTailTime: () => 0,
     hasPendingAudio: () => false,
     hardStop: vi.fn(),
     playChunk: vi.fn(() => 0),
   };
   const controller = new ConversationController({
     speechBackend: new ElevenAgentsSpeechBackend(engine as never, () => 'agent'),
-    audioEngine: engine as never,
+    output: new SpeechOutput({ engine: engine as never, face: () => null, events }),
     embedBridge: { setCallbacks: () => undefined, notifyStateChange: () => undefined, notifyTranscript: () => undefined } as never,
     events,
+    say: () => undefined,
   });
   const seen = { state: 'idle', muted: false, errors: 0 };
   events.on('voice:state', (state) => (seen.state = state));
@@ -102,6 +105,7 @@ function expectOver({ controller, seen, heard }: App): void {
   expect(seen.state).toBe('idle');
   expect(mic.open).toBe(false);
   expect(connections()).toBe(0);
+  vi.advanceTimersByTime(10); // the sound that was left is heard to its end
   expect(vi.getTimerCount()).toBe(0);
   if (FakeSocket.all.length > 0) expect(heard()).toBe(false);
 }

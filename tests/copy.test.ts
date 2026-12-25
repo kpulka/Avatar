@@ -84,7 +84,7 @@ describe('copy registry (English UI strings)', () => {
     expect(missing).toEqual([]);
   });
 
-  it('UI literals: no Polish diacritics outside comments in src/ui, src/features (except the PL test phrase), index.html', () => {
+  it('UI literals: no Polish diacritics outside comments in src/ui, src/features, index.html', () => {
     const files = [...listTs('src/ui'), ...listTs('src/features'), join(ROOT, 'index.html')];
     const offenders: string[] = [];
     for (const file of files) {
@@ -94,7 +94,6 @@ describe('copy registry (English UI strings)', () => {
           if (!PL_DIACRITICS.test(line)) return;
           if (/^\s*(\/\/|\*|\/\*)/.test(line)) return; // comment lines: covered by 12-06 / Gate A
           if (/\bconsole\.(log|warn|error)\b/.test(line)) return; // developer strings: covered by 12-06
-          if (file.endsWith('animation-controller.ts') && /Dzie\u0144 dobry!/.test(line)) return; // functional data (PL calibration phrase)
           if (file.endsWith('viseme-overrides.ts')) return;
           offenders.push(`${file.slice(ROOT.length)}:${idx + 1}`);
         });

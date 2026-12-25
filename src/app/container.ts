@@ -25,6 +25,8 @@ import { attachLegacyBridge } from './store/legacy-bridge';
 import { createUiMode, isEditableTarget } from './ui-mode';
 import { ConversationController } from '../features/conversation-controller';
 import { AnimationController } from '../features/animation-controller';
+import { SpeechOutput } from '../features/speech-output';
+import { StudioSamples } from '../features/studio-samples';
 import { TelemetryController } from '../features/telemetry-controller';
 import { SceneController } from '../features/scene-controller';
 import { LastTurnBuffer } from '../features/last-turn-buffer';
@@ -145,17 +147,26 @@ export function createApp(canvas: HTMLCanvasElement): AppHandle {
     gaze,
     events,
   });
+  const animationController = new AnimationController({ audioEngine, events, store });
+  const speechOutput = new SpeechOutput({
+    engine: audioEngine,
+    face: () => animationController.getFaceController(),
+    events,
+    onSounding: (owner, sounding) => conversationController.onSounding(owner, sounding),
+  });
+  const samples = new StudioSamples({
+    output: speechOutput,
+    events,
+    hasFace: () => animationController.getFaceController() !== null,
+    getA2fUrl: () => store.getEffective<string>('a2fUrl'),
+    decode: (file) => audioEngine.ctx.decodeAudioData(file),
+  });
   const conversationController = new ConversationController({
     speechBackend,
-    audioEngine,
+    output: speechOutput,
     embedBridge,
     events,
-  });
-  const animationController = new AnimationController({
-    audioEngine,
-    events,
-    store,
-    speak: (text) => speechBackend.triggerDemoSpeech(text),
+    say: (text) => void samples.say(text),
   });
   const telemetryController = new TelemetryController(telemetryManager, events);
 
@@ -169,7 +180,7 @@ export function createApp(canvas: HTMLCanvasElement): AppHandle {
   const animationSources = createDefaultAnimationSources();
   const compareController = new CompareController({
     buffer: lastTurnBuffer,
-    audioEngine,
+    output: speechOutput,
     getFaceController: () => animationController.getFaceController(),
     getA2fUrl: () => store.getEffective<string>('a2fUrl'),
     events,
@@ -199,6 +210,7 @@ export function createApp(canvas: HTMLCanvasElement): AppHandle {
   const services: AppServices = {
     conversation: conversationController,
     animation: animationController,
+    samples,
     telemetry: telemetryController,
     scene: sceneController,
     animationSources,
@@ -369,6 +381,7 @@ export function createApp(canvas: HTMLCanvasElement): AppHandle {
       disposed = true;
       // End the session first (WSS closed, mic stopped) while the bus still has its listeners.
       conversationController.dispose();
+      speechOutput.cancel(); // the live answer, a sample phrase or a comparison
       cancelAnimationFrame(rafId);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('resize', onResize);

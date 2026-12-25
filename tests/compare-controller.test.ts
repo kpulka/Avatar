@@ -1,11 +1,12 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TypedEventBus } from '../src/app/events';
 import { AppEvents, CompareResultEvent } from '../src/app/app-types';
-import { CharAlignment, FramesClip } from '../src/types/avatar';
+import { CharAlignment } from '../src/types/avatar';
 import { LastTurnBuffer } from '../src/features/last-turn-buffer';
 import { CompareController, rmsDiff } from '../src/features/compare-controller';
 import { createDefaultAnimationSources } from '../src/lipsync/animation-sources';
 import { defined } from './helpers/defined';
+import { CLIP, letters, RATE, sound, speechFixture } from './helpers/speech-fixture';
 
 const ALIGNMENT: CharAlignment = {
   chars: ['a', 'b'],
@@ -14,116 +15,50 @@ const ALIGNMENT: CharAlignment = {
   source: 'elevenlabs',
 };
 
-const CLIP: FramesClip = {
-  frames: [
-    { timeSec: 0, weights: { jawOpen: 0.2 } },
-    { timeSec: 0.05, weights: { jawOpen: 0.4 } },
-  ],
-  fps: 30,
-  shapes: ['jawOpen'],
-  carriesEyes: false,
-};
-
-function makeEngine() {
-  let epoch = 0;
-  let tail = 0;
-  return {
-    ctx: { currentTime: 0 },
-    playChunk: vi.fn((bytes: Uint8Array, sampleRate: number) => {
-      tail += bytes.byteLength / 2 / sampleRate;
-      return tail;
-    }),
-    hardStop: vi.fn(() => {
-      epoch += 1;
-      tail = 0;
-    }),
-    getEpoch: vi.fn(() => epoch),
-    getTailTime: vi.fn(() => tail),
-    hasPendingAudio: vi.fn(() => false),
-  };
-}
-
-function makeFaceController(initial: 'viseme' | 'frames' = 'viseme') {
-  const sequence: string[] = [];
-  const modeAtLiveChunk: string[] = [];
-  const modeAtFrames: string[] = [];
-  let mode = initial;
-  return {
-    sequence,
-    modeAtLiveChunk,
-    modeAtFrames,
-    faceController: {
-      get mode() {
-        return mode;
-      },
-      onAudioChunk: vi.fn(() => {
-        sequence.push('live');
-        modeAtLiveChunk.push(mode);
-      }),
-      feedFrames: vi.fn(() => {
-        sequence.push('a2f');
-        modeAtFrames.push(mode);
-      }),
-      getState: vi.fn(() => 'IDLE'),
-      getAnimationMode: vi.fn(() => mode),
-      setAnimationMode: vi.fn((next: 'viseme' | 'frames') => {
-        mode = next;
-      }),
-      onInterruption: vi.fn(),
-    },
-  };
-}
-
 interface HarnessOptions {
-  predict?: ReturnType<typeof vi.fn>;
-  sleep?: (ms: number) => Promise<void>;
+  latencySec?: number;
   random?: () => number;
+  predict?: () => Promise<unknown>;
   withTurn?: boolean;
-  pendingAudio?: boolean;
-  initialMode?: 'viseme' | 'frames';
+  withFace?: boolean;
 }
 
+/** One turn of 400 ms and 600 ms. The sound runs on the fake timers, see `speechFixture`. */
 function makeHarness(options: HarnessOptions = {}) {
-  const events = new TypedEventBus<AppEvents>();
+  const speech = speechFixture({ latencySec: options.latencySec });
+  const { events, face } = speech;
   const buffer = new LastTurnBuffer({ events });
   if (options.withTurn !== false) {
-    events.emit('audio:chunk', {
-      bytes: new Uint8Array([1, 2, 3, 4]),
-      alignment: ALIGNMENT,
-      epoch: 0,
-      startTime: 0,
-      sampleRate: 16000,
-    });
-    events.emit('audio:chunk', {
-      bytes: new Uint8Array([5, 6, 7, 8]),
-      alignment: ALIGNMENT,
-      epoch: 0,
-      startTime: 0,
-      sampleRate: 16000,
-    });
+    events.emit('audio:chunk', { bytes: sound(400, 1), alignment: letters(), epoch: 0, startTime: 0, sampleRate: RATE });
+    events.emit('audio:chunk', { bytes: sound(600, 2), alignment: letters(), epoch: 0, startTime: 0.4, sampleRate: RATE });
     events.emit('transcript:agent', 'Test turn');
   }
-
-  const engine = makeEngine();
-  if (options.pendingAudio) engine.hasPendingAudio.mockReturnValue(true);
-  const { faceController, sequence, modeAtLiveChunk, modeAtFrames } = makeFaceController(options.initialMode);
-  const predict = options.predict ?? vi.fn(async () => ({ parsed: { clip: CLIP }, predictMs: 120 }));
+  /** What the face gets, with the mode in which it gets it. */
+  const sequence: string[] = [];
+  face.onAudioChunk.mockImplementation(() => sequence.push(`live ${face.getAnimationMode()}`));
+  face.feedFrames.mockImplementation(() => sequence.push(`a2f ${face.getAnimationMode()}`));
+  const states: string[] = [];
   const results: CompareResultEvent[] = [];
+  const toasts: AppEvents['toast'][] = [];
+  events.on('compare:state', (state) => states.push(state));
+  events.on('compare:cancelled', () => states.push('cancelled'));
   events.on('compare:result', (result) => results.push(result));
-
+  events.on('toast', (toast) => toasts.push(toast));
+  const predict = vi.fn(options.predict ?? (async () => ({ parsed: { clip: CLIP }, predictMs: 120 })));
   const controller = new CompareController({
     buffer,
-    audioEngine: engine as never,
-    getFaceController: () => faceController as never,
+    output: speech.output,
+    getFaceController: () => (options.withFace === false ? null : (face as never)),
     getA2fUrl: () => 'http://127.0.0.1:8000',
     events,
-    sleep: options.sleep ?? (async () => undefined),
     random: options.random ?? (() => 0.1),
     predict: predict as never,
   });
-
-  return { events, buffer, engine, faceController, sequence, modeAtLiveChunk, modeAtFrames, predict, results, controller };
+  return { ...speech, buffer, sequence, states, results, toasts, predict, controller };
 }
+
+/** Longer than a whole run: two tracks of 1 s and the pause. */
+const WHOLE_RUN_MS = 3000;
 
 describe('AnimationSourceRegistry', () => {
   it('registers the built-in sources and accepts a2f-cloud as data (F10)', () => {
@@ -170,51 +105,34 @@ describe('LastTurnBuffer sample rate', () => {
 });
 
 describe('CompareController', () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  /** Runs to the end and returns what `run()` promised. */
+  const runToEnd = async (harness: ReturnType<typeof makeHarness>, options?: { blind?: boolean }): Promise<boolean> => {
+    const running = harness.controller.run(options);
+    await vi.advanceTimersByTimeAsync(WHOLE_RUN_MS);
+    return running;
+  };
+
   it('blocks the comparison when there is no avatar (review A1 / P2)', () => {
-    const events = new TypedEventBus<AppEvents>();
-    const buffer = new LastTurnBuffer({ events });
-    events.emit('audio:chunk', {
-      bytes: new Uint8Array([1, 2, 3, 4]),
-      alignment: ALIGNMENT,
-      epoch: 0,
-      startTime: 0,
-      sampleRate: 16000,
-    });
-    events.emit('transcript:agent', 'Test turn');
-
-    const controller = new CompareController({
-      buffer,
-      audioEngine: makeEngine() as never,
-      getFaceController: () => null,
-      getA2fUrl: () => 'http://127.0.0.1:8000',
-      events,
-      sleep: async () => undefined,
-      random: () => 0.1,
-      predict: vi.fn() as never,
-    });
-
-    expect(controller.canCompare()).toBe(false);
+    expect(makeHarness({ withFace: false }).controller.canCompare()).toBe(false);
+    expect(makeHarness().controller.canCompare()).toBe(true);
   });
 
   it('plays the same turn in both lanes, in the same byte order', async () => {
     const harness = makeHarness();
-    const ok = await harness.controller.run();
-
-    expect(ok).toBe(true);
+    expect(await runToEnd(harness)).toBe(true);
     expect(harness.controller.getState()).toBe('done');
 
-    // 2 chunks × 2 lanes
-    expect(harness.engine.playChunk).toHaveBeenCalledTimes(4);
+    // 2 chunks x 2 lanes
     const calls = harness.engine.playChunk.mock.calls;
-    expect(Array.from(defined(calls[0])[0])).toEqual([1, 2, 3, 4]);
-    expect(Array.from(defined(calls[2])[0])).toEqual([1, 2, 3, 4]);
-    expect(Array.from(defined(calls[1])[0])).toEqual([5, 6, 7, 8]);
-    expect(Array.from(defined(calls[3])[0])).toEqual([5, 6, 7, 8]);
-    expect(defined(calls[0])[1]).toBe(defined(calls[2])[1]);
+    expect(calls).toHaveLength(4);
+    expect(defined(calls[0])).toEqual([sound(400, 1), RATE]);
+    expect(defined(calls[1])).toEqual([sound(600, 2), RATE]);
+    expect(calls.slice(2)).toEqual(calls.slice(0, 2));
 
-    expect(harness.faceController.onAudioChunk).toHaveBeenCalledTimes(2);
-    expect(harness.faceController.feedFrames).toHaveBeenCalledTimes(1);
-    expect(harness.sequence).toEqual(['live', 'live', 'a2f']);
+    expect(harness.sequence).toEqual(['live viseme', 'live viseme', 'a2f frames']);
     expect(harness.results).toHaveLength(1);
     expect(defined(harness.results[0]).order).toEqual(['live', 'a2f']);
     expect(defined(harness.results[0]).a2f.predictMs).toBe(120);
@@ -223,11 +141,10 @@ describe('CompareController', () => {
 
   it('blind randomizes the presentation, but the report keeps the lane mapping', async () => {
     const harness = makeHarness({ random: () => 0.9 });
-    await harness.controller.run({ blind: true });
+    await runToEnd(harness, { blind: true });
 
     expect(defined(harness.results[0]).order).toEqual(['a2f', 'live']);
-    expect(harness.sequence[0]).toBe('a2f');
-    expect(harness.faceController.feedFrames).toHaveBeenCalledTimes(1);
+    expect(harness.sequence).toEqual(['a2f frames', 'live viseme', 'live viseme']);
   });
 
   it.each([
@@ -235,8 +152,6 @@ describe('CompareController', () => {
     { first: 'a2f', random: 0.9 },
   ])('asks A2F before any sound; track A is the track that is heard first ($first)', async ({ first, random }) => {
     const harness = makeHarness({ random: () => random });
-    const states: string[] = [];
-    harness.events.on('compare:state', (state) => states.push(state));
     const stateAtSound: string[] = [];
     const play = harness.engine.playChunk.getMockImplementation()!;
     harness.engine.playChunk.mockImplementation((bytes, sampleRate) => {
@@ -244,33 +159,65 @@ describe('CompareController', () => {
       return play(bytes, sampleRate);
     });
 
-    await harness.controller.run({ blind: true });
+    await runToEnd(harness, { blind: true });
 
-    expect(states).toEqual(['ready', 'predicting', 'playing-a', 'playing-b', 'done']);
+    expect(harness.states).toEqual(['ready', 'predicting', 'playing-a', 'playing-b', 'done']);
     expect(stateAtSound).toEqual(['playing-a', 'playing-a', 'playing-b', 'playing-b']);
-    expect(harness.sequence[0]).toBe(first);
+    expect(harness.sequence[0]).toContain(first);
     expect(defined(harness.results[0]).order[0]).toBe(first);
   });
 
-  it('an interruption during the prediction ends the comparison before any sound', async () => {
-    let answer!: () => void;
-    const predict = vi.fn(
-      () =>
-        new Promise((resolve) => {
-          answer = () => resolve({ parsed: { clip: CLIP }, predictMs: 120 });
-        })
-    );
-    const harness = makeHarness({ predict });
+  it.each([
+    { latencySec: 0, random: 0.1 },
+    { latencySec: 0.3, random: 0.1 },
+    { latencySec: 0.3, random: 0.9 },
+  ])(
+    'each track is heard to its end ($latencySec s to the ear): then the second track, then the result',
+    async ({ latencySec, random }) => {
+      const heardMs = 1000 + latencySec * 1000;
+      const harness = makeHarness({ latencySec, random: () => random });
+      const running = harness.controller.run({ blind: true });
+      await vi.advanceTimersByTimeAsync(heardMs - 10);
+      expect(harness.states.at(-1)).toBe('playing-a');
+      expect(harness.played).toEqual([1, 2]);
 
+      await vi.advanceTimersByTimeAsync(20 + 150); // the pause between the tracks
+      expect(harness.states.at(-1)).toBe('playing-b');
+      expect(harness.played).toEqual([1, 2, 1, 2]);
+
+      await vi.advanceTimersByTimeAsync(heardMs - 40);
+      expect(harness.states.at(-1)).toBe('playing-b');
+      expect(harness.results).toHaveLength(0);
+
+      await vi.advanceTimersByTimeAsync(60);
+      expect(await running).toBe(true);
+      expect(harness.states.at(-1)).toBe('done');
+      expect(harness.results).toHaveLength(1);
+      expect(harness.engine.hardStop).not.toHaveBeenCalled(); // no track was cut
+    }
+  );
+
+  it('claims the output in the click, before the prediction', () => {
+    const harness = makeHarness();
+    void harness.controller.run();
+    expect(harness.output.owner()).toBe('compare');
+    expect(harness.engine.unlock).toHaveBeenCalledTimes(1);
+  });
+
+  it('another speaker during the prediction ends the comparison before any sound', async () => {
+    let answer!: () => void;
+    const harness = makeHarness({
+      predict: () => new Promise((resolve) => (answer = () => resolve({ parsed: { clip: CLIP }, predictMs: 120 }))),
+    });
     const running = harness.controller.run();
     expect(harness.controller.getState()).toBe('predicting');
-    harness.events.emit('speech:interruption', 'user');
+    harness.output.claim('live');
     expect(harness.controller.getState()).toBe('idle');
 
     answer();
     expect(await running).toBe(true);
     expect(harness.engine.playChunk).not.toHaveBeenCalled();
-    expect(harness.controller.getState()).toBe('idle');
+    expect(harness.states).toEqual(['ready', 'predicting', 'idle', 'cancelled']);
   });
 
   it.each([
@@ -279,198 +226,148 @@ describe('CompareController', () => {
     { order: 'A2F first', random: 0.9, during: 'playing-a', track: 1 },
     { order: 'A2F first', random: 0.9, during: 'playing-b', track: 2 },
   ])('an interruption during $during ($order) is the last word: no later state, no later sound', async ({ random, during, track }) => {
-    const releases: Array<() => void> = [];
-    const harness = makeHarness({ random: () => random, sleep: () => new Promise<void>((resolve) => releases.push(resolve)) });
-    const states: string[] = [];
-    harness.events.on('compare:state', (state) => states.push(state));
-
+    const harness = makeHarness({ random: () => random });
     const running = harness.controller.run({ blind: true });
-    for (let i = 0; i < 20 && releases.length < 1; i++) await Promise.resolve();
-    if (track === 2) {
-      defined(releases[0])();
-      for (let i = 0; i < 20 && releases.length < 2; i++) await Promise.resolve();
-    }
-    expect(states.at(-1)).toBe(during);
+    await vi.advanceTimersByTimeAsync(track === 1 ? 500 : 1500);
+    expect(harness.states.at(-1)).toBe(during);
     expect(harness.engine.playChunk).toHaveBeenCalledTimes(2 * track);
 
-    harness.events.emit('speech:interruption', 'user');
-    for (const release of releases) release();
-    expect(await running).toBe(true);
-    expect(states.at(-1)).toBe('idle');
-    expect(states.filter((state) => state === 'idle')).toHaveLength(1);
+    harness.output.cancel('client_interrupted'); // the Interrupt button
+    expect(harness.output.sounding).toBe(false);
+    expect(await running).toBe(true); // the wait for the end of the track is over too
+    await vi.advanceTimersByTimeAsync(WHOLE_RUN_MS);
+    expect(harness.states.slice(-2)).toEqual(['idle', 'cancelled']);
+    expect(harness.states.filter((state) => state === 'idle')).toHaveLength(1);
     expect(harness.engine.playChunk).toHaveBeenCalledTimes(2 * track);
     expect(harness.results).toHaveLength(0);
-    expect(harness.faceController.mode).toBe('viseme');
   });
 
-  it('a new audio:chunk (LIVE turn) cancels the replay — hardStop is the safety net', async () => {
-    let release = null as (() => void) | null;
-    const harness = makeHarness({
-      sleep: () =>
-        new Promise<void>((resolve) => {
-          release = resolve;
-        }),
-    });
-
+  it('an interruption in the pause between the tracks: the second track does not begin', async () => {
+    const harness = makeHarness();
     const running = harness.controller.run();
-    await Promise.resolve();
-    await Promise.resolve();
+    await vi.advanceTimersByTimeAsync(1100);
+    harness.output.cancel('client_interrupted');
+    await vi.advanceTimersByTimeAsync(WHOLE_RUN_MS);
+    expect(await running).toBe(true);
+    expect(harness.played).toEqual([1, 2]);
+    expect(harness.states).toEqual(['ready', 'predicting', 'playing-a', 'idle', 'cancelled']);
+  });
 
-    const hardStopsBefore = harness.engine.hardStop.mock.calls.length;
-    harness.events.emit('audio:chunk', {
-      bytes: new Uint8Array([9, 9]),
-      alignment: ALIGNMENT,
-      epoch: 1,
-      startTime: 0,
-      sampleRate: 16000,
-    });
-    expect(harness.engine.hardStop.mock.calls.length).toBe(hardStopsBefore + 1);
+  it('a live answer ends the comparison, and its first chunk is not cut', async () => {
+    const harness = makeHarness();
+    const running = harness.controller.run();
+    await vi.advanceTimersByTimeAsync(200);
+    const live = harness.output.claim('live');
+    live.play(sound(100, 9), RATE, { alignment: letters() });
+    expect(await running).toBe(true);
+    await vi.advanceTimersByTimeAsync(WHOLE_RUN_MS);
+    expect(live.active).toBe(true);
+    expect(harness.played).toEqual([1, 2, 9]);
+    expect(harness.engine.hardStop).toHaveBeenCalledTimes(1); // the comparison, before the chunk
     expect(harness.controller.getState()).toBe('idle');
-
-    release?.();
-    await running;
-    expect(harness.faceController.feedFrames).not.toHaveBeenCalled();
+    expect(harness.face.feedFrames).not.toHaveBeenCalled();
   });
 
-  it('predict offline → error state, no write to FaceDriver in lane B', async () => {
-    const failingPredict = vi.fn(async () => {
-      throw new Error('ECONNREFUSED');
-    });
-    const harness = makeHarness({ predict: failingPredict });
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  it('a question of the visitor ends the comparison', async () => {
+    const harness = makeHarness();
+    const running = harness.controller.run();
+    await vi.advanceTimersByTimeAsync(200);
+    harness.events.emit('transcript:user', 'Next question');
+    expect(await running).toBe(true);
+    expect(harness.states.slice(-2)).toEqual(['idle', 'cancelled']);
+    expect(harness.output.sounding).toBe(false);
+  });
 
-    const ok = await harness.controller.run();
-    warn.mockRestore();
-
-    expect(ok).toBe(false);
+  it('predict offline → error state, no sound, also not the LIVE track that would come first', async () => {
+    const harness = makeHarness({ predict: () => Promise.reject(new Error('ECONNREFUSED')) });
+    expect(await runToEnd(harness)).toBe(false);
     expect(harness.controller.getState()).toBe('error');
-    expect(harness.faceController.feedFrames).not.toHaveBeenCalled();
-    expect(harness.results).toHaveLength(0);
-  });
-
-  it('predict offline → nothing is played, also not the LIVE track that would come first', async () => {
-    const harness = makeHarness({
-      predict: vi.fn(async () => {
-        throw new Error('ECONNREFUSED');
-      }),
-    });
-    expect(await harness.controller.run()).toBe(false);
     expect(harness.engine.playChunk).not.toHaveBeenCalled();
-    expect(harness.controller.getState()).toBe('error');
-  });
-
-  it('live lane renders visemes even when A2F mode is selected', async () => {
-    const harness = makeHarness({ initialMode: 'frames' });
-    expect(await harness.controller.run()).toBe(true);
-    expect(harness.modeAtLiveChunk).toEqual(['viseme', 'viseme']);
-    expect(harness.modeAtFrames).toEqual(['frames']);
-    expect(harness.faceController.mode).toBe('frames');
-  });
-
-  it('restores the original mode after a failed run', async () => {
-    const harness = makeHarness({
-      initialMode: 'viseme',
-      random: () => 0.9,
-      predict: vi.fn(async () => {
-        throw new Error('offline');
-      }),
-    });
-    expect(await harness.controller.run({ blind: true })).toBe(false);
-    expect(harness.faceController.mode).toBe('viseme');
-    expect(harness.controller.getState()).toBe('error');
+    expect(harness.face.feedFrames).not.toHaveBeenCalled();
+    expect(harness.results).toHaveLength(0);
+    expect(harness.toasts).toEqual([expect.objectContaining({ type: 'error' })]);
+    expect(harness.controller.canCompare()).toBe(true); // it can be tried again
   });
 
   it('empty last turn ends in error with a toast', async () => {
     const harness = makeHarness();
     vi.spyOn(harness.buffer, 'concatPcm').mockReturnValue(null);
-    const toasts: AppEvents['toast'][] = [];
-    harness.events.on('toast', (toast) => toasts.push(toast));
-    expect(await harness.controller.run()).toBe(false);
+    expect(await runToEnd(harness)).toBe(false);
     expect(harness.controller.getState()).toBe('error');
-    expect(toasts).toEqual(expect.arrayContaining([expect.objectContaining({ type: 'error' })]));
+    expect(harness.toasts).toEqual([expect.objectContaining({ type: 'error' })]);
   });
 
-  it('cancellation still returns true and restores the original mode', async () => {
-    let release!: () => void;
-    const harness = makeHarness({
-      initialMode: 'frames',
-      sleep: () =>
-        new Promise<void>((resolve) => {
-          release = resolve;
-        }),
+  it('a track that cannot be played ends in error with a toast, and nothing of it goes on', async () => {
+    const harness = makeHarness();
+    harness.face.onAudioChunk.mockImplementation(() => {
+      throw new Error('broken');
     });
+    expect(await runToEnd(harness)).toBe(false);
+    expect(harness.states).toEqual(['ready', 'predicting', 'playing-a', 'error']);
+    expect(harness.toasts).toEqual([expect.objectContaining({ message: expect.stringContaining('broken') as string, type: 'error' })]);
+    expect(harness.output.sounding).toBe(false);
+  });
+
+  it('live lane renders visemes even when A2F mode is selected', async () => {
+    const harness = makeHarness();
+    harness.face.setAnimationMode('frames');
+    expect(await runToEnd(harness)).toBe(true);
+    expect(harness.sequence).toEqual(['live viseme', 'live viseme', 'a2f frames']);
+  });
+
+  it('cancel() ends a run at once, and run() returns true without a result', async () => {
+    const harness = makeHarness();
     const running = harness.controller.run();
-    for (let i = 0; i < 10 && !release; i++) await Promise.resolve();
+    await vi.advanceTimersByTimeAsync(200);
     harness.controller.cancel('test');
-    release();
+    expect(harness.states.slice(-2)).toEqual(['idle', 'cancelled']);
+    expect(harness.output.owner()).toBeNull();
     expect(await running).toBe(true);
-    expect(harness.faceController.mode).toBe('frames');
-  });
-
-  it.each([
-    { initialMode: 'viseme' as const, random: (): number => 0.1, finalMode: 'frames', finalState: 'playing-b' },
-    { initialMode: 'frames' as const, random: (): number => 0.9, finalMode: 'viseme', finalState: 'playing-b' },
-  ])('keeps the final lane active until its audio finishes ($finalMode)', async ({ initialMode, random, finalMode, finalState }) => {
-    const releases: Array<() => void> = [];
-    const harness = makeHarness({ initialMode, random, sleep: () => new Promise<void>((resolve) => releases.push(resolve)) });
-    const running = harness.controller.run({ blind: true });
-    for (let i = 0; i < 10 && releases.length < 1; i++) await Promise.resolve();
-    expect(releases).toHaveLength(1);
-    defined(releases[0])();
-    for (let i = 0; i < 10 && releases.length < 2; i++) await Promise.resolve();
-    expect(releases).toHaveLength(2);
-    expect(harness.faceController.mode).toBe(finalMode);
-    expect(harness.controller.getState()).toBe(finalState);
     expect(harness.results).toHaveLength(0);
-    defined(releases[1])();
-    expect(await running).toBe(true);
-    expect(harness.faceController.mode).toBe(initialMode);
-    expect(harness.results).toHaveLength(1);
   });
 
-  it('waits for the audio engine tail if playback extends past the initial wait', async () => {
-    const releases: Array<() => void> = [];
-    const harness = makeHarness({ sleep: () => new Promise<void>((resolve) => releases.push(resolve)) });
-    const running = harness.controller.run();
-    for (let i = 0; i < 10 && releases.length < 1; i++) await Promise.resolve();
-    defined(releases[0])();
-    for (let i = 0; i < 10 && releases.length < 2; i++) await Promise.resolve();
-    harness.engine.hasPendingAudio.mockReturnValue(true);
-    defined(releases[1])();
-    for (let i = 0; i < 10 && releases.length < 3; i++) await Promise.resolve();
-    expect(releases).toHaveLength(3);
-    expect(harness.faceController.mode).toBe('frames');
-    expect(harness.results).toHaveLength(0);
-    harness.engine.hasPendingAudio.mockReturnValue(false);
-    defined(releases[2])();
-    expect(await running).toBe(true);
-    expect(harness.faceController.mode).toBe('viseme');
+  it('cancel() is safe before, after and while somebody else speaks', async () => {
+    const harness = makeHarness();
+    harness.controller.cancel();
+    expect(harness.states).toEqual([]);
+
+    expect(await runToEnd(harness)).toBe(true);
+    harness.controller.cancel();
+    harness.output.claim('live').play(sound(500, 9), RATE, null); // a claim after the end changes nothing either
+    harness.controller.cancel();
+    expect(harness.output.owner()).toBe('live');
+    expect(harness.output.sounding).toBe(true);
+    expect(harness.controller.getState()).toBe('done');
+    expect(harness.states).not.toContain('cancelled');
   });
 
-  it('restores immediately on cancel and a stale run cannot change a new run mode', async () => {
-    const releases: Array<() => void> = [];
-    const harness = makeHarness({ initialMode: 'frames', sleep: () => new Promise<void>((resolve) => releases.push(resolve)) });
+  it('a cancelled run cannot touch a new one', async () => {
+    const answers: Array<() => void> = [];
+    const harness = makeHarness({
+      predict: () => new Promise((resolve) => answers.push(() => resolve({ parsed: { clip: CLIP }, predictMs: 120 }))),
+    });
     const oldRun = harness.controller.run();
-    for (let i = 0; i < 10 && releases.length < 1; i++) await Promise.resolve();
-    expect(harness.faceController.mode).toBe('viseme');
     harness.controller.cancel('test');
-    expect(harness.faceController.mode).toBe('frames');
     const newRun = harness.controller.run();
-    for (let i = 0; i < 10 && releases.length < 2; i++) await Promise.resolve();
-    expect(harness.faceController.mode).toBe('viseme');
-    defined(releases[0])();
+    defined(answers[0])(); // the server answers the old run late
     expect(await oldRun).toBe(true);
-    expect(harness.faceController.mode).toBe('viseme');
-    harness.controller.cancel('test');
-    defined(releases[1])();
+    expect(harness.controller.getState()).toBe('predicting');
+    expect(harness.engine.playChunk).not.toHaveBeenCalled();
+
+    defined(answers[1])();
+    await vi.advanceTimersByTimeAsync(WHOLE_RUN_MS);
     expect(await newRun).toBe(true);
-    expect(harness.faceController.mode).toBe('frames');
+    expect(harness.played).toEqual([1, 2, 1, 2]);
+    expect(harness.results).toHaveLength(1);
+    expect(harness.states.filter((state) => state === 'cancelled')).toHaveLength(1);
   });
 
   it('does not start while audio is playing or when there is no turn', async () => {
-    const pending = makeHarness({ pendingAudio: true });
-    expect(await pending.controller.run()).toBe(false);
-    expect(pending.engine.playChunk).not.toHaveBeenCalled();
+    const busy = makeHarness({ latencySec: 0.3 });
+    busy.output.claim('live').play(sound(200, 9), RATE, null);
+    await vi.advanceTimersByTimeAsync(400); // rendered, but still on the way to the ear
+    expect(await busy.controller.run()).toBe(false);
+    expect(busy.played).toEqual([9]);
 
     const empty = makeHarness({ withTurn: false });
     expect(await empty.controller.run()).toBe(false);

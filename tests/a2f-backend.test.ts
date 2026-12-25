@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { predictFrames, fetchA2fStatus } from '../src/audio/a2f-backend';
+import { predictFrames, fetchA2fStatus } from '../src/lipsync/a2f-backend';
 import { defined } from './helpers/defined';
 
 function okResponse(body: string | object, status = 200): Response {

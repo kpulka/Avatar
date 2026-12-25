@@ -116,11 +116,6 @@ const FUNCTIONAL_ALLOWLIST: readonly AllowEntry[] = [
     pattern: /^\s*'(dobrze|\u015Bwietnie)',?\s*$/,
     why: '1.2 class 3: PL sentiment keywords',
   },
-  {
-    file: 'src/features/animation-controller.ts',
-    pattern: /Dzie\u0144 dobry!/,
-    why: '1.2 class 4: PL calibration test phrase (the [Test kalibracji PL] label is UI and is NOT exempt)',
-  },
 ];
 
 // ---------------------------------------------------------------------------
