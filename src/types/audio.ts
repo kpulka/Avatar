@@ -4,9 +4,12 @@ import { CharAlignment } from './avatar';
  * Events sent from the ElevenAgents server to the client (S2C)
  */
 export interface AudioEventPayload {
-  audio_base_64: string;
+  /** Can be missing, for example in a last chunk that only carries `is_final`. */
+  audio_base_64?: string;
   event_id?: number;
   alignment?: CharAlignment;
+  /** Last chunk of this answer. */
+  is_final?: boolean;
 }
 
 export interface AudioServerMsg {
@@ -24,8 +27,9 @@ export interface PingServerMsg {
 
 export interface InterruptionServerMsg {
   type: 'interruption';
-  interruption_event?: {
-    reason?: string;
+  /** Audio with a lower event id belongs to the interrupted answer. */
+  interruption_event: {
+    event_id: number;
   };
 }
 
@@ -43,6 +47,11 @@ export interface AgentResponseServerMsg {
   };
 }
 
+/** The whole answer has been sent. Optional event: it must be switched on in the agent. */
+export interface AgentResponseCompleteServerMsg {
+  type: 'agent_response_complete';
+}
+
 export interface AgentCorrectionServerMsg {
   type: 'agent_response_correction';
   agent_response_correction_event: {
@@ -54,6 +63,17 @@ export interface VadScoreServerMsg {
   type: 'vad_score';
   vad_score_event?: {
     vad_score: number;
+  };
+}
+
+export interface ClientToolCallServerMsg {
+  type: 'client_tool_call';
+  client_tool_call: {
+    tool_name: string;
+    tool_call_id: string;
+    parameters?: unknown;
+    event_id?: number;
+    expects_response?: boolean;
   };
 }
 
@@ -72,8 +92,10 @@ export type ServerToClientMsg =
   | InterruptionServerMsg
   | UserTranscriptServerMsg
   | AgentResponseServerMsg
+  | AgentResponseCompleteServerMsg
   | AgentCorrectionServerMsg
   | VadScoreServerMsg
+  | ClientToolCallServerMsg
   | MetadataServerMsg;
 
 /**
@@ -81,8 +103,6 @@ export type ServerToClientMsg =
  */
 export interface ClientInitMsg {
   type: 'conversation_initiation_client_data';
-  custom_config?: Record<string, unknown>;
-  contextual_update?: { text?: string };
 }
 
 export interface UserAudioChunkMsg {
@@ -94,4 +114,11 @@ export interface PongClientMsg {
   event_id: number;
 }
 
-export type ClientToServerMsg = ClientInitMsg | UserAudioChunkMsg | PongClientMsg;
+export interface ClientToolResultMsg {
+  type: 'client_tool_result';
+  tool_call_id: string;
+  result: string;
+  is_error: boolean;
+}
+
+export type ClientToServerMsg = ClientInitMsg | UserAudioChunkMsg | PongClientMsg | ClientToolResultMsg;

@@ -41,10 +41,7 @@ export class ConversationController implements ConversationService {
       void this.stop().catch(() => undefined);
     };
 
-    this.speechBackend.onStateChange = (state) => {
-      this.events.emit('voice:state', state);
-      this.embedBridge.notifyStateChange(state);
-    };
+    this.speechBackend.onStateChange = (state) => this.publishState(state);
 
     this.speechBackend.onUserTranscript = (text) => {
       this.events.emit('transcript:user', text);
@@ -76,6 +73,11 @@ export class ConversationController implements ConversationService {
     this.speechBackend.onInterruption = (reason) => {
       this.events.emit('speech:interruption', reason);
     };
+  }
+
+  private publishState(state: AppEvents['voice:state']): void {
+    this.events.emit('voice:state', state);
+    this.embedBridge.notifyStateChange(state);
   }
 
   private setupEmbedBridge(): void {
@@ -131,6 +133,8 @@ export class ConversationController implements ConversationService {
   }
 
   private async startSession(): Promise<void> {
+    // Every call starts with the microphone on, also after a call that ended muted.
+    this.events.emit('voice:muted', false);
     try {
       await this.speechBackend.start();
     } catch (error) {
@@ -170,10 +174,15 @@ export class ConversationController implements ConversationService {
   }
 
   public interrupt(): void {
+    // 15-05 de-spam: barge-in feedback is the caption flash + the face relaxing, not a popup.
+    if (this.speechBackend.getIsRunning()) {
+      this.speechBackend.triggerInterruption('client_interrupted');
+      return;
+    }
+    // Without a call there is only local sound to stop (demo phrase, last sentence after a hang-up).
     this.audioEngine.hardStop();
     this.events.emit('speech:interruption', 'client_interrupted');
-    // 15-05 de-spam: barge-in feedback is the caption flash + the face relaxing, not a popup.
-    this.events.emit('voice:state', 'listening');
+    this.publishState('idle');
   }
 
   public say(text: string): void {

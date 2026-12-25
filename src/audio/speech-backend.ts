@@ -7,6 +7,12 @@ import { AudioEventPayload } from '../types/audio';
 import { generateEnergyFallbackAlignment, detectSpeechBounds } from './energy-fallback';
 import { normalizeAlignmentPayload } from './alignment-normalize';
 import { rescaleAlignmentToAudio } from './alignment-rescale';
+import { ulawToPcm16 } from './ulaw';
+
+/** What `MicCapture` sends. */
+const MIC_FORMAT = 'pcm_16000';
+/** After the "Interrupt" button: this long without a chunk means that the skipped answer is over. */
+const SKIP_QUIET_MS = 2000;
 
 export class MicAccessError extends Error {
   public readonly reason: 'denied' | 'not-found' | 'other';
@@ -62,6 +68,15 @@ export class ElevenAgentsSpeechBackend implements SpeechBackend {
   private startGeneration = 0;
   private isMuted = false;
   private agentOutputSampleRate = 16000; // default 16000 for ElevenLabs ConvAI, adapted from metadata
+  private agentOutputIsUlaw = false;
+
+  // Audio that must not be heard any more (docs/2, "Which audio is dropped")
+  /** Audio with a lower event id belongs to an answer that the server has interrupted. */
+  private firstValidEventId = 0;
+  /** An answer has begun and its end was not seen. */
+  private replyOpen = false;
+  /** Set while the rest of an answer that the visitor skipped is dropped. */
+  private skipTimer: ReturnType<typeof setTimeout> | undefined;
 
   // AV sync diagnostics (docs/3): state per utterance (epoch)
   private diagChunkIndex = 0;
@@ -83,21 +98,46 @@ export class ElevenAgentsSpeechBackend implements SpeechBackend {
     this.wssClient.setCallbacks({
       onError: (err) => this.onError(err),
       onMetadata: (format) => {
+        // A new conversation: its event ids start again, and an open answer of the one before will never go on.
+        this.firstValidEventId = 0;
+        this.endReply();
+
+        if (format.inputFormat && format.inputFormat !== MIC_FORMAT) {
+          console.warn(`[SpeechBackend] the agent expects '${format.inputFormat}' from the microphone, but this app sends ${MIC_FORMAT}.`);
+        }
+
         const f = format.outputFormat;
         if (!f) return;
-        const match = /^pcm_(\d+)$/.exec(f);
-        if (match && Number(match[1]) > 0) {
-          this.agentOutputSampleRate = Number(match[1]);
+        const match = /^(pcm|ulaw)_(\d+)$/.exec(f);
+        if (match && Number(match[2]) > 0) {
+          this.agentOutputIsUlaw = match[1] === 'ulaw';
+          this.agentOutputSampleRate = Number(match[2]);
           console.debug(`[SpeechBackend] Agent audio format: ${f} -> ${this.agentOutputSampleRate} Hz`);
         } else {
           console.warn(
-            `[SpeechBackend] unsupported agent output format '${f}' - keeping ${this.agentOutputSampleRate} Hz (expected pcm_<rate>).`
+            `[SpeechBackend] unsupported agent output format '${f}' - keeping ${this.agentOutputSampleRate} Hz (expected pcm_<rate> or ulaw_<rate>).`
           );
         }
       },
 
       onAudioChunk: (payload: AudioEventPayload) => {
-        const pcmBytes = base64ToPcmBytes(payload.audio_base_64);
+        // A chunk without an id is live: rather an old word than a lost answer.
+        if ((payload.event_id ?? Infinity) < this.firstValidEventId) return;
+        const isLast = payload.is_final === true;
+        if (!payload.audio_base_64) {
+          // Nothing to play or to decode, but it can still be the end of the answer.
+          if (isLast) this.endReply();
+          return;
+        }
+        if (this.skipTimer !== undefined) {
+          if (isLast) this.endReply();
+          else this.dropRestOfReply();
+          return;
+        }
+        this.replyOpen = !isLast;
+
+        const received = base64ToPcmBytes(payload.audio_base_64);
+        const pcmBytes = this.agentOutputIsUlaw ? ulawToPcm16(received) : received;
         const epoch = this.audioEngine.getEpoch();
         const sampleRate = this.agentOutputSampleRate;
 
@@ -135,14 +175,28 @@ export class ElevenAgentsSpeechBackend implements SpeechBackend {
         this.onAudioChunk(pcmBytes.buffer as ArrayBuffer, alignment, epoch, scheduledStartTime, sampleRate);
       },
 
-      onInterruption: (reason = 'user_interrupted') => {
-        console.debug(`[SpeechBackend] Interruption from the server: ${reason}`);
+      onInterruption: (firstValidEventId) => {
+        console.debug(`[SpeechBackend] Interruption from the server, audio is valid from event ${firstValidEventId}`);
+        this.firstValidEventId = Math.max(this.firstValidEventId, firstValidEventId);
+        // The server has stopped the answer itself, so a skip by the button ends too: going on would swallow the next answer.
+        this.endReply();
         this.audioEngine.hardStop();
-        this.onInterruption(reason);
+        this.onInterruption('user_interrupted');
         this.onStateChange('listening');
       },
 
+      onReplyDone: () => this.endReply(),
+
+      onEnded: () => {
+        // No hardStop: the last sentence is heard to its end.
+        this.isRunning = false;
+        this.endReply();
+        this.micCapture.stop();
+        this.onStateChange('idle');
+      },
+
       onUserTranscript: (text: string) => {
+        this.endReply();
         this.onUserTranscript(text);
         this.onStateChange('thinking');
       },
@@ -170,6 +224,19 @@ export class ElevenAgentsSpeechBackend implements SpeechBackend {
     });
   }
 
+  /** The present answer is over, so nothing of it is left to drop. */
+  private endReply(): void {
+    this.replyOpen = false;
+    clearTimeout(this.skipTimer);
+    this.skipTimer = undefined;
+  }
+
+  /** Drops the present answer until its end is seen, or until no chunk has come for SKIP_QUIET_MS. */
+  private dropRestOfReply(): void {
+    clearTimeout(this.skipTimer);
+    this.skipTimer = setTimeout(() => this.endReply(), SKIP_QUIET_MS);
+  }
+
   public start(): Promise<void> {
     if (this.isRunning) return Promise.resolve();
     if (this.startPromise) return this.startPromise;
@@ -185,6 +252,7 @@ export class ElevenAgentsSpeechBackend implements SpeechBackend {
   }
 
   private async startSession(generation: number): Promise<void> {
+    this.isMuted = false; // a mute belongs to the call in which it was set
     try {
       await this.audioEngine.unlock();
     } catch (err) {
@@ -215,6 +283,7 @@ export class ElevenAgentsSpeechBackend implements SpeechBackend {
   // eslint-disable-next-line @typescript-eslint/require-await -- SpeechBackend.stop() is Promise-returning; async keeps a throw a rejection
   public async stop(): Promise<void> {
     this.startGeneration++;
+    this.endReply();
     if (!this.isRunning) return;
 
     this.isRunning = false;
@@ -232,6 +301,8 @@ export class ElevenAgentsSpeechBackend implements SpeechBackend {
   public triggerInterruption(reason = 'client_interrupted'): void {
     console.debug(`[SpeechBackend] Forced interruption: ${reason}`);
     this.audioEngine.hardStop();
+    // The server does not know about the button and goes on sending. When the last chunk is already here, nothing is left to drop.
+    if (this.replyOpen) this.dropRestOfReply();
     this.onInterruption(reason);
     this.onStateChange('listening');
   }
@@ -381,7 +452,8 @@ export class ElevenAgentsSpeechBackend implements SpeechBackend {
     setTimeout(
       () => {
         if (!this.audioEngine.hasPendingAudio()) {
-          this.onStateChange('idle');
+          // During a call the microphone is open. "idle" would offer a new call and take the mute button away.
+          this.onStateChange(this.isRunning ? 'listening' : 'idle');
         }
       },
       durationSec * 1000 + 300

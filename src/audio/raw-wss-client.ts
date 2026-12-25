@@ -1,13 +1,20 @@
-import { ServerToClientMsg, AudioEventPayload, PongClientMsg, ClientInitMsg, UserAudioChunkMsg } from '../types/audio';
+import { ServerToClientMsg, ClientToServerMsg, AudioEventPayload, UserAudioChunkMsg } from '../types/audio';
 import { DEFAULT_AGENT_CONFIG } from './agent-config';
 
 const MAX_RECONNECT_ATTEMPTS = 5;
+/** A connection must have been live this long before the attempts are given back. */
+const STABLE_MS = 10_000;
 
 export type ConnectionState = 'disconnected' | 'connecting' | 'connected' | 'reconnecting';
 
 export interface WssClientCallbacks {
   onAudioChunk?: (payload: AudioEventPayload) => void;
-  onInterruption?: (reason?: string) => void;
+  /** Audio with a lower event id than this belongs to the interrupted answer. */
+  onInterruption?: (firstValidEventId: number) => void;
+  /** The whole answer has been sent (`agent_response_complete`). */
+  onReplyDone?: () => void;
+  /** The agent ended the call. No reconnect follows. */
+  onEnded?: () => void;
   onUserTranscript?: (text: string) => void;
   onAgentResponse?: (text: string) => void;
   onAgentCorrection?: (correctedText: string) => void;
@@ -20,7 +27,6 @@ export interface WssClientCallbacks {
 export class RawWssClient {
   private ws: WebSocket | null = null;
   private agentId: string;
-  private signedUrl?: string;
   private callbacks: WssClientCallbacks;
 
   private state: ConnectionState = 'disconnected';
@@ -28,6 +34,8 @@ export class RawWssClient {
   private reconnectAttempts = 0;
   private reconnectTimer: number | null = null;
   private lastSocketError: string | null = null;
+  /** When the present connection received its metadata, or null before that. */
+  private liveSinceMs: number | null = null;
 
   constructor(agentId = DEFAULT_AGENT_CONFIG.agentId, callbacks: WssClientCallbacks = {}) {
     this.agentId = agentId;
@@ -38,19 +46,24 @@ export class RawWssClient {
     this.callbacks = { ...this.callbacks, ...callbacks };
   }
 
-  public connect(agentId?: string, signedUrl?: string): void {
+  /** Starts a new call. It inherits nothing from the call before, so all attempts are available. */
+  public connect(agentId?: string): void {
     if (agentId) this.agentId = agentId;
-    if (signedUrl) this.signedUrl = signedUrl;
 
     this.intentionalClose = false;
+    this.reconnectAttempts = 0;
+    this.lastSocketError = null;
     this.clearReconnectTimer();
+    this.open();
+  }
 
-    const targetUrl = this.signedUrl ? this.signedUrl : `${DEFAULT_AGENT_CONFIG.wssBaseUrl}?agent_id=${encodeURIComponent(this.agentId)}`;
-
+  /** Opens the next connection of the present call. */
+  private open(): void {
+    this.liveSinceMs = null;
     this.setState(this.reconnectAttempts > 0 ? 'reconnecting' : 'connecting');
 
     try {
-      const socket = new WebSocket(targetUrl);
+      const socket = new WebSocket(`${DEFAULT_AGENT_CONFIG.wssBaseUrl}?agent_id=${encodeURIComponent(this.agentId)}`);
       this.ws = socket;
       this.bindSocketEvents(socket);
     } catch (err) {
@@ -62,20 +75,14 @@ export class RawWssClient {
     socket.onopen = () => {
       if (this.ws !== socket) return;
       this.setState('connected');
-
-      // 1. Client handshake with initialization (docs/2)
-      const initMsg: ClientInitMsg = {
-        type: 'conversation_initiation_client_data',
-        contextual_update: { text: 'User initiated conversation session' },
-      };
-      this.sendJson(initMsg);
+      this.sendJson({ type: 'conversation_initiation_client_data' });
     };
 
     socket.onmessage = (event: MessageEvent) => {
       if (this.ws !== socket) return;
       try {
         const msg = JSON.parse(event.data as string) as ServerToClientMsg;
-        this.handleServerMessage(msg, socket);
+        this.handleServerMessage(msg);
       } catch (err) {
         console.warn('[RawWssClient] Message parsing error:', err);
       }
@@ -95,17 +102,25 @@ export class RawWssClient {
         this.setState('disconnected');
         return;
       }
+      // The agent has ended the call. A reconnect would be a new conversation that the owner pays for.
+      if (event.code === 1000 && this.liveSinceMs !== null) {
+        this.setState('disconnected');
+        this.callbacks.onEnded?.();
+        return;
+      }
       const fatal = event.code === 1008 || (event.code >= 4000 && event.code < 5000);
       if (fatal) {
         const context = this.lastSocketError ? ` ${this.lastSocketError}.` : '';
         this.fail(new Error(`The voice agent rejected the connection (${event.reason || `code ${event.code}`}).${context}`));
         return;
       }
+      // The metadata alone gives nothing back: a server that greets and drops would be called forever.
+      if (this.liveSinceMs !== null && performance.now() - this.liveSinceMs >= STABLE_MS) this.reconnectAttempts = 0;
       this.scheduleReconnect();
     };
   }
 
-  private handleServerMessage(msg: ServerToClientMsg, socket: WebSocket): void {
+  private handleServerMessage(msg: ServerToClientMsg): void {
     switch (msg.type) {
       case 'audio': {
         const audioEvent = msg.audio_event;
@@ -118,23 +133,32 @@ export class RawWssClient {
       case 'ping': {
         const pingEvent = msg.ping_event;
         if (pingEvent && typeof pingEvent.event_id === 'number') {
-          const delay = pingEvent.ping_ms ?? 0;
-          setTimeout(() => {
-            if (this.ws !== socket) return;
-            const pong: PongClientMsg = {
-              type: 'pong',
-              event_id: pingEvent.event_id,
-            };
-            this.sendJson(pong);
-          }, delay);
+          this.sendJson({ type: 'pong', event_id: pingEvent.event_id });
         }
         break;
       }
 
       case 'interruption': {
-        const reason = msg.interruption_event?.reason;
-        if (this.callbacks.onInterruption) {
-          this.callbacks.onInterruption(reason);
+        // The sound has to stop even when the id is missing. 0 marks no audio as old.
+        const eventId = msg.interruption_event?.event_id;
+        this.callbacks.onInterruption?.(typeof eventId === 'number' ? eventId : 0);
+        break;
+      }
+
+      case 'agent_response_complete':
+        this.callbacks.onReplyDone?.();
+        break;
+
+      case 'client_tool_call': {
+        // The agent waits for the result, so a tool that this app does not have gets an answer too.
+        const call = msg.client_tool_call;
+        if (call && call.expects_response !== false) {
+          this.sendJson({
+            type: 'client_tool_result',
+            tool_call_id: call.tool_call_id,
+            result: `Unknown tool: ${call.tool_name}`,
+            is_error: true,
+          });
         }
         break;
       }
@@ -172,11 +196,10 @@ export class RawWssClient {
       }
 
       case 'conversation_initiation_metadata': {
+        // The message itself means that a conversation has begun, also without its details.
+        this.liveSinceMs = performance.now();
+        this.lastSocketError = null;
         const meta = msg.conversation_initiation_metadata_event;
-        if (meta) {
-          this.reconnectAttempts = 0;
-          this.lastSocketError = null;
-        }
         if (meta && this.callbacks.onMetadata) {
           this.callbacks.onMetadata({
             outputFormat: meta.agent_output_audio_format,
@@ -187,7 +210,7 @@ export class RawWssClient {
       }
 
       default:
-        // Other notifications (agent_metadata, tool calls)
+        // Other notifications (for example agent_response_metadata)
         break;
     }
   }
@@ -230,7 +253,8 @@ export class RawWssClient {
     console.debug(`[RawWssClient] Reconnecting in ${delay}ms (attempt ${this.reconnectAttempts})...`);
 
     this.reconnectTimer = window.setTimeout(() => {
-      this.connect();
+      this.reconnectTimer = null;
+      this.open();
     }, delay);
   }
 
@@ -250,9 +274,9 @@ export class RawWssClient {
     this.callbacks.onError?.(err);
   }
 
-  private sendJson(data: unknown): void {
+  private sendJson(msg: ClientToServerMsg): void {
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-      this.ws.send(JSON.stringify(data));
+      this.ws.send(JSON.stringify(msg));
     }
   }
 
