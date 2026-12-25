@@ -179,8 +179,8 @@ Each recipe lists the files to touch. If a change needs more than this, that is 
 
 **An animation source** (the direction for body gestures or a second neural track).
 1. Add an `AnimationSourceSpec` (`{ id, label, short, available, apply }`) in `src/lipsync/animation-sources.ts#createDefaultAnimationSources`. `short` is an open string, so a new badge needs no edit to a union. The switch in the Studio panel "Compare" shows whatever the registry lists (`src/ui/studio/panels/compare-panel.ts`).
-2. If the source drives the face, register a runtime adapter with `src/lipsync/face-controller.ts#FaceController.registerTrackSource`, where the adapter is a `src/types/avatar.ts#FaceTrackSource`. Its `kind` is an `AnimationMode` (`'viseme' | 'frames'`, same file), which is genuinely closed: a source with a new payload kind extends that union and adds a track in `FaceController`.
-3. If its data comes with sound, play both through a claim of `SpeechOutput` (section 5). A new kind of data extends `src/features/speech-output.ts#Mouth`, and `SpeechOutput` picks the track for it, never `FaceController`. A source feeds a region owner and never writes a region itself; a new region needs its own owner (the region table in `src/lipsync/animation-sources.ts`).
+2. Play sound and mouth data together through a claim of `SpeechOutput` (section 5). Frames for the face fit the existing `frames` track: hand over a `src/types/avatar.ts#FramesClip`.
+3. A new kind of mouth data extends `src/types/avatar.ts#AnimationMode` and `src/features/speech-output.ts#Mouth`, and adds a track to `FaceController`; `SpeechOutput` picks the track by the data, never `FaceController`. A source feeds a region owner and never writes a region itself; a new region needs its own owner (the region table in `src/lipsync/animation-sources.ts`).
 
 **A scene preset.**
 1. Add an entry to `src/features/scene-presets.ts#SCENE_PRESETS`: background, key, fill and rim lights, ambient, exposure, pedestal, framing.

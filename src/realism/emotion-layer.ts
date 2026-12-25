@@ -210,10 +210,6 @@ export class EmotionLayer {
     return this.currentEmotion;
   }
 
-  public getTargetEmotion(): EmotionType {
-    return this.targetEmotion;
-  }
-
   public getWeight(shape: string): number {
     return this.activeWeights.get(shape) ?? 0.0;
   }

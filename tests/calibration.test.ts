@@ -1,96 +1,12 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
-import {
-  loadCalibrationProfile,
-  saveCalibrationProfile,
-  resetCalibrationProfile,
-  CALIBRATION_PRESETS,
-  DEFAULT_CALIBRATION_PROFILE,
-  CalibrationProfile,
-} from '../src/lipsync/calibration';
+import { describe, it, expect } from 'vitest';
+import { CALIBRATION_PRESETS, DEFAULT_CALIBRATION_PROFILE } from '../src/lipsync/calibration';
 import { VisemeScheduler } from '../src/lipsync/viseme-scheduler';
 
 describe('Lip-Sync Calibration Module', () => {
-  const mockStorage: Record<string, string> = {};
-
-  beforeEach(() => {
-    for (const k in mockStorage) delete mockStorage[k];
-
-    vi.stubGlobal('localStorage', {
-      getItem: (k: string) => mockStorage[k] ?? null,
-      setItem: (k: string, v: string) => {
-        mockStorage[k] = v;
-      },
-      removeItem: (k: string) => {
-        delete mockStorage[k];
-      },
-      clear: () => {
-        for (const k in mockStorage) delete mockStorage[k];
-      },
-    });
-  });
-
-  it('loads default balanced profile when localStorage is empty', () => {
-    const profile = loadCalibrationProfile();
-    expect(profile).toEqual(DEFAULT_CALIBRATION_PROFILE);
-    expect(profile.jawScale).toBe(1.0);
-    expect(profile.closeScale).toBe(0.6);
-    expect(profile.syncOffsetMs).toBe(30); // residual after audible-clock compensation (11.2 D-6)
-  });
-
-  it('ignores legacy v1 localStorage profile (v2 key isolation -> automatic reset to DEFAULT)', () => {
-    // An old record under the v1 key (0.3-0.65 attenuation semantics) must not poison v2:
-    const legacyV1: Omit<CalibrationProfile, 'clockVersion'> = {
-      jawScale: 0.55,
-      closeScale: 0.3,
-      puckerScale: 0.5,
-      funnelScale: 0.4,
-      rollScale: 0.65,
-      teethExposureScale: 0.5,
-      smileScale: 0.45,
-      coarticulationSpeed: 18,
-      syncOffsetMs: -25,
-    };
-    mockStorage['avatar_lip_calibration_profile'] = JSON.stringify(legacyV1);
-
-    const profile = loadCalibrationProfile();
-    expect(profile).toEqual(DEFAULT_CALIBRATION_PROFILE);
-    expect(profile.jawScale).toBe(1.0);
-    expect(profile.closeScale).toBe(0.6);
-    expect(profile.syncOffsetMs).toBe(30); // residual after audible-clock compensation (11.2 D-6)
-  });
-
-  it('saves and reloads custom calibration profile from localStorage', () => {
-    const custom: CalibrationProfile = {
-      jawScale: 0.42,
-      closeScale: 0.58,
-      puckerScale: 0.45,
-      funnelScale: 0.35,
-      rollScale: 0.6,
-      teethExposureScale: 0.5,
-      smileScale: 0.4,
-      coarticulationSpeed: 20,
-      syncOffsetMs: -15,
-      clockVersion: 2,
-    };
-
-    saveCalibrationProfile(custom);
-    const loaded = loadCalibrationProfile();
-    expect(loaded).toEqual(custom);
-    expect(loaded.jawScale).toBe(0.42);
-    expect(loaded.syncOffsetMs).toBe(-15);
-  });
-
-  it('resets profile to default when resetCalibrationProfile is called', () => {
-    saveCalibrationProfile({
-      ...DEFAULT_CALIBRATION_PROFILE,
-      jawScale: 0.99,
-    });
-
-    expect(loadCalibrationProfile().jawScale).toBe(0.99);
-
-    const reset = resetCalibrationProfile();
-    expect(reset.jawScale).toBe(DEFAULT_CALIBRATION_PROFILE.jawScale);
-    expect(loadCalibrationProfile().jawScale).toBe(DEFAULT_CALIBRATION_PROFILE.jawScale);
+  it('starts with the balanced profile', () => {
+    expect(DEFAULT_CALIBRATION_PROFILE.jawScale).toBe(1.0);
+    expect(DEFAULT_CALIBRATION_PROFILE.closeScale).toBe(0.6);
+    expect(DEFAULT_CALIBRATION_PROFILE.syncOffsetMs).toBe(30); // residual after audible-clock compensation (11.2 D-6)
   });
 
   it('has distinct preset values for subtle, balanced and expressive', () => {

@@ -92,8 +92,7 @@ The default ARKit combos are reference values — on a specific rig (MetaPerson)
 - "↺ Reset this key" restores the default table; "✖ Reset ALL viseme keys" clears everything.
 
 Data layer: `src/lipsync/viseme-overrides.ts` (list of viseme keys, storage, `defaultVisemeShapes`);
-application: `FaceController.visemeOverrides` (`resolveVisemeShapes` / `setVisemeOverride` /
-`previewViseme`); UI: `Hud.initVisemeEditor`.
+application: `FaceController` (`applyVisemeOverridesRecord` / `previewViseme`); UI: `src/ui/studio/panels/visemes-panel.ts`.
 
 ### Acoustic fallback, jaw-only (no alignment)
 When `audio_event` does not carry `alignment`, `src/audio/energy-fallback.ts` generates substitute markers from the RMS energy of the signal (70 ms windows, `source: 'energy-fallback'`). `FaceController` then queues **only `jawOpen`** ∝ energy (no false vowels — before v1.1 the fallback inserted A/O/E/I and caused a rhythmic flapping of the mouth). Telemetry and the Studio badge (`ALIGN: EL ✓` / `ALIGN: FALLBACK ⚠`) show which source actually drives the mouth; in user mode a subtle chip "Simplified lip-sync" stands in the upper left corner while the fallback is active and clears after two consecutive chunks with real alignment. The window count is rounded (a tail of at least half a window becomes a slice), silence yields no viseme, and an invalid sample rate is rejected loudly.

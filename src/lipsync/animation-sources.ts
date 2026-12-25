@@ -9,20 +9,16 @@
  *
  *   region                       owner (single writer)            fed by
  *   ---------------------------  -------------------------------  ------------------------------
- *   face morphs (52 ARKit)       FaceController (since 16-02)     viseme / frames track sources,
+ *   face morphs (52 ARKit)       FaceController (since 16-02)     letters and frames (SpeechOutput),
  *                                                                 blink + gaze + emotion providers
  *   eyeball bones                GazeSaccades (via SceneController, gated by carriesEyes)
  *   head / chest bones           HeadMicroMovements
  *   body / gestures (future)     AvatarDirector region owner TBD  a new source registers HERE and
  *                                                                 feeds its own region owner
  *
- * Two layers, deliberately separate:
- *  - THIS registry describes the user-facing choices (id, label, short badge, availability).
- *  - `FaceController.registerTrackSource(id, adapter)` (FaceTrackSource, types/avatar.ts) is the runtime
- *    seam for sources that drive the FACE; `kind` is 'viseme' | 'frames' (two payload kinds today).
- * Registration contract: pick a unique `id`; `short` is an OPEN string badge (display name lives in
- * `label`); `apply()` selects the source via `ctx.setSource(mode)`; the runtime adapter must only
- * route data through FaceTrackContext.
+ * This registry describes the choices of the user (id, label, short badge, availability): pick a unique
+ * `id`; `short` is an OPEN string badge (the display name lives in `label`); `apply()` selects the
+ * source via `ctx.setSource(mode)`. The data itself reaches the face through `SpeechOutput`.
  */
 import { AnimationMode } from '../types/avatar';
 
