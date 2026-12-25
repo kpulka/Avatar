@@ -2,7 +2,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { COPY, t } from '../src/app/copy';
+import { COPY, t, type CopySlot } from '../src/app/copy';
 import { defined } from './helpers/defined';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -65,8 +65,9 @@ describe('copy registry (English UI strings)', () => {
     expect(t('settings.lockTooltip')).toBe('Locked by studio ({key})');
   });
 
-  it('unknown slot warns and falls back to the slot id (fail-soft)', () => {
+  it('unknown slot does not compile; at runtime it warns and falls back to the slot id (fail-soft)', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    // @ts-expect-error: only slots of COPY compile (checked by `npm run typecheck`)
     expect(t('does.not.exist')).toBe('does.not.exist');
     expect(warn).toHaveBeenCalledTimes(1);
   });
@@ -263,7 +264,7 @@ const PHASE15_SLOTS = [
 
 describe('Phase 15 copy contract', () => {
   it('every Phase 15 slot exists with a non-empty value', () => {
-    expect(PHASE15_SLOTS.filter((slot) => !(slot in COPY) || defined(COPY[slot]).trim() === '')).toEqual([]);
+    expect(PHASE15_SLOTS.filter((slot) => !(slot in COPY) || defined(COPY[slot as CopySlot]).trim() === '')).toEqual([]);
   });
 
   it('index.html holds no visible copy: the WebGL card is rendered by webgl-fallback.ts', () => {

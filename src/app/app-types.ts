@@ -49,7 +49,7 @@ export interface CompareResultEvent {
   partial?: boolean;
 }
 
-export interface AppEvents extends Record<string, unknown> {
+export interface AppEvents {
   'voice:state': VoiceState;
   'voice:error': string;
   'voice:muted': boolean;

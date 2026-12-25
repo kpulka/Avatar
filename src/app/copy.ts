@@ -9,7 +9,7 @@
  * sentence that the avatar speaks stays in `features/animation-controller.ts`).
  */
 
-export const COPY: Readonly<Record<string, string>> = {
+export const COPY = {
   // ---- User layer
   'brand.title': 'AVATAR AI',
   'status.idle': 'Ready',
@@ -331,14 +331,17 @@ export const COPY: Readonly<Record<string, string>> = {
   'webgl.body': 'Your browser or graphics card does not support WebGL hardware acceleration.',
   'webgl.subtext': 'Make sure hardware acceleration is enabled in your browser settings.',
   'webgl.browserHint': 'Open this page in a recent Chrome, Edge, Firefox or Safari with hardware acceleration enabled.',
-};
+} as const satisfies Readonly<Record<string, string>>;
+
+/** A slot that is not in COPY does not compile. */
+export type CopySlot = keyof typeof COPY;
 
 /**
  * Resolve a slot to its English text, replacing `{key}` markers with `params[key]`.
  * Fail-soft: an unknown slot warns once per call and returns the slot id itself.
  */
-export function t(slot: string, params?: Record<string, string | number>): string {
-  const template = COPY[slot];
+export function t(slot: CopySlot, params?: Record<string, string | number>): string {
+  const template: string | undefined = COPY[slot];
   if (template === undefined) {
     console.warn(`[copy] Unknown copy slot '${slot}'.`);
     return slot;

@@ -10,7 +10,7 @@ export type Unsub = () => void;
 
 export type EventHandler<Payload> = (payload: Payload) => void;
 
-export class TypedEventBus<Events extends Record<string, unknown>> {
+export class TypedEventBus<Events extends { [K in keyof Events]: unknown }> {
   private readonly handlers = new Map<keyof Events, Set<EventHandler<never>>>();
 
   public on<K extends keyof Events>(type: K, handler: EventHandler<Events[K]>): Unsub {

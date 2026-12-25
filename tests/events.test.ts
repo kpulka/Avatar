@@ -1,12 +1,23 @@
 import { describe, expect, it, vi } from 'vitest';
 import { TypedEventBus, disposables } from '../src/app/events';
 
-interface TestEvents extends Record<string, unknown> {
+interface TestEvents {
   ping: { n: number };
   pong: string;
 }
 
 describe('TypedEventBus', () => {
+  it('a misspelled event name or a wrong payload does not compile (checked by `npm run typecheck`)', () => {
+    const bus = new TypedEventBus<TestEvents>();
+    // @ts-expect-error: no such event
+    bus.on('pingg', () => undefined);
+    // @ts-expect-error: no such event
+    bus.emit('pongg', 'x');
+    // @ts-expect-error: wrong payload
+    bus.emit('ping', { m: 1 });
+    expect(bus.handlerCount()).toBe(1);
+  });
+
   it('delivers the payload to subscribers', () => {
     const bus = new TypedEventBus<TestEvents>();
     const seen: number[] = [];
