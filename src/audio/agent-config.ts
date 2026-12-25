@@ -15,7 +15,8 @@ export interface AgentConfig {
 }
 
 export const DEFAULT_AGENT_CONFIG: AgentConfig = {
-  agentId: 'agent_9701maqm9w46fw4teaa8bma2ht1v',
+  // The public build (npm run build:public) ships without an agent. The bundler removes the id from its output.
+  agentId: import.meta.env.VITE_PUBLIC_DEMO === '1' ? '' : 'agent_9701maqm9w46fw4teaa8bma2ht1v',
   wssBaseUrl: 'wss://api.elevenlabs.io/v1/convai/conversation',
   inputAudioFormat: 'pcm_16000',
   clientEvents: [

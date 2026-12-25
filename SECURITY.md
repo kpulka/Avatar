@@ -25,6 +25,10 @@ opens a deployed copy and sets no other ID talks to that agent, and its owner pa
 should set their own agent ID there, and set allowed domains and limits for it in the
 ElevenLabs dashboard first.
 
+`npm run build:public` builds a page without any agent ID. Use it for every copy that strangers can open, and
+publish it only on a host where the normal build was never served: browsers of earlier visitors keep the old
+agent ID in their settings.
+
 API keys must never be stored in this repository or shipped to the client. Keep them
 server-side and use a server-generated signed URL when authenticated access is
 required. Never commit environment files, private keys, or credentials.

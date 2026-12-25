@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
+    "build:public": "tsc && node scripts/build-public.mjs",
     "preview": "vite preview",
     "test": "vitest run --dir tests",
     "smoke": "node scripts/smoke/run.mjs",
