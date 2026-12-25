@@ -278,7 +278,7 @@ it('23-03 R03: an answer that was heard keeps its place over a question too', as
   expect(p.shown()).toBe('AvatarThe new one.');
 });
 
-it('23-03 R04: the text of a skipped answer never comes: no answer gets the text of the one after it', async () => {
+it('23-04 F05: the text of a skipped answer never comes: the next answer has no caption, the one after it has its own', async () => {
   const p = await cutAnswer('Skip');
   p.text('B.');
   p.hum(1000, true);
@@ -289,7 +289,7 @@ it('23-03 R04: the text of a skipped answer never comes: no answer gets the text
   p.run(1000);
   p.hum(1000, true);
   p.run(200);
-  expect(p.shown()).toBeNull();
+  expect(p.shown()).toBe('AvatarC.');
 });
 
 it('23-03 R04: when all texts have come before the next question, the late texts count again', async () => {
@@ -308,7 +308,7 @@ it('23-03 R04: when all texts have come before the next question, the late texts
   expect(p.shown()).toBe('AvatarSurely this one.');
 });
 
-it('23-03 R04: a text that comes while the rest of a skipped answer is dropped may be that of the next answer', async () => {
+it('23-04: a skipped answer had its text, so one that comes while its rest is dropped is that of the next answer', async () => {
   const p = await page();
   p.text('A.');
   p.hum(1000);
@@ -320,7 +320,7 @@ it('23-03 R04: a text that comes while the rest of a skipped answer is dropped m
   p.run(100);
   p.text('C.');
   p.run(100);
-  expect(p.shown()).toBeNull();
+  expect(p.shown()).toBe('AvatarB.');
 });
 
 it('23-03: a correction replaces the text of the interrupted answer, so its place is free', async () => {

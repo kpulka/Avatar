@@ -51,6 +51,12 @@ export interface VoiceSessionDeps {
   onConversation(report: ConversationReport): void;
 }
 
+/** The texts of `owed` cut answers may still come. `answer` is the first one that began to sound since then. */
+interface Doubt {
+  owed: number;
+  answer: Answer | null;
+}
+
 export class VoiceSession {
   private state: Readonly<SessionState> = { phase: 'off', turn: 'user', muted: false };
   /** The present call. Aborting it releases the microphone and the connection. */
@@ -68,18 +74,21 @@ export class VoiceSession {
   /** The answer whose chunks came last. It is open until its end was seen. */
   private answer: Answer | undefined;
   /**
-   * Answers whose text has not come yet, the oldest first. The service sends the texts in the order of the answers.
-   * `null` keeps the place of an answer that was cut or that a question has followed: its text can still come.
+   * Which text belongs to which answer. A text belongs to the oldest answer that has none, and without one to the next
+   * answer. When an answer is cut before its text has come, or a question follows it, nobody knows whether that text
+   * still comes: so the next text is dropped, and the next answer has a caption only if one more text comes before its
+   * sound. With the end of that answer the doubt is over, whatever came; the last text that came in doubt is kept for the
+   * answer after it, in case it gets no other.
    */
-  private textless: Array<Answer | null> = [];
-  /** The interrupted answer has a place in `textless`. A correction replaces its text and frees the place. */
+  private doubt: Doubt | null = null;
+  /** Answers whose text has not come yet, the oldest first. Empty while there is a doubt. */
+  private textless: Answer[] = [];
+  /** The last text that came in doubt and was not dropped. */
+  private spareText: string | undefined;
+  /** The answer that the server has interrupted had no text. A correction replaces that text, so it is not owed any more. */
   private isTextReplaceable = false;
-  /**
-   * A text has gone to a place without an answer, or came for an answer that had one. Perhaps it was that of the next
-   * answer, and then each later one comes one answer too early. So a text after the sound is not trusted any more: no
-   * caption is better than a wrong one.
-   */
-  private isOrderDoubtful = false;
+  /** A text was dropped, and no answer has begun since then. Perhaps it was all of the next answer. */
+  private hasDroppedText = false;
   /** Texts that came before the first chunk of their answer. */
   private waitingTexts: string[] = [];
   /** Audio with a lower event id belongs to an answer that the server has interrupted. */
@@ -208,8 +217,10 @@ export class VoiceSession {
       userText: guard((text) => {
         this.endReply(); // what comes now belongs to the next answer
         this.waitingTexts = [];
-        if (this.textless.length === 0) this.isOrderDoubtful = false; // each answer has had its text
-        this.keepPlacesOnly();
+        this.spareText = undefined;
+        this.hasDroppedText = false;
+        if (this.doubt?.owed === 0) this.doubt = null; // every text has come before the question
+        this.doubtTexts(this.textless.length);
         this.answerDue = true;
         this.answerTextSeen = false;
         this.deps.onText('user', text, false);
@@ -219,11 +230,13 @@ export class VoiceSession {
 
       interrupted: guard((firstValidEventId) => {
         this.firstValidEventId = Math.max(this.firstValidEventId, firstValidEventId);
+        // Of an answer that is due, also of the greeting, there may be no sign yet: neither sound nor text.
+        const isUnseen = !this.answerTextSeen && (this.answerDue || !this.answer);
+        this.waitingTexts = [];
+        this.hasDroppedText = false;
+        this.isTextReplaceable = this.doubtCutAnswers(isUnseen ? 1 : 0);
         // The server has stopped the answer itself, so a skip ends too: going on would swallow the next answer.
         this.endReply();
-        this.waitingTexts = [];
-        this.keepPlacesOnly();
-        this.isTextReplaceable = this.textless.length > 0 && this.answer?.text === '';
         this.cancelPlayback('user_interrupted');
         this.deps.onUnheard();
         this.settle();
@@ -274,42 +287,58 @@ export class VoiceSession {
     if (this.isReplyOpen()) return;
     const text = this.waitingTexts.shift();
     this.answer = { text: text ?? '', isOver: false };
-    if (text === undefined) this.textless.push(this.answer);
-    else this.isOrderDoubtful = false;
+    this.hasDroppedText = false;
+    if (this.doubt) this.doubt.answer = this.answer;
+    else if (text === undefined) this.textless.push(this.answer);
   }
 
   private assignText(text: string): void {
-    const answer = this.textless.shift();
-    if (answer === null) {
-      this.isOrderDoubtful = true;
+    const { doubt } = this;
+    if (doubt && doubt.owed > 0) {
+      doubt.owed--;
       this.isTextReplaceable = false;
+      this.hasDroppedText = true;
       return; // no sign of the answer that is due either
     }
-    if (answer) {
-      if (!this.isOrderDoubtful) answer.text = text;
-    } else if (this.isReplyOpen()) {
-      this.isOrderDoubtful = true; // a second text of this answer, or already the text of the next one
-    } else {
-      this.waitingTexts.push(text);
+    if (doubt) this.spareText = text;
+    if (!doubt?.answer) {
+      this.doubt = null;
+      const answer = this.textless.shift();
+      if (answer) answer.text = text;
+      else this.waitingTexts.push(text);
     }
     this.answerTextSeen = true;
     this.waitAgain();
   }
 
   private replaceText(): void {
-    if (this.isTextReplaceable) this.textless.shift(); // all places are alike, so the first one will do
+    if (this.isTextReplaceable && this.doubt && --this.doubt.owed === 0) this.doubt = null;
     this.isTextReplaceable = false;
   }
 
-  /** Nobody hears these answers any more, but their texts can still come. */
-  private keepPlacesOnly(): void {
-    this.textless.fill(null);
+  /** Nobody waits for the texts of these answers any more, but they can still come. */
+  private doubtTexts(count: number): void {
+    this.textless = [];
+    if (count > 0) this.doubt = { owed: (this.doubt?.owed ?? 0) + count, answer: null };
+  }
+
+  /** Call it before the turn changes. Returns whether a text is missing. `unseen`: cut answers of which nothing has come. */
+  private doubtCutAnswers(unseen = 0): boolean {
+    const isTextMissing = this.state.turn === 'agent' && this.answer?.text === '';
+    const count = Math.max(this.textless.length, isTextMissing ? 1 : 0) + unseen;
+    this.spareText = undefined;
+    this.doubtTexts(count);
+    // What waits for the next answer may be the late text of a cut one.
+    if (count > 0) for (const text of this.waitingTexts.splice(0)) this.assignText(text);
+    return count > 0;
   }
 
   /** An end marker without an open answer: what was due has a text at most, and that text belongs to no sound. */
   private endOfTextOnly(): void {
-    if (!this.isReplyOpen() && this.waitingTexts.length > 0) {
+    if (!this.isReplyOpen() && (this.waitingTexts.length > 0 || this.hasDroppedText)) {
+      if (this.hasDroppedText) this.doubt = null;
       this.waitingTexts = [];
+      this.hasDroppedText = false;
       this.deps.onUnheard();
     }
     if (this.answerTextSeen) this.answerDue = false;
@@ -370,7 +399,7 @@ export class VoiceSession {
 
   /** The sound of the answer was cut. What still comes of it is dropped. */
   private dropAnswer(): void {
-    this.keepPlacesOnly();
+    this.doubtCutAnswers();
     if (this.isReplyOpen()) this.dropRestOfReply();
     this.settle();
   }
@@ -381,8 +410,19 @@ export class VoiceSession {
   }
 
   private endReply(): void {
+    const { answer, doubt } = this;
+    const isDropped = this.skipped.isSet;
     this.skipped.clear();
-    if (this.answer) this.answer.isOver = true;
+    if (!answer || answer.isOver) return;
+    answer.isOver = true;
+    if (isDropped) return; // the doubt about its text goes on
+    if (doubt) {
+      if (doubt.answer === answer) this.doubt = null;
+    } else if (answer.text === '' && this.spareText !== undefined) {
+      answer.text = this.spareText;
+      this.spareText = undefined;
+      this.textless = [];
+    } else if (answer.text !== this.spareText) this.spareText = undefined;
   }
 
   /** The connection has changed: nothing more comes of the answer that was open or due. Queued sound stays. */
@@ -395,10 +435,13 @@ export class VoiceSession {
     }
     this.conversation++;
     this.endReply();
+    this.answer = undefined;
+    this.doubt = null;
     this.textless = [];
+    this.spareText = undefined;
     this.waitingTexts = [];
     this.isTextReplaceable = false;
-    this.isOrderDoubtful = false;
+    this.hasDroppedText = false;
     this.grace.clear();
     this.answerDue = false;
     this.answerTextSeen = false;
