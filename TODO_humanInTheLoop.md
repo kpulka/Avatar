@@ -2,7 +2,7 @@
 
 > Tasks that **the agent will not do for you** (system installs, accounts, visual evaluation,
 > GO/NO-GO decisions). Do them in order; after each step there is a "How to verify" check.
-> **Updated: 2026-09-10** (after Phase 11 — new UI: user layer + Studio).
+> **Updated: 2026-12-25** (after v1.4: the names of buttons and tabs below are those of the present page).
 
 ## Project status (context)
 
@@ -11,12 +11,14 @@
 | Phase 7 — UAT 07-04 | ⏸ deferred (resume after Phase 10) |
 | Phase 8 — code 08-01..03 (frames track + parser + router/demo) | ✅ implemented, `npm test` green |
 | Phase 8 — 08-04 (UAT + 08-VERIFICATION.md) | ⏳ **waiting for you** (item 1, together with the F11 UAT) |
-| Phase 11 — code 11-01..11-07 (store/panels/compare/user/scene presets) | ✅ `npm test` **41 files / 202 tests** + build green |
+| Phase 11 — code 11-01..11-07 (store/panels/compare/user/scene presets) | ✅ implemented, changed again by v1.3 and v1.4 |
 | Phase 11 — manual UAT | ⏳ **waiting for you** (item 1) |
-| Phase 9 — client (a2f-backend, A2F panel in Studio, source registry, LIVE/A2F segment) | ✅ implemented |
+| Phase 9 — client (a2f-backend, A2F panel in Studio, source registry, LIVE/A2F switch, both in the Studio) | ✅ implemented |
 | Phase 9 — environment (CUDA/TensorRT/Python) | ⏳ **waiting for you** (item 2) |
 | Phase 9 — A2F-3D SDK + rig + wrapper | 🔒 after the installs (items 3–5) |
 | Phase 10 — Cloud Run (scale-to-zero) | 🔒 only after GO from Phase 9 |
+| v1.3 and v1.4 (Phases 19–27) | ✅ implemented, all automatic checks green |
+| v1.3 and v1.4 — real call, other browsers, phone | ⏳ **waiting for you** (item 0) |
 
 > **GSD:** run the UAT from item 1 as `/gsd-verify-work 11` (conversational, point by point);
 > the installs (item 2) are independent and can run in parallel. The agent closes F8/F11 per
@@ -24,33 +26,44 @@
 
 ---
 
+## 0. After v1.4 — the points with the most effect (~1 hour)
+
+- [ ] **Limits in the ElevenLabs dashboard**: calls per day, calls at the same time, length of a call, storage time of conversations. The agent id is public, so these limits are the only protection of your account.
+- [ ] **One real call of 2–3 minutes, recorded** (about $0.25): Studio → Session → "Record the next conversation", then talk, interrupt the avatar once, press "Skip" once, "End", "Save recording". Read the file before you give it to anybody. It becomes a test (PROOF-03).
+- [ ] **Safari, Firefox and one phone**: "Play demo", then a short conversation.
+- [ ] **A screen reader** (NVDA): the first screen, "Play demo", Settings → "Read answers aloud with my screen reader".
+- [ ] **Confirm or reject**: "Compare" and the LIVE/A2F switch are in the Studio only (UI-01, UI-02).
+- [ ] **Choose the look**: branch `agent/v1.3-visual-options`, note `.planning/notes/v1.3-visual-options.md`.
+- [ ] **Choose the direction**: `docs/9-directions.md`.
+
 ## 1. F11 UAT + finishing the F8 UAT (manual, ~30–40 min) — before we close the phases
 
-Run: `npm run dev`. One pass below covers the **F11 UAT** (`11-VERIFICATION.md` §3) and **08-04**
-(through the new UI).
+Run: `npm run dev`. One pass below covers the **F11 UAT** (`11-VERIFICATION.md` §3) and **08-04**.
+Open the Studio with Settings (gear icon, top right) → "Studio (developer tools)", or with Ctrl+Shift+D.
 
-**A. Studio → Animation (formerly "Calibrator"):**
-- [ ] Load a model (`avatar.glb` loads automatically; fallback: Studio → Scene → "Load demo").
-- [ ] Animation source: "A2F (frames)" → "▶ Demo A2F (frames)" → the mouth animates smoothly and you hear the voice from `public/demo/demo-speech.wav`.
-- [ ] "Interrupt" (🛑 in the user dock) during the demo → the mouth returns to neutral in < 300 ms, no freeze. *(08-04)*
-- [ ] Return to LIVE visemes (LIVE/A2F segment) → "Demo" (dock) → normal viseme lip-sync (regression check). *(08-04)*
-- [ ] Change the source **while** speaking → the face is not cut mid-word (the switch happens at a turn boundary). *(08-04)*
+**A. Studio → Animation and A2F:**
+- [ ] `avatar.glb` loads automatically. Without it the page shows an error and "Try again"; another model: Studio → Scene → "Load demo" or "Choose .GLB".
+- [ ] Animation → source "A2F (frames)", then tab A2F → "A2F demo (frames)" → the mouth animates smoothly and you hear the voice from `public/demo/demo-speech.wav`.
+- [ ] "Skip" in the dock while the avatar speaks → the mouth returns to neutral in < 300 ms, no freeze. *(08-04)*
+- [ ] Animation → source "LIVE visemes (default)" → "Sample speech (EN)" → normal viseme lip-sync (regression check). *(08-04)*
+- [ ] Change the source **while** the avatar speaks → the face is not cut mid-word (the switch happens at a turn boundary). *(08-04)*
 
-**B. User layer (new):**
-- [ ] "Start conversation" → the conversation works; the button changes to "End conversation".
-- [ ] "Compare A/B" after one turn → the same utterance in both lanes (chips/result); interrupting with a new turn stops the replay.
-- [ ] "Blind mode" → labels hidden until the result is shown.
-- [ ] ⚙ (top right corner) → volume, microphone choice (if you see a device list), theme, scene preset.
-- [ ] A/B audio fairness: record both lanes (audibly identical recording; RMS diff < 1% — held out).
+**B. User layer and Compare:**
+- [ ] "Play demo" → voice, lips and captions without a microphone; "Stop demo" ends it.
+- [ ] "Start conversation" → the conversation works; the dock now shows "Mute" and "End".
+- [ ] Studio → Compare → "Compare A/B" after one answer → the same utterance in both tracks and a result; a new turn stops the replay. Needs a running A2F service.
+- [ ] Studio → Compare → "Blind mode" → the labels stay hidden until "Show order".
+- [ ] Settings → volume, microphone (if you see a device list), theme, background.
+- [ ] A/B audio fairness: record both tracks (audibly identical recording; RMS diff < 1% — held out).
 
 **C. Scene / performance:**
-- [ ] 4 scene presets (Studio → Scene and ⚙ → Scene preset): background/light/framing change with a 280 ms crossfade; `cinema` has the vignette; `light` uses the light theme. Take a screenshot of each.
-- [ ] **~60 FPS** in both modes and on every preset (FPS meter in Studio → Session). *(08-04 + F11 backstop)*
-- [ ] Tab through the UI: focus-visible is visible; aria-label on ⚙ and the close buttons; `prefers-reduced-motion` (in the OS) disables the animations.
+- [ ] 4 scene presets (Studio → Scene, or Settings → Background): background/light/framing change with a 280 ms crossfade; `cinema` has the vignette; `light` uses the light theme. Take a screenshot of each.
+- [ ] **~60 FPS** in both modes and on every preset (FPS in Studio → Session). *(08-04 + F11 backstop)*
+- [ ] Tab through the UI: the focus is always visible, every button has a name; `prefers-reduced-motion` (in the OS) disables the animations.
 
 **D. Locks / tweaker:**
-- [ ] Studio → Session → set a lock, e.g. `volume`; check in the user ⚙ that the control is disabled with a tooltip; unlock it.
-- [ ] Export the profile (JSON) → import on a fresh profile → values come back; bad JSON → a readable error without a state change.
+- [ ] Studio → Session → "Settings locks (for the user)" → lock "Volume"; in Settings the control is disabled with a tooltip; unlock it.
+- [ ] "Export profile" → "Import profile" in a fresh browser profile → values come back; bad JSON → a readable error without a state change.
 
 After a PASS write "**UAT OK**" (plus any FAILs). The agent runs `/gsd-verify-work 11` to finish the record,
 creates `08-VERIFICATION.md` and `11-VERIFICATION.md` → `manual_uat: pass`, and closes A3/A4.
@@ -99,7 +112,7 @@ $env:TENSORRT_ROOT_DIR = "C:\TensorRT-10.13"
 
 ## 6. Quality assessment and GO/NO-GO for the cloud (09-05) — your decision
 
-- [ ] Compare LIVE vs A2F on the control sentences (`docs/en-visemes.md` §6) — or via "Compare A/B" in the UI; fill in the 1–5 table in `09-VERIFICATION.md`.
+- [ ] Compare LIVE vs A2F on the control sentences (`docs/en-visemes.md` §6) — or via Studio → Compare → "Compare A/B"; fill in the 1–5 table in `09-VERIFICATION.md`.
 - [ ] **GO/NO-GO** decision: cloud, scale-to-zero only (~$0.02–0.1 per request); if a cold start would require warm instances → NO-GO.
 
 ## 7. (Only after GO) Phase 10 — GCP
