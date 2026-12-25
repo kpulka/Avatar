@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { createConversationDock } from '../src/ui/user/conversation-dock';
-import { createAlgorithmSwitcher } from '../src/ui/user/algorithm-switcher';
+import { createComparePanel } from '../src/ui/studio/panels/compare-panel';
 import { createUserSettings } from '../src/ui/user/user-settings';
 import { createConnectionBanner } from '../src/ui/user/connection-banner';
 import { createScenePanel } from '../src/ui/studio/panels/scene-panel';
@@ -146,7 +146,7 @@ describe('interactive target floor (UIX-02)', () => {
       roots.push(fixture.host);
     };
     mount(createConversationDock);
-    mount(createAlgorithmSwitcher);
+    mount(createComparePanel);
     mount(createConnectionBanner);
     mount(createScenePanel);
     mount(createSessionPanel);

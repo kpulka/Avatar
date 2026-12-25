@@ -126,11 +126,11 @@ The event surface is small and closed: the keys of `src/app/app-types.ts#AppEven
 | `avatar:loaded` | `AvatarLoadedEvent` (`app-types.ts`) | `scene-controller.ts` | `container.ts`, `animation-controller.ts`, `scene-panel.ts` |
 | `avatar:progress` | `{ fraction }` | `scene-controller.ts` | `container.ts` |
 | `avatar:error` | `{ message }` | `scene-controller.ts` | `container.ts` |
-| `animation:source` | `AnimationMode` (`types/avatar.ts`) | `animation-controller.ts` | `animation-panel.ts`, `algorithm-switcher.ts` |
+| `animation:source` | `AnimationMode` (`types/avatar.ts`) | `animation-controller.ts` | `animation-panel.ts`, `compare-panel.ts` |
 | `scene:preset` | `string` (preset id) | `scene-preset-controller.ts` | `container.ts`, `scene-preset-controller.ts` |
-| `compare:state` | `string` | `compare-controller.ts` | `algorithm-switcher.ts` |
-| `compare:result` | `CompareResultEvent` (`app-types.ts`) | `compare-controller.ts` | `algorithm-switcher.ts` |
-| `compare:cancelled` | `void` | `compare-controller.ts` | `algorithm-switcher.ts` |
+| `compare:state` | `string` | `compare-controller.ts` | `compare-panel.ts` |
+| `compare:result` | `CompareResultEvent` (`app-types.ts`) | `compare-controller.ts` | `compare-panel.ts` |
+| `compare:cancelled` | `void` | `compare-controller.ts` | `compare-panel.ts` |
 <!-- event-catalog:end -->
 
 Three events describe the conversation. `voice:session` is the whole truth for the page: the phase of the call, whose turn it is and whether the microphone is off. It comes only when one of them changes. `voice:state` is its short form with four values for embedding pages; it also says `speaking` for a sample phrase without a call. When a call fails, `voice:session` with `off` comes first and `voice:error` with a code follows in the same task; `src/app/copy.ts` holds the sentence for each code.
@@ -171,7 +171,7 @@ Each recipe lists the files to touch. If a change needs more than this, that is 
 3. Put its strings in `src/app/copy.ts`; release every subscription in `destroy()`; if it needs a new command, add it to the matching service interface in `src/app/app-types.ts` and the controller behind it.
 
 **An animation source** (the direction for body gestures or a second neural track).
-1. Add an `AnimationSourceSpec` (`{ id, label, short, available, apply }`) in `src/lipsync/animation-sources.ts#createDefaultAnimationSources`. `short` is an open string, so a new badge needs no edit to a union. The user-layer segmented switcher renders whatever the registry lists (`src/ui/user/algorithm-switcher.ts`).
+1. Add an `AnimationSourceSpec` (`{ id, label, short, available, apply }`) in `src/lipsync/animation-sources.ts#createDefaultAnimationSources`. `short` is an open string, so a new badge needs no edit to a union. The switch in the Studio panel "Compare" shows whatever the registry lists (`src/ui/studio/panels/compare-panel.ts`).
 2. If the source drives the face, register a runtime adapter with `src/lipsync/face-controller.ts#FaceController.registerTrackSource`, where the adapter is a `src/types/avatar.ts#FaceTrackSource`. Its `kind` is an `AnimationMode` (`'viseme' | 'frames'`, same file), which is genuinely closed: a source with a new payload kind extends that union and adds a track in `FaceController`.
 3. If its data comes with sound, play both through a claim of `SpeechOutput` (section 5). A new kind of data extends `src/features/speech-output.ts#Mouth`, and `SpeechOutput` picks the track for it, never `FaceController`. A source feeds a region owner and never writes a region itself; a new region needs its own owner (the region table in `src/lipsync/animation-sources.ts`).
 

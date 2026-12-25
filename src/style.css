@@ -2,9 +2,9 @@
    TABLE OF CONTENTS
    0. Tokens (design tokens, dark default + light theme token swap)
    1. Reset & base
-   2. User layer (status pill, dock, algorithm panel, captions, settings button)
+   2. User layer (status pill, dock, captions, settings button)
    3. Studio layer (shell, tabs, drawers, presentation mode)
-   4. Panels (animation, visemes, inspector, scene, session, telemetry)
+   4. Panels (animation, visemes, inspector, scene, session, compare, telemetry)
    5. Primitives (buttons, forms, dialog, toast, loader, overlay)
    6. States (panel error, fallback card)
    7. Responsive (guard queries land here)
@@ -237,7 +237,6 @@ body, html {
 .transcript-box,
 .user-dock,
 .user-status,
-.user-algo,
 .btn-exit-presentation {
   background: var(--glass-bg);
   backdrop-filter: blur(16px);
@@ -433,21 +432,8 @@ body.avatar-missing .user-dock {
   z-index: var(--z-dock);
 }
 
-.user-algo {
-  position: fixed;
-  right: var(--space-5);
-  bottom: var(--space-6);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  align-items: flex-end;
-  padding: var(--space-3);
-  border-radius: var(--radius-lg);
-  max-width: 280px;
-  z-index: var(--z-dock);
-}
-
 .algo-segment {
+  align-self: flex-start;
   display: inline-flex;
   border-radius: var(--radius-pill);
   overflow: hidden;
@@ -480,21 +466,18 @@ body.avatar-missing .user-dock {
 .algo-status {
   margin: 0;
   max-width: 100%;
-  text-align: right;
 }
 
 /* Compare block: actions row, track chips, blind reveal (15-05) */
 .compare-actions {
   display: flex;
   flex-wrap: wrap;
-  justify-content: flex-end;
   gap: var(--space-2);
 }
 
 .compare-tracks {
   display: flex;
   gap: var(--space-2);
-  justify-content: flex-end;
 }
 
 .compare-chip {
@@ -863,7 +846,6 @@ body.presentation-mode .side-drawer,
 body.presentation-mode .user-layer,
 body.presentation-mode .user-dock,
 body.presentation-mode .user-status,
-body.presentation-mode .user-algo,
 body.presentation-mode .user-settings-btn {
   opacity: 0 !important;
   pointer-events: none !important;
@@ -1438,10 +1420,9 @@ dialog.settings-dialog::backdrop {
 
 /* ===== 7. RESPONSIVE ===== */
 /* Desktop-first. Supported minimum: 1152x648. Tiers verified: 1920x1080, 1440x900, 1280x720, 1152x648.
-   Invariants at every tier: dock and algo panel never overlap, captions stay clear of both,
+   Invariants at every tier: captions stay clear of the dock,
    drawers are never clipped, every control stays operable (nothing is removed from the a11y tree). */
 @media (max-width: 1440px) {
-  .user-algo { max-width: 220px; }
   .right-drawer { width: 340px; }
   .cinema-captions { max-width: 640px; }
 }
@@ -1450,38 +1431,19 @@ dialog.settings-dialog::backdrop {
   .cinema-captions { max-width: 520px; }
   .left-drawer { width: 300px; }
   .studio-left-toggles { gap: var(--space-1); }
-  .algo-status {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 1;
-    line-clamp: 1;
-    overflow: hidden;
-  }
 }
 
 @media (max-width: 1152px) {
-  /* Emergency collapse: icon-only dock (aria-labels stay), compact algo panel, narrower captions. */
+  /* Emergency collapse: icon-only dock (aria-labels stay), narrower captions. */
   .dock-btn .btn-label { display: none; }
   .dock-btn { padding: var(--space-2) var(--space-3); }
   .cinema-captions { max-width: 480px; }
-  .user-algo .algo-status {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    margin: -1px;
-    padding: 0;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-    border: 0;
-  }
 }
 
 /* ===== 8. REDUCED MOTION ===== */
 @media (prefers-reduced-motion: reduce) {
   .vignette-overlay,
   .user-dock,
-  .user-algo,
   .user-status,
   .side-drawer,
   .studio-tab,

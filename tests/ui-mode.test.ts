@@ -101,6 +101,23 @@ describe('UiMode', () => {
     expect(key.remove).toHaveBeenCalledTimes(1);
   });
 
+  it.each([false, true])('onChange hears the Studio opening and closing, also with the lock on (locked: %s)', (locked) => {
+    const store = new SettingsStore(createMemoryStorage());
+    store.setLock('uiMode', locked);
+    const uiMode = createUiMode(store, makeEnv(locked ? '?studio=1' : ''));
+    const heard: string[] = [];
+    const unsub = uiMode.onChange((mode) => heard.push(mode));
+    if (!locked) uiMode.set('studio');
+    uiMode.set('studio'); // no change, no call
+    uiMode.set('user');
+    expect(heard).toEqual(locked ? ['user'] : ['studio', 'user']);
+
+    unsub();
+    store.setLock('uiMode', false);
+    uiMode.set('studio');
+    expect(heard).toHaveLength(locked ? 1 : 2);
+  });
+
   it('a locked uiMode does not switch the mode', () => {
     const storage = createMemoryStorage();
     const store = new SettingsStore(storage);

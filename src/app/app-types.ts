@@ -150,6 +150,8 @@ export interface UiModeService {
   getMode(): 'user' | 'studio';
   set(mode: 'user' | 'studio'): void;
   toggle(): void;
+  /** Reports every change, also while the settings store stays silent because `uiMode` is locked. */
+  onChange(listener: (mode: 'user' | 'studio') => void): () => void;
 }
 
 export interface AppServices {

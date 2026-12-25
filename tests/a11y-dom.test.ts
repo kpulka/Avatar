@@ -6,7 +6,7 @@ import { createCaptions } from '../src/ui/user/captions';
 import { createStatusPill } from '../src/ui/user/status-pill';
 import { createConversationDock } from '../src/ui/user/conversation-dock';
 import { createUserSettings } from '../src/ui/user/user-settings';
-import { createAlgorithmSwitcher } from '../src/ui/user/algorithm-switcher';
+import { createComparePanel } from '../src/ui/studio/panels/compare-panel';
 import { createScenePanel } from '../src/ui/studio/panels/scene-panel';
 import { createSessionPanel } from '../src/ui/studio/panels/session-panel';
 import { createA2fPanel } from '../src/ui/studio/panels/a2f-panel';
@@ -120,7 +120,7 @@ describe('live regions', () => {
 
   it('algorithm status line is a polite status region', () => {
     const fixture = createUiFixture();
-    createAlgorithmSwitcher().mount(fixture.ctx);
+    createComparePanel().mount(fixture.ctx);
     const line = fixture.host.querySelector('.algo-status') as HTMLElement;
     expect(line.getAttribute('role')).toBe('status');
     expect(line.getAttribute('aria-live')).toBe('polite');

@@ -196,7 +196,8 @@ export class CompareController {
       return { clip: parsed.clip, predictMs };
     } catch (error) {
       if (!playback.active) return null;
-      return this.failRun(t('compare.a2fDownToast', { message: (error as Error).message }));
+      console.warn('[CompareController] /predict failed:', error);
+      return this.failRun(t('compare.a2fDownToast', { url: this.deps.getA2fUrl() }));
     }
   }
 

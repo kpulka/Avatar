@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createCaptions } from '../src/ui/user/captions';
 import { createStatusPill } from '../src/ui/user/status-pill';
-import { createAlgorithmSwitcher } from '../src/ui/user/algorithm-switcher';
+import { createComparePanel } from '../src/ui/studio/panels/compare-panel';
 import { createConversationDock } from '../src/ui/user/conversation-dock';
 import { createConnectionBanner } from '../src/ui/user/connection-banner';
 import { createA2fPanel } from '../src/ui/studio/panels/a2f-panel';
@@ -30,7 +30,7 @@ describe('live regions (UIX-04)', () => {
     for (const create of [
       createCaptions,
       createStatusPill,
-      createAlgorithmSwitcher,
+      createComparePanel,
       createConversationDock,
       createA2fPanel,
       createSessionPanel,
@@ -53,7 +53,7 @@ describe('live regions (UIX-04)', () => {
     const fixture = createUiFixture();
     createCaptions().mount(fixture.ctx);
     createStatusPill().mount(fixture.ctx);
-    createAlgorithmSwitcher().mount(fixture.ctx);
+    createComparePanel().mount(fixture.ctx);
     const live = (selector: string): string | null | undefined => fixture.host.querySelector(selector)?.getAttribute('aria-live');
     expect(live('.cinema-captions')).toBe('polite');
     expect(live('.status-pill.voice-idle')).toBe('polite');

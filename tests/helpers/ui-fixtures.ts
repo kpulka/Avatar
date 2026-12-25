@@ -68,6 +68,7 @@ export function createUiFixture(options: FixtureOptions = {}): UiFixture {
   const modalCalls: UiFixture['modalCalls'] = [];
 
   let mode: 'user' | 'studio' = options.uiMode ?? 'user';
+  const modeListeners = new Set<(mode: 'user' | 'studio') => void>();
   const services = {
     conversation: {
       start: spies.conversationStart,
@@ -145,9 +146,14 @@ export function createUiFixture(options: FixtureOptions = {}): UiFixture {
       set: (next: 'user' | 'studio') => {
         mode = next;
         spies.uiModeSet(next);
+        for (const listener of modeListeners) listener(next);
       },
       toggle: () => {
         mode = mode === 'user' ? 'studio' : 'user';
+      },
+      onChange: (listener: (mode: 'user' | 'studio') => void) => {
+        modeListeners.add(listener);
+        return () => void modeListeners.delete(listener);
       },
     },
   } as unknown as AppServices;

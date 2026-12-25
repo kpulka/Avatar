@@ -23,7 +23,12 @@ async function openSettings(options: FixtureOptions = {}) {
 describe('studio discoverability (15-06)', () => {
   it('AppServices exposes the uiMode seam (compile-time shape)', () => {
     const probe: Pick<AppServices, 'uiMode'> = {
-      uiMode: { getMode: () => 'user', set: () => undefined, toggle: () => undefined } satisfies UiModeService,
+      uiMode: {
+        getMode: () => 'user',
+        set: () => undefined,
+        toggle: () => undefined,
+        onChange: () => () => undefined,
+      } satisfies UiModeService,
     };
     expect(probe.uiMode.getMode()).toBe('user');
   });

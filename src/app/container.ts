@@ -49,10 +49,10 @@ import { createInspectorPanel } from '../ui/studio/panels/inspector-panel';
 import { createA2fPanel } from '../ui/studio/panels/a2f-panel';
 import { createSessionPanel } from '../ui/studio/panels/session-panel';
 import { createScenePanel } from '../ui/studio/panels/scene-panel';
+import { createComparePanel } from '../ui/studio/panels/compare-panel';
 import { createConversationDock } from '../ui/user/conversation-dock';
 import { createStatusPill } from '../ui/user/status-pill';
 import { createCaptions } from '../ui/user/captions';
-import { createAlgorithmSwitcher } from '../ui/user/algorithm-switcher';
 import { createUserSettings } from '../ui/user/user-settings';
 
 export interface AppHandle {
@@ -251,6 +251,7 @@ export function createApp(canvas: HTMLCanvasElement): AppHandle {
   registry.register(createA2fPanel());
   registry.register(createSessionPanel());
   registry.register(createScenePanel());
+  registry.register(createComparePanel());
 
   const contextFactory = (panelContainer: HTMLElement): PanelContext => ({
     store,
@@ -267,7 +268,6 @@ export function createApp(canvas: HTMLCanvasElement): AppHandle {
   registry.register(createConversationDock());
   registry.register(createCaptions());
   registry.register(createConnectionBanner());
-  registry.register(createAlgorithmSwitcher());
   registry.register(createUserSettings());
   for (const panel of registry.list('user')) {
     registry.mount(panel.id, contextFactory(userHost));
@@ -276,16 +276,12 @@ export function createApp(canvas: HTMLCanvasElement): AppHandle {
   const shell = createStudioShell({ registry, contextFactory, host: hostRoot });
 
   // The studio opens automatically in studio mode (refreshed at start) and follows later mode switches
-  // (Ctrl+Shift+D, Settings toggle). Subscribing here keeps ui-mode.ts untouched.
+  // (Ctrl+Shift+D, Settings toggle).
   if (uiMode.getMode() === 'studio') {
     shell.open();
   }
-  let shellMode = uiMode.getMode();
-  const unsubUiModeShell = store.subscribe(() => {
-    const next = uiMode.getMode();
-    if (next === shellMode) return;
-    shellMode = next;
-    if (next === 'studio') shell.open();
+  const unsubUiModeShell = uiMode.onChange((mode) => {
+    if (mode === 'studio') shell.open();
     else shell.close();
   });
 
