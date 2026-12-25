@@ -218,7 +218,7 @@ describe('state chip', () => {
     const recorder = new SessionRecorder();
     Object.assign(fixture.ctx.services, { recorder });
     const handle = createStateChip().mount(fixture.ctx);
-    const sign = fixture.host.querySelector('.chip-recording') as HTMLElement;
+    const sign = fixture.host.querySelector('.recording-sign') as HTMLElement;
     const isShown = (): boolean => !sign.classList.contains('hidden');
     expect(sign.textContent).toBe('Recording');
     expect(isShown()).toBe(false);
@@ -241,6 +241,6 @@ describe('state chip', () => {
     const fixture = createUiFixture();
     Object.assign(fixture.ctx.services, { recorder: null });
     createStateChip().mount(fixture.ctx);
-    expect(fixture.host.querySelector('.chip-recording')).toBeNull();
+    expect(fixture.host.querySelector('.recording-sign')).toBeNull();
   });
 });

@@ -8,6 +8,8 @@ import { ElevenLabsBackend } from '../src/audio/elevenlabs-backend';
 import { MAX_BYTES, MAX_MS, REDACTED, SessionRecorder } from '../src/audio/session-recorder';
 import type { VoiceBackendEvents } from '../src/types/voice';
 import { createSessionPanel } from '../src/ui/studio/panels/session-panel';
+import { PanelRegistry } from '../src/ui/studio/panel-registry';
+import { createStudioShell } from '../src/ui/studio/studio-shell';
 import { defined } from './helpers/defined';
 import { createUiFixture } from './helpers/ui-fixtures';
 
@@ -587,6 +589,27 @@ describe('Session panel: the recorder', () => {
     call(recorder);
     vi.advanceTimersByTime(MAX_MS);
     expect(host.querySelector('[role=status]')?.textContent).toMatch(/30 minutes/);
+  });
+
+  // R11
+  it('the head of the Studio shows the recording whatever tab is open', () => {
+    const fixture = createUiFixture({ uiMode: 'studio' });
+    const recorder = new SessionRecorder();
+    Object.assign(fixture.ctx.services, { recorder });
+    const registry = new PanelRegistry();
+    registry.register(createSessionPanel());
+    registry.register({ id: 'other', title: 'Other', icon: '', visibleIn: 'studio', mount: () => ({ destroy: () => undefined }) });
+    const shell = createStudioShell({ registry, contextFactory: (container) => ({ ...fixture.ctx, container }), host: fixture.host });
+    shell.open();
+    const sign = defined(shell.el.querySelector('.drawer-header .recording-sign') ?? undefined);
+    recorder.setArmed(true);
+    shell.openTab('other');
+    expect(sign.classList.contains('hidden')).toBe(true);
+    const { hangUp } = call(recorder);
+    expect(sign.classList.contains('hidden')).toBe(false);
+    hangUp();
+    expect(sign.classList.contains('hidden')).toBe(true);
+    shell.destroy();
   });
 
   it('the test of interruptions has a name that says what it is', () => {

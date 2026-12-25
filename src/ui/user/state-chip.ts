@@ -4,6 +4,7 @@
  * When a call does not go on by itself, a notice says why and what to do.
  */
 import { PanelContext, PanelDefinition, PanelHandle } from '../studio/panel-registry';
+import { createRecordingSign } from '../studio/recording-sign';
 import { el } from '../shared/dom';
 import { t } from '../../app/copy';
 import type { AppEvents } from '../../app/app-types';
@@ -67,12 +68,8 @@ export function createStateChip(): PanelDefinition {
       ]);
       container.append(root);
 
-      // Here and not in the Studio, which can be closed or show another tab while a call is recorded.
-      const { recorder } = ctx.services;
-      const recording = el('span', { className: 'chip-recording', text: t('status.recording') });
-      const showRecording = (): void => void recording.classList.toggle('hidden', recorder?.getState().phase !== 'recording');
-      showRecording();
-      if (recorder) root.append(recording);
+      const recording = createRecordingSign(ctx.services.recorder);
+      if (recording) root.append(recording.root);
 
       const write = (node: HTMLElement, text: string): void => {
         if (node.textContent !== text) node.textContent = text; // screen readers read every change
@@ -105,7 +102,6 @@ export function createStateChip(): PanelDefinition {
       };
 
       const unsubs = [
-        recorder?.onChange(showRecording),
         events.on('voice:session', (next) => {
           const hasEnded = next.phase === 'off' && (session.phase === 'live' || session.phase === 'reconnecting');
           if (next.phase !== 'live') forgetReconnect();
@@ -136,7 +132,8 @@ export function createStateChip(): PanelDefinition {
         destroy(): void {
           window.clearTimeout(endedTimer);
           forgetReconnect();
-          for (const unsub of unsubs) unsub?.();
+          for (const unsub of unsubs) unsub();
+          recording?.destroy();
           root.remove();
         },
       };

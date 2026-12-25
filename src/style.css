@@ -386,14 +386,14 @@ body:not(.avatar-ready) #avatar-canvas {
 }
 
 /* The call is being recorded */
-.chip-recording {
+.recording-sign {
   display: flex;
   align-items: center;
   gap: var(--space-1);
   font-size: var(--text-label);
 }
 
-.chip-recording::before {
+.recording-sign::before {
   content: '';
   width: 8px;
   height: 8px;
