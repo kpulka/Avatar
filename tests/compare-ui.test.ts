@@ -2,9 +2,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAlgorithmSwitcher } from '../src/ui/user/algorithm-switcher';
 import { CompareResultEvent } from '../src/app/app-types';
-import { CompareController, CompareControllerDeps } from '../src/features/compare-controller';
+import { CompareController } from '../src/features/compare-controller';
 import { LastTurnBuffer } from '../src/features/last-turn-buffer';
 import { createUiFixture, UiFixture } from './helpers/ui-fixtures';
+import { CLIP, speechFixture } from './helpers/speech-fixture';
 import { defined } from './helpers/defined';
 
 function result(overrides: Partial<CompareResultEvent> = {}): CompareResultEvent {
@@ -26,6 +27,8 @@ function mount(options: Parameters<typeof createUiFixture>[0] = {}): UiFixture {
 const q = <T extends HTMLElement>(fixture: UiFixture, selector: string): T => fixture.host.querySelector(selector) as T;
 
 describe('compare UI (15-05)', () => {
+  afterEach(() => void vi.useRealTimers());
+
   beforeEach(() => {
     vi.stubGlobal(
       'fetch',
@@ -157,37 +160,24 @@ describe('compare UI (15-05)', () => {
     });
     const litChip = (): string => fixture.host.querySelector('.compare-chip[aria-current="true"]')?.textContent ?? 'none';
     const seen: string[] = [];
-    let mode = 'viseme';
+    vi.useFakeTimers();
+    const { output, face } = speechFixture({ events });
+    face.onAudioChunk.mockImplementation(() => seen.push(`${litChip()}: LIVE`));
+    face.feedFrames.mockImplementation(() => seen.push(`${litChip()}: A2F`));
     fixture.ctx.services.compare = new CompareController({
       buffer,
       events,
-      audioEngine: {
-        ctx: { currentTime: 0 },
-        playChunk: () => 0.1,
-        hardStop: () => undefined,
-        getEpoch: () => 0,
-        getTailTime: () => 0,
-        hasPendingAudio: () => false,
-      } as unknown as CompareControllerDeps['audioEngine'],
-      getFaceController: () =>
-        ({
-          getState: () => 'IDLE',
-          getAnimationMode: () => mode,
-          setAnimationMode: (next: string) => (mode = next),
-          onAudioChunk: () => seen.push(`${litChip()}: LIVE`),
-          feedFrames: () => seen.push(`${litChip()}: A2F`),
-        }) as unknown as ReturnType<CompareControllerDeps['getFaceController']>,
+      output,
+      getFaceController: () => face as never,
       getA2fUrl: () => 'http://127.0.0.1:8000',
-      sleep: async () => undefined,
       random: () => random,
-      predict: async () => ({
-        parsed: { clip: { frames: [{ timeSec: 0, weights: {} }], fps: 30, shapes: [], carriesEyes: false } } as never,
-        predictMs: 5,
-      }),
+      predict: async () => ({ parsed: { clip: CLIP } as never, predictMs: 5 }),
     });
     createAlgorithmSwitcher().mount(fixture.ctx);
 
-    expect(await fixture.ctx.services.compare.run({ blind: true })).toBe(true);
+    const running = fixture.ctx.services.compare.run({ blind: true });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(await running).toBe(true);
     expect(seen).toEqual([`A: ${heard[0]}`, `B: ${heard[1]}`]);
 
     q<HTMLButtonElement>(fixture, '.compare-reveal').click();
@@ -247,5 +237,13 @@ describe('compare UI at rest (20-04)', () => {
     expect(vi.getTimerCount()).toBeGreaterThan(0);
     handle.destroy();
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('destroy ends a comparison: nobody could cancel it any more', () => {
+    const fixture = createUiFixture();
+    const handle = createAlgorithmSwitcher().mount(fixture.ctx);
+    expect(fixture.spies.compareCancel).not.toHaveBeenCalled();
+    handle.destroy();
+    expect(fixture.spies.compareCancel).toHaveBeenCalledTimes(1);
   });
 });

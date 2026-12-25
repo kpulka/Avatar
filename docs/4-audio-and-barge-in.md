@@ -157,12 +157,14 @@ utterance is in progress                        │
         │ (detection on the ElevenAgents        │
         │  side — server VAD/turn-taking)       │
         ▼                                       ▼
-{ "type": "interruption",                  ElevenAgentsSpeechBackend
-  "interruption_event":                      .triggerInterruption()
+{ "type": "interruption",                  ConversationController.interrupt()
+  "interruption_event":                         │
     { "event_id": 12 } }                        │
         │                                       │
         │ audio below id 12 is dropped          │ the rest of this answer is dropped
         ├───────────────────────────────────────┘
+        ▼
+SpeechOutput.cancel(reason)          the only caller of hardStop()
         │
    ┌────┴──────────────────────────┐
    ▼                               ▼
@@ -172,7 +174,12 @@ AudioEngine.hardStop()        FaceController.onInterruption()
    • tailTime = 0                 • state → RELAXING (150 ms ease; IDLE stays IDLE)
                                   • mouth returns to neutral
                                      — never a "frozen face"
+   └────┬──────────────────────────┘
+        ▼
+speech:interruption(reason)          only when sound was cut that had not been heard yet
 ```
+
+The live answers, a sample phrase and a comparison share one output, `SpeechOutput` (`src/features/speech-output.ts`). Whoever wants to speak claims it, and the new claim ends the old one with the same steps. So nobody else calls `playChunk` or `hardStop`, and an answer that begins during a comparison is heard from its first chunk.
 
 After its own `interruption` the server also stops generating. After the button it does not know that anything happened.
 
@@ -202,7 +209,7 @@ Every state × event cell has a defined, tested behavior (`tests/face-controller
 | Interruption in `RELAXING` (double barge-in) | stays `RELAXING`, the relax timer is **re-anchored** (bounded at 2 × 150 ms, never frozen) |
 | Valid chunk / `feedFrames` in `RELAXING` | → `SPEAKING` (resume). Speech paths never zero-write morphs, so rapid turn-taking has no one-frame flicker |
 | Stale-epoch chunk / frames in any state | ignored |
-| Mode switch (viseme ↔ frames), immediate or deferred | always lands on a turn boundary and eases through `RELAXING` from the current weights — never a snap to neutral. Mid-turn requests are deferred to the end of the turn or the next interruption; a LIVE turn from the WSS always forces `viseme` and drops a pending deferred switch by design |
+| Mode switch (viseme ↔ frames), immediate or deferred | always lands on a turn boundary and eases through `RELAXING` from the current weights — never a snap to neutral. Mid-turn requests are deferred to the end of the turn or the next interruption; `SpeechOutput` switches at once to the track that fits the data of a chunk (letters: `viseme`, a clip: `frames`), which drops a pending deferred switch by design |
 | `testPhoneme` / `previewViseme` while `SPEAKING` | ignored — a calibrator button cannot cut a live turn |
 
 ### Single writer and per-frame layer order

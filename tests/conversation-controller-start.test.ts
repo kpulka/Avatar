@@ -1,8 +1,9 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppEvents } from '../src/app/app-types';
 import { TypedEventBus } from '../src/app/events';
 import { ConversationController } from '../src/features/conversation-controller';
 import { EmbedBridgeCallbacks } from '../src/prod/embed-bridge';
+import { letters, RATE, sound, speechFixture } from './helpers/speech-fixture';
 
 describe('conversation startup', () => {
   it('shares a pending failure and emits one error toast', async () => {
@@ -21,9 +22,10 @@ describe('conversation startup', () => {
     const bridge = { setCallbacks: vi.fn() };
     const controller = new ConversationController({
       speechBackend: backend as never,
-      audioEngine: {} as never,
+      output: {} as never,
       embedBridge: bridge as never,
       events: events as never,
+      say: vi.fn(),
     });
     const first = controller.start();
     const second = controller.start();
@@ -46,22 +48,28 @@ function setup(running: boolean) {
   for (const name of ['voice:state', 'voice:muted', 'speech:interruption'] as const) events.on(name, note(name));
   const backend = {
     onStateChange: (_state: string): void => undefined,
+    onAudioChunk: (_pcm: Uint8Array, _alignment: unknown, _sampleRate: number): number => 0,
+    onInterruption: (_reason: string): void => undefined,
     getIsRunning: () => running,
     start: vi.fn(async () => log.push(['start', undefined])),
     stop: vi.fn(async () => undefined),
     triggerInterruption: vi.fn(note('triggerInterruption')),
   };
   let host: EmbedBridgeCallbacks = {};
-  const controller = new ConversationController({
+  const say = vi.fn();
+  const speech = speechFixture({ events, onSounding: (owner, sounding) => controller.onSounding(owner, sounding) });
+  const controller: ConversationController = new ConversationController({
     speechBackend: backend as never,
-    audioEngine: { hardStop: vi.fn(note('hardStop')) } as never,
+    output: speech.output,
     embedBridge: {
       setCallbacks: (callbacks: EmbedBridgeCallbacks) => (host = callbacks),
       notifyStateChange: note('host'),
     } as never,
     events,
+    say,
   });
-  return { controller, backend, log, host };
+  const chunk = (mark: number): number => backend.onAudioChunk(sound(200, mark), letters(), RATE);
+  return { ...speech, controller, backend, log, host, say, chunk };
 }
 
 describe('a call starts with the microphone on', () => {
@@ -88,22 +96,111 @@ describe('a call starts with the microphone on', () => {
   });
 });
 
-describe('interrupt', () => {
-  it('with a session: the backend stops the sound and drops the rest of the answer', () => {
-    const { controller, log } = setup(true);
+describe('sound of a conversation', () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  it('interrupt with a session: one report of the cut, then the backend drops the rest of the answer', () => {
+    const { controller, output, log, chunk } = setup(true);
+    chunk(1);
     controller.interrupt();
-    expect(log).toEqual([['triggerInterruption', 'client_interrupted']]);
+    expect(output.sounding).toBe(false);
+    expect(log).toEqual([
+      ['speech:interruption', 'client_interrupted'],
+      ['triggerInterruption', undefined],
+    ]);
   });
 
-  it('without a session (demo phrase, embedding page): the sound stops and the state is idle', () => {
-    const { log, host } = setup(false);
+  it('interrupt without a session (sample phrase, embedding page): the sound stops and the state is idle', () => {
+    const { output, log, host } = setup(false);
+    output.claim('studio').play(sound(200), RATE, null);
+    log.length = 0;
     host.onInterrupt?.();
+    expect(output.sounding).toBe(false);
     expect(log).toEqual([
-      ['hardStop', undefined],
       ['speech:interruption', 'client_interrupted'],
       ['voice:state', 'idle'],
       ['host', 'idle'],
     ]);
+  });
+
+  it('interrupt when nothing sounds: nothing was cut, so nothing is reported', () => {
+    const { log, host, engine } = setup(false);
+    host.onInterrupt?.();
+    expect(log).toEqual([]);
+    expect(engine.hardStop).not.toHaveBeenCalled();
+  });
+
+  it('the chunks of an answer play under one claim and return their start; the claim stays open for the next answer', () => {
+    const { output, engine, face, played, chunk } = setup(true);
+    expect([chunk(1), chunk(2)]).toEqual([0, 0.2]);
+    expect(output.owner()).toBe('live');
+    vi.advanceTimersByTime(1000);
+    expect(output.sounding).toBe(false);
+    chunk(3);
+    expect(played).toEqual([1, 2, 3]);
+    expect(face.onAudioChunk).toHaveBeenCalledTimes(3);
+    expect(engine.unlock).toHaveBeenCalledTimes(1);
+    expect(engine.hardStop).not.toHaveBeenCalled();
+  });
+
+  it('an answer replaces a sample phrase', () => {
+    const { output, chunk, played } = setup(true);
+    output.claim('studio').play(sound(500, 7), RATE, null);
+    chunk(1);
+    expect(output.owner()).toBe('live');
+    expect(played).toEqual([7, 1]);
+  });
+
+  it('an interruption by the server cuts the answer, but not the sample phrase of somebody else', () => {
+    const { backend, output, log, chunk } = setup(true);
+    chunk(1);
+    backend.onInterruption('user_interrupted');
+    expect(log).toEqual([['speech:interruption', 'user_interrupted']]);
+    output.claim('studio').play(sound(500), RATE, null);
+    backend.onInterruption('user_interrupted');
+    expect(output.sounding).toBe(true);
+  });
+
+  it('stop() cuts the answer', async () => {
+    const { controller, output, log, chunk } = setup(true);
+    chunk(1);
+    await controller.stop();
+    expect(output.owner()).toBeNull();
+    expect(log).toEqual([['speech:interruption', 'stopped']]);
+  });
+
+  it.each(['demo', 'studio'] as const)('%s without a call: the state is "speaking" until the end was heard', (owner) => {
+    const { output, log } = setup(false);
+    output.claim(owner).play(sound(200), RATE, { alignment: letters() });
+    expect(log).toEqual([
+      ['voice:state', 'speaking'],
+      ['host', 'speaking'],
+    ]);
+    vi.advanceTimersByTime(300);
+    expect(log.slice(2)).toEqual([
+      ['voice:state', 'idle'],
+      ['host', 'idle'],
+    ]);
+  });
+
+  it('a sample phrase during a call, a comparison and an answer do not touch the state', () => {
+    const call = setup(true);
+    call.output.claim('studio').play(sound(200), RATE, null);
+    call.chunk(1);
+    vi.advanceTimersByTime(300);
+    expect(call.log.filter(([name]) => name === 'voice:state')).toEqual([]);
+
+    const compare = setup(false);
+    compare.output.claim('compare').play(sound(200), RATE, null);
+    vi.advanceTimersByTime(300);
+    expect(compare.log).toEqual([]);
+  });
+
+  it('a phrase of the embedding page is spoken without the agent', () => {
+    const { host, say } = setup(false);
+    host.onSay?.('Hello');
+    expect(say).toHaveBeenCalledWith('Hello');
   });
 
   it('a state of the backend reaches the bus and the embedding page', () => {

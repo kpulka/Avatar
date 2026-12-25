@@ -163,12 +163,12 @@ export function createAnimationPanel(): PanelDefinition {
         phonemeRow.append(button);
       }
       const phrasePl = el('button', { className: 'btn btn-small', type: 'button', text: t('animation.phrasePl') });
-      phrasePl.addEventListener('click', () => services.animation.testPhrase('pl'));
+      phrasePl.addEventListener('click', () => services.samples.phrase('pl'));
       const phraseEn = el('button', { className: 'btn btn-small', type: 'button', text: t('animation.phraseEn') });
-      phraseEn.addEventListener('click', () => services.animation.testPhrase('en'));
+      phraseEn.addEventListener('click', () => services.samples.phrase('en'));
       const demoA2f = el('button', { className: 'btn btn-small', type: 'button', text: t('animation.demoA2f') });
       demoA2f.addEventListener('click', () => {
-        void services.animation.runA2fDemo();
+        void services.samples.a2f();
       });
       root.append(
         el('div', { className: 'drawer-section' }, [

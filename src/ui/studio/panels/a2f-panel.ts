@@ -63,7 +63,7 @@ export function createA2fPanel(): PanelDefinition {
       const demoButton = el('button', { className: 'btn btn-small', type: 'button' });
       demoButton.textContent = t('a2f.demo');
       demoButton.addEventListener('click', () => {
-        void services.animation.runA2fDemo();
+        void services.samples.a2f();
       });
 
       const statsLine = el('p', { className: 'drawer-subtitle a2f-stats', text: t('a2f.statsIdle') });

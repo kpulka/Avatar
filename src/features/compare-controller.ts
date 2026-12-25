@@ -1,35 +1,33 @@
 /**
- * CompareController (Phase 11, 11-05, Pattern 5): sequential A/B comparison on the last turn.
+ * CompareController: plays the last answer twice, once with letters and once with frames from the local
+ * Audio2Face server. Both tracks use exactly the same sound from `LastTurnBuffer`.
  *
  * Track A is the track that is heard first, whatever its source; `CompareResultEvent.order` names the sources.
  * A2F is asked before the first sound, so nothing plays when the server does not answer, and no pause between
  * the tracks gives away which one had to wait for it.
  *
- * Fairness: both tracks play EXACTLY the same PCM from LastTurnBuffer; the A2F track sends
- * the same buffer to `/predict` (encodeWav).
- *
- * Cancellation: `speech:interruption` and `transcript:user` abort the replay BEFORE new audio
- * is scheduled; `audio:chunk` (a new LIVE turn) is a safety belt — it calls
- * `hardStop()`, which may clip the first chunk of the new turn (documented cost, covered by a test).
+ * One claim of `SpeechOutput` covers a whole run. When another speaker claims the output, or the visitor
+ * speaks, the run is over.
  */
-import { AudioEngine } from '../audio/audio-engine';
-import { FaceController } from '../lipsync/face-controller';
-import { FramesClip } from '../types/avatar';
-import { predictFrames } from '../audio/a2f-backend';
+import type { FaceController } from '../lipsync/face-controller';
+import type { FramesClip } from '../types/avatar';
+import { predictFrames } from '../lipsync/a2f-backend';
 import { encodeWav } from '../audio/pcm-to-wav';
-import { LastTurn, LastTurnBuffer } from './last-turn-buffer';
-import { TypedEventBus, Unsub } from '../app/events';
-import { AppEvents, CompareResultEvent } from '../app/app-types';
+import type { LastTurn, LastTurnBuffer } from './last-turn-buffer';
+import type { Playback, SpeechOutput } from './speech-output';
+import type { TypedEventBus, Unsub } from '../app/events';
+import type { AppEvents, CompareResultEvent } from '../app/app-types';
 import { t } from '../app/copy';
 
 export type CompareState = 'idle' | 'ready' | 'predicting' | 'playing-a' | 'playing-b' | 'done' | 'error';
 
-/** The state while a track is heard: its place in the order, not its source. */
-type TrackState = Extract<CompareState, 'playing-a' | 'playing-b'>;
+const RUNNING: readonly CompareState[] = ['ready', 'predicting', 'playing-a', 'playing-b'];
+/** Silence between the two tracks. */
+const PAUSE_MS = 150;
 
 export interface CompareControllerDeps {
   buffer: LastTurnBuffer;
-  audioEngine: AudioEngine;
+  output: SpeechOutput;
   getFaceController: () => FaceController | null;
   getA2fUrl: () => string;
   events: TypedEventBus<AppEvents>;
@@ -64,8 +62,7 @@ export function rmsDiff(a: Float32Array, b: Float32Array): number {
 
 export class CompareController {
   private state: CompareState = 'idle';
-  private runToken = 0;
-  private modeOwner: { token: number; face: FaceController; originalMode: ReturnType<FaceController['getAnimationMode']> } | null = null;
+  private playback: Playback | null = null;
   private readonly subscriptions: Unsub[] = [];
   private readonly sleep: (ms: number) => Promise<void>;
   private readonly random: () => number;
@@ -75,12 +72,7 @@ export class CompareController {
     this.sleep = deps.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
     this.random = deps.random ?? Math.random;
     this.predict = deps.predict ?? predictFrames;
-
-    this.subscriptions.push(
-      deps.events.on('speech:interruption', () => this.cancel('interruption')),
-      deps.events.on('transcript:user', () => this.cancel('user-turn')),
-      deps.events.on('audio:chunk', () => this.cancel('live-chunk'))
-    );
+    this.subscriptions.push(deps.events.on('transcript:user', () => this.cancel('user-turn')));
   }
 
   public getState(): CompareState {
@@ -88,117 +80,78 @@ export class CompareController {
   }
 
   public canCompare(): boolean {
-    if (this.state !== 'idle' && this.state !== 'done' && this.state !== 'error') return false;
-    const faceController = this.deps.getFaceController();
-    // Without an avatar a comparison makes no sense: the replay would play audio with a motionless face (review A1 / P2).
-    if (!faceController || faceController.getState() !== 'IDLE') return false;
-    if (this.deps.audioEngine.hasPendingAudio()) return false;
+    if (this.isRunning()) return false;
+    // Without an avatar a comparison makes no sense, and a moving mouth has to come to rest first.
+    if (this.deps.getFaceController()?.getState() !== 'IDLE') return false;
+    if (this.deps.output.sounding) return false;
     return this.deps.buffer.getLastTurn() !== null;
   }
 
+  /** False when it could not start or failed. A run that was cancelled returns true. */
   public async run(options: { blind?: boolean } = {}): Promise<boolean> {
     const blind = options.blind === true;
-    if (!this.canCompare()) return false;
-
     const turn = this.deps.buffer.getLastTurn();
-    if (!turn) return false;
+    if (!this.canCompare() || !turn) return false;
 
-    const face = this.deps.getFaceController();
-    if (!face) return false;
-    const token = ++this.runToken;
-    this.modeOwner = { token, face, originalMode: face.getAnimationMode() };
+    let endWait = (): void => undefined;
+    const playback = this.deps.output.claim('compare', {
+      drained: () => endWait(),
+      cancelled: () => {
+        if (!this.isRunning()) return; // the run had ended before
+        this.setState('idle');
+        this.deps.events.emit('compare:cancelled', undefined);
+        endWait(); // otherwise run() would wait for ever
+      },
+    });
+    this.playback = playback;
+    /** Queues one track and waits until it was heard, or until the run is over. */
+    const untilHeard = (queue: () => void): Promise<void> =>
+      new Promise((resolve) => {
+        endWait = resolve;
+        queue();
+      });
     this.setState('ready');
 
     const liveFirst = !blind || this.random() < 0.5;
-    const liveDurationMs = (turn.chunks.reduce((sum, chunk) => sum + chunk.bytes.byteLength, 0) / 2 / turn.sampleRate) * 1000;
-
     try {
-      if (!this.isCurrent(token)) return true;
-      const a2f = await this.ensureA2f(turn, token);
-      if (!this.isCurrent(token)) return true;
+      const a2f = await this.ensureA2f(turn, playback);
+      if (!playback.active) return true;
       if (!a2f) return false;
       for (const slot of ['playing-a', 'playing-b'] as const) {
         if (slot === 'playing-b') {
-          await this.sleep(liveDurationMs + 150);
-          if (!this.isCurrent(token)) return true;
+          await this.sleep(PAUSE_MS);
+          if (!playback.active) return true;
         }
+        this.setState(slot);
         const live = (slot === 'playing-a') === liveFirst;
-        if (live) await this.playLive(slot, turn, token, face);
-        else await this.playA2f(slot, turn, a2f, token, face);
-        if (!this.isCurrent(token)) return true;
+        await untilHeard(() => (live ? this.playLive(playback, turn) : this.playA2f(playback, turn, a2f)));
+        if (!playback.active) return true;
       }
-
-      await this.sleep(liveDurationMs + 150);
-      if (!this.isCurrent(token)) return true;
-      while (this.deps.audioEngine.hasPendingAudio()) {
-        const remainingMs = (this.deps.audioEngine.getTailTime() - this.deps.audioEngine.ctx.currentTime) * 1000;
-        await this.sleep(Math.max(remainingMs, 16));
-        if (!this.isCurrent(token)) return true;
-      }
-
-      const a2fDurationSec = a2f.clip.frames.at(-1)?.timeSec ?? 0;
-      const liveDurationSec = liveDurationMs / 1000;
-      const result: CompareResultEvent = {
-        order: liveFirst ? ['live', 'a2f'] : ['a2f', 'live'],
-        blind,
-        live: {},
-        a2f: {
-          predictMs: a2f.predictMs,
-          frames: a2f.clip.frames.length,
-          fps: a2f.clip.fps,
-          rtf: liveDurationSec > 0 ? a2f.predictMs / (liveDurationSec * 1000) : undefined,
-        },
-        partial: a2fDurationSec > 0 && liveDurationSec > 0 ? a2fDurationSec < 0.8 * liveDurationSec : undefined,
-      };
-
-      this.restoreMode(token);
+      const result = this.describe(turn, a2f, liveFirst, blind);
       this.setState('done');
       this.deps.events.emit('compare:result', result);
       return true;
     } catch (error) {
-      if (!this.isCurrent(token)) return true;
-      if (this.isCurrent(token)) {
-        this.restoreMode(token);
-        this.setState('error');
-        this.deps.events.emit('toast', {
-          message: t('compare.failedToast', { message: (error as Error).message }),
-          type: 'error',
-        });
-      }
+      if (!playback.active) return true;
+      this.failRun(t('compare.failedToast', { message: (error as Error).message }));
+      playback.cancel(); // what is queued of the broken track
       return false;
-    } finally {
-      this.restoreMode(token);
     }
   }
 
-  public cancel(reason: string): void {
-    if (this.state === 'idle' || this.state === 'done' || this.state === 'error') return;
-    const token = this.runToken;
-    this.runToken += 1;
-    this.deps.audioEngine.hardStop();
-    this.restoreMode(token);
-    this.setState('idle');
+  /** Safe at any time: it ends only a running comparison, never the sound of somebody else. */
+  public cancel(reason = 'closed'): void {
+    if (!this.isRunning()) return;
     console.debug(`[CompareController] Replay cancelled (${reason}).`);
-    this.deps.events.emit('compare:cancelled', undefined);
+    this.playback?.cancel();
   }
 
   public dispose(): void {
-    for (const unsub of this.subscriptions.splice(0)) {
-      unsub();
-    }
+    for (const unsub of this.subscriptions.splice(0)) unsub();
   }
 
-  private restoreMode(token: number): void {
-    const owner = this.modeOwner;
-    if (!owner || owner.token !== token) return;
-    this.modeOwner = null;
-    if (owner.face.getAnimationMode() !== owner.originalMode) {
-      owner.face.setAnimationMode(owner.originalMode);
-    }
-  }
-
-  private isCurrent(token: number): boolean {
-    return token === this.runToken;
+  private isRunning(): boolean {
+    return RUNNING.includes(this.state);
   }
 
   private setState(state: CompareState): void {
@@ -206,76 +159,50 @@ export class CompareController {
     this.deps.events.emit('compare:state', state);
   }
 
-  // eslint-disable-next-line @typescript-eslint/require-await -- Promise-returning contract; async keeps a throw a rejection
-  private async playLive(slot: TrackState, turn: LastTurn, token: number, faceController: FaceController): Promise<void> {
-    this.setState(slot);
-    if (!this.isCurrent(token)) return;
-    this.deps.audioEngine.hardStop();
-    if (faceController.getAnimationMode() !== 'viseme') faceController.setAnimationMode('viseme');
-    for (const chunk of turn.chunks) {
-      if (!this.isCurrent(token)) return;
-      const scheduledStart = this.deps.audioEngine.playChunk(chunk.bytes, turn.sampleRate);
-      const epoch = this.deps.audioEngine.getEpoch();
-      faceController?.onAudioChunk(chunk.alignment, scheduledStart || this.deps.audioEngine.getTailTime(), epoch);
-    }
+  private describe(turn: LastTurn, a2f: A2fPrepared, liveFirst: boolean, blind: boolean): CompareResultEvent {
+    const liveDurationSec = turn.chunks.reduce((sum, chunk) => sum + chunk.bytes.byteLength, 0) / 2 / turn.sampleRate;
+    const a2fDurationSec = a2f.clip.frames.at(-1)?.timeSec ?? 0;
+    return {
+      order: liveFirst ? ['live', 'a2f'] : ['a2f', 'live'],
+      blind,
+      live: {},
+      a2f: {
+        predictMs: a2f.predictMs,
+        frames: a2f.clip.frames.length,
+        fps: a2f.clip.fps,
+        rtf: liveDurationSec > 0 ? a2f.predictMs / (liveDurationSec * 1000) : undefined,
+      },
+      partial: a2fDurationSec > 0 && liveDurationSec > 0 ? a2fDurationSec < 0.8 * liveDurationSec : undefined,
+    };
   }
 
-  private async ensureA2f(turn: LastTurn, token: number): Promise<A2fPrepared | null> {
+  private playLive(playback: Playback, turn: LastTurn): void {
+    for (const chunk of turn.chunks) playback.play(chunk.bytes, turn.sampleRate, { alignment: chunk.alignment });
+  }
+
+  private playA2f(playback: Playback, turn: LastTurn, a2f: A2fPrepared): void {
+    turn.chunks.forEach((chunk, index) => {
+      playback.play(chunk.bytes, turn.sampleRate, index === 0 ? { clip: a2f.clip } : null);
+    });
+  }
+
+  private async ensureA2f(turn: LastTurn, playback: Playback): Promise<A2fPrepared | null> {
     this.setState('predicting');
-    if (!this.isCurrent(token)) return null;
     const pcm = this.deps.buffer.concatPcm();
-    if (!pcm) {
-      if (this.isCurrent(token)) {
-        this.restoreMode(token);
-        this.setState('error');
-        this.deps.events.emit('toast', { message: t('compare.noAudioToast'), type: 'error' });
-      }
-      return null;
-    }
-    const wav = encodeWav(pcm, turn.sampleRate);
+    if (!pcm) return this.failRun(t('compare.noAudioToast'));
     try {
-      const { parsed, predictMs } = await this.predict(this.deps.getA2fUrl(), wav);
-      if (!this.isCurrent(token)) return null;
-      if (!parsed.clip.frames.length) {
-        throw new Error('empty frames from /predict');
-      }
+      const { parsed, predictMs } = await this.predict(this.deps.getA2fUrl(), encodeWav(pcm, turn.sampleRate));
+      if (!parsed.clip.frames.length) throw new Error('empty frames from /predict');
       return { clip: parsed.clip, predictMs };
     } catch (error) {
-      if (this.isCurrent(token)) {
-        this.restoreMode(token);
-        this.setState('error');
-        this.deps.events.emit('toast', {
-          message: t('compare.a2fDownToast', { message: (error as Error).message }),
-          type: 'error',
-        });
-      }
-      return null;
+      if (!playback.active) return null;
+      return this.failRun(t('compare.a2fDownToast', { message: (error as Error).message }));
     }
   }
 
-  // eslint-disable-next-line @typescript-eslint/require-await -- Promise-returning contract; async keeps a throw a rejection
-  private async playA2f(
-    slot: TrackState,
-    turn: LastTurn,
-    prepared: A2fPrepared,
-    token: number,
-    faceController: FaceController
-  ): Promise<void> {
-    this.setState(slot);
-    if (!this.isCurrent(token)) return;
-    this.deps.audioEngine.hardStop();
-    let baseSec = 0;
-    let first = true;
-    for (const chunk of turn.chunks) {
-      if (!this.isCurrent(token)) return;
-      const scheduledStart = this.deps.audioEngine.playChunk(chunk.bytes, turn.sampleRate);
-      if (first) {
-        baseSec = scheduledStart || this.deps.audioEngine.getTailTime();
-        first = false;
-      }
-    }
-    const epoch = this.deps.audioEngine.getEpoch();
-    if (faceController && faceController.getAnimationMode() !== 'frames') faceController.setAnimationMode('frames');
-    faceController?.feedFrames(prepared.clip, baseSec, epoch);
+  private failRun(message: string): null {
+    this.setState('error');
+    this.deps.events.emit('toast', { message, type: 'error' });
+    return null;
   }
 }

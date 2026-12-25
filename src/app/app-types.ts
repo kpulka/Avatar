@@ -25,6 +25,9 @@ export interface AudioChunkEvent {
   sampleRate: number;
 }
 
+/** Why queued sound was cut: the visitor spoke over it, the visitor skipped it, it was stopped, somebody else speaks now. */
+export type CutReason = 'user_interrupted' | 'client_interrupted' | 'stopped' | 'replaced';
+
 export interface A2fStatsEvent {
   source: 'local' | 'cloud' | 'synthetic' | 'voice';
   predictMs?: number;
@@ -56,7 +59,8 @@ export interface AppEvents {
   'transcript:user': string;
   'transcript:agent': string;
   'audio:chunk': AudioChunkEvent;
-  'speech:interruption': string;
+  /** Queued sound was cut before it had been heard. Only `SpeechOutput` emits it, once per cut. */
+  'speech:interruption': CutReason;
   'a2f:stats': A2fStatsEvent;
   'toast': { message: string; type: 'error' | 'success' };
   'avatar:loaded': AvatarLoadedEvent;
@@ -86,15 +90,21 @@ export interface ConversationService {
   isMuted(): boolean;
   isRunning(): boolean;
   interrupt(): void;
-  say(text: string): void;
   setInputDevice(deviceId: string | null): void;
   listInputDevices(): Promise<Array<{ id: string; label: string }>>;
-  runPocStress(): Promise<void>;
+}
+
+/** Speech without a call, for tests in the Studio. */
+export interface StudioSamplesService {
+  phrase(lang: 'pl' | 'en'): void;
+  a2f(): Promise<void>;
+  stress(): Promise<void>;
 }
 
 export interface CompareService {
   run(options?: { blind?: boolean }): Promise<boolean>;
-  cancel(reason: string): void;
+  /** Safe at any time: it ends only a running comparison. */
+  cancel(reason?: string): void;
   canCompare(): boolean;
   getState(): string;
 }
@@ -112,9 +122,6 @@ export interface ScenePresetService {
 export interface AnimationService {
   setSource(mode: AnimationMode): void;
   getSource(): AnimationMode;
-  demoSpeech(): void;
-  runA2fDemo(): Promise<void>;
-  testPhrase(lang: 'pl' | 'en'): void;
   testPhoneme(phoneme: string): void;
   setManualOverride(shape: string, value: number): void;
   resetMorphs(): void;
@@ -146,6 +153,7 @@ export interface UiModeService {
 export interface AppServices {
   conversation: ConversationService;
   animation: AnimationService;
+  samples: StudioSamplesService;
   telemetry: { sample(): TelemetrySample };
   scene: SceneService;
   animationSources: AnimationSourceRegistry;

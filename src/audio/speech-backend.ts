@@ -2,7 +2,7 @@ import { SpeechBackend, CharAlignment } from '../types/avatar';
 import { RawWssClient } from './raw-wss-client';
 import { MicCapture } from './mic-capture';
 import { AudioEngine } from './audio-engine';
-import { base64ToPcmBytes, int16ToBase64 } from './pcm-resampler';
+import { base64ToPcmBytes } from './pcm-resampler';
 import { AudioEventPayload } from '../types/audio';
 import { generateEnergyFallbackAlignment } from './energy-fallback';
 import { normalizeAlignmentPayload } from './alignment-normalize';
@@ -44,15 +44,9 @@ function alignmentSpanMs(alignment: CharAlignment): number {
 }
 
 export class ElevenAgentsSpeechBackend implements SpeechBackend {
-  public onAudioChunk: (
-    pcm: ArrayBuffer,
-    alignment: CharAlignment,
-    epoch: number,
-    scheduledStartTime: number | undefined,
-    sampleRate: number
-  ) => void = () => {};
+  public onAudioChunk: SpeechBackend['onAudioChunk'] = () => 0;
   public onError: (err: Error) => void = () => {};
-  public onInterruption: (reason: string) => void = () => {};
+  public onInterruption: SpeechBackend['onInterruption'] = () => {};
   public onUserTranscript: (text: string) => void = () => {};
   public onAgentResponse: (text: string) => void = () => {};
   /** Corrected agent text after a barge-in (what was actually spoken); replaces the stale caption. */
@@ -138,12 +132,7 @@ export class ElevenAgentsSpeechBackend implements SpeechBackend {
 
         const received = base64ToPcmBytes(payload.audio_base_64);
         const pcmBytes = this.agentOutputIsUlaw ? ulawToPcm16(received) : received;
-        const epoch = this.audioEngine.getEpoch();
         const sampleRate = this.agentOutputSampleRate;
-
-        // Play the audio through the Web Audio API at the proper sample rate
-        const scheduledStartTime = this.audioEngine.playChunk(pcmBytes, sampleRate, epoch);
-
         this.onStateChange('speaking');
 
         // 1. Normalize the alignment metadata (aliases, units, guards) — pure function, unit-tested.
@@ -167,9 +156,8 @@ export class ElevenAgentsSpeechBackend implements SpeechBackend {
           alignment = generateEnergyFallbackAlignment(pcmBytes, sampleRate);
         }
 
-        this.diagnoseSync(alignment, pcmBytes, epoch, scheduledStartTime, rawRatio);
-
-        this.onAudioChunk(pcmBytes.buffer as ArrayBuffer, alignment, epoch, scheduledStartTime, sampleRate);
+        const startTime = this.onAudioChunk(pcmBytes, alignment, sampleRate);
+        this.diagnoseSync(alignment, pcmBytes, this.audioEngine.getEpoch(), startTime, rawRatio);
       },
 
       onInterruption: (firstValidEventId) => {
@@ -177,7 +165,6 @@ export class ElevenAgentsSpeechBackend implements SpeechBackend {
         this.firstValidEventId = Math.max(this.firstValidEventId, firstValidEventId);
         // The server has stopped the answer itself, so a skip by the button ends too: going on would swallow the next answer.
         this.endReply();
-        this.audioEngine.hardStop();
         this.onInterruption('user_interrupted');
         this.onStateChange('listening');
       },
@@ -185,7 +172,7 @@ export class ElevenAgentsSpeechBackend implements SpeechBackend {
       onReplyDone: () => this.endReply(),
 
       onEnded: () => {
-        // No hardStop: the last sentence is heard to its end.
+        // The sound goes on: the last sentence is heard to its end.
         this.isRunning = false;
         this.endReply();
         this.micCapture.stop();
@@ -286,7 +273,6 @@ export class ElevenAgentsSpeechBackend implements SpeechBackend {
     this.isRunning = false;
     this.micCapture.stop();
     this.wssClient.disconnect();
-    this.audioEngine.hardStop();
     this.onStateChange('idle');
   }
 
@@ -295,12 +281,11 @@ export class ElevenAgentsSpeechBackend implements SpeechBackend {
     console.debug(`[SpeechBackend] Microphone: ${muted ? 'muted' : 'active'}`);
   }
 
-  public triggerInterruption(reason = 'client_interrupted'): void {
-    console.debug(`[SpeechBackend] Forced interruption: ${reason}`);
-    this.audioEngine.hardStop();
+  public triggerInterruption(): void {
+    console.debug('[SpeechBackend] Interrupted by the visitor');
     // The server does not know about the button and goes on sending. When the last chunk is already here, nothing is left to drop.
     if (this.replyOpen) this.dropRestOfReply();
-    this.onInterruption(reason);
+    this.onInterruption('client_interrupted');
     this.onStateChange('listening');
   }
 
@@ -399,61 +384,5 @@ export class ElevenAgentsSpeechBackend implements SpeechBackend {
       (flags.length ? ` ⚠ ${flags.join(' | ')}` : ' ✓');
     if (flags.length) console.warn(log);
     else if (index < 4) console.debug(log);
-  }
-
-  /**
-   * Simulates an agent utterance (for offline tests and demos without an active API key)
-   */
-  public triggerDemoSpeech(phrase = 'Hello, I am your interactive 3D avatar.'): void {
-    const epoch = this.audioEngine.getEpoch();
-    this.onStateChange('speaking');
-
-    // Generate audio samples (modulated speech-like sound)
-    const sampleRate = 44100;
-    const durationSec = 2.4;
-    const totalSamples = Math.floor(sampleRate * durationSec);
-    const int16Buffer = new Int16Array(totalSamples);
-
-    for (let i = 0; i < totalSamples; i++) {
-      const t = i / sampleRate;
-      // Voiced sound with a speech envelope
-      const envelope = Math.sin((t / durationSec) * Math.PI);
-      const voice = 0.5 * Math.sin(2 * Math.PI * 140 * t) + 0.3 * Math.sin(2 * Math.PI * 280 * t) + 0.2 * Math.sin(2 * Math.PI * 420 * t);
-      int16Buffer[i] = Math.floor(voice * envelope * 12000);
-    }
-
-    const base64 = int16ToBase64(int16Buffer);
-    const pcmBytes = base64ToPcmBytes(base64);
-
-    // Split the phrase into characters with approximate durations
-    const chars = phrase.split('');
-    const charTimes: number[] = [];
-    const charDurs: number[] = [];
-
-    const charDurationMs = (durationSec * 1000) / chars.length;
-
-    for (let i = 0; i < chars.length; i++) {
-      charTimes.push(i * charDurationMs);
-      charDurs.push(charDurationMs);
-    }
-
-    const alignment: CharAlignment = {
-      chars,
-      char_start_times_ms: charTimes,
-      char_durations_ms: charDurs,
-    };
-
-    const scheduled = this.audioEngine.playChunk(pcmBytes, sampleRate, epoch);
-    this.onAudioChunk(pcmBytes.buffer as ArrayBuffer, alignment, epoch, scheduled, sampleRate);
-
-    setTimeout(
-      () => {
-        if (!this.audioEngine.hasPendingAudio()) {
-          // During a call the microphone is open. "idle" would offer a new call and take the mute button away.
-          this.onStateChange(this.isRunning ? 'listening' : 'idle');
-        }
-      },
-      durationSec * 1000 + 300
-    );
   }
 }

@@ -28,16 +28,15 @@ function makeController(overrides: Partial<Record<string, unknown>> = {}) {
     start: vi.fn(async () => undefined),
     stop: vi.fn(async () => undefined),
     triggerInterruption: vi.fn(),
-    triggerDemoSpeech: vi.fn(),
     ...overrides,
   };
   const embed = { setCallbacks: vi.fn(), notifyStateChange: vi.fn(), notifyTranscript: vi.fn() };
-  const audio = { hardStop: vi.fn(), getTailTime: () => 0 };
   const controller = new ConversationController({
     speechBackend: backend as never,
-    audioEngine: audio as never,
+    output: { cancel: vi.fn() } as never,
     embedBridge: embed as never,
     events,
+    say: vi.fn(),
   });
   const seen: Array<[string, unknown]> = [];
   for (const name of ['toast', 'voice:error', 'voice:state', 'transcript:agent', 'voice:muted'] as const) {

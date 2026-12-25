@@ -1,33 +1,39 @@
 /**
  * ConversationController (Phase 11, 11-02) — extracted from `main.ts`.
  *
- * Responsible for: conversation start/stop, mute, barge-in, demo speech, the PoC stress test and
- * the embed bridge (postMessage). Emits only STATE events on the bus; does not touch the DOM.
+ * Responsible for: conversation start/stop, mute, barge-in, the sound of the live answers (through
+ * `SpeechOutput`) and the embed bridge (postMessage). Emits only STATE events on the bus; does not touch the DOM.
  */
 import { ElevenAgentsSpeechBackend, MicAccessError } from '../audio/speech-backend';
-import { AudioEngine } from '../audio/audio-engine';
 import { EmbedBridge } from '../prod/embed-bridge';
 import { TypedEventBus } from '../app/events';
 import { AppEvents, ConversationService } from '../app/app-types';
 import { t } from '../app/copy';
+import type { Playback, SpeechOutput, SpeechOwner } from './speech-output';
 
 export interface ConversationControllerDeps {
   speechBackend: ElevenAgentsSpeechBackend;
-  audioEngine: AudioEngine;
+  output: SpeechOutput;
   embedBridge: EmbedBridge;
   events: TypedEventBus<AppEvents>;
+  /** Speaks a phrase without the agent (`avatar:say` of an embedding page). */
+  say: (text: string) => void;
 }
 
 export class ConversationController implements ConversationService {
   private readonly speechBackend: ElevenAgentsSpeechBackend;
-  private readonly audioEngine: AudioEngine;
+  private readonly output: SpeechOutput;
+  private readonly say: (text: string) => void;
   private readonly embedBridge: EmbedBridge;
   private readonly events: TypedEventBus<AppEvents>;
   private startPromise: Promise<void> | null = null;
+  /** The last claim for answers of the agent. It stays open over several answers. */
+  private live: Playback | null = null;
 
   constructor(deps: ConversationControllerDeps) {
     this.speechBackend = deps.speechBackend;
-    this.audioEngine = deps.audioEngine;
+    this.output = deps.output;
+    this.say = deps.say;
     this.embedBridge = deps.embedBridge;
     this.events = deps.events;
     this.setupBackendCallbacks();
@@ -59,20 +65,12 @@ export class ConversationController implements ConversationService {
       this.embedBridge.notifyTranscript('agent', text);
     };
 
-    this.speechBackend.onAudioChunk = (pcm, alignment, epoch, scheduledStartTime, sampleRate) => {
-      const startTime = typeof scheduledStartTime === 'number' ? scheduledStartTime : this.audioEngine.getTailTime();
-      this.events.emit('audio:chunk', {
-        bytes: new Uint8Array(pcm),
-        alignment,
-        epoch,
-        startTime,
-        sampleRate,
-      });
+    this.speechBackend.onAudioChunk = (pcm, alignment, sampleRate) => {
+      if (!this.live?.active) this.live = this.output.claim('live');
+      return this.live.play(pcm, sampleRate, { alignment });
     };
 
-    this.speechBackend.onInterruption = (reason) => {
-      this.events.emit('speech:interruption', reason);
-    };
+    this.speechBackend.onInterruption = (reason) => this.live?.cancel(reason);
   }
 
   private publishState(state: AppEvents['voice:state']): void {
@@ -97,7 +95,7 @@ export class ConversationController implements ConversationService {
 
   /**
    * Teardown for the composition root: ends a running session (WSS closed, microphone tracks
-   * stopped, audio hard-stopped via `speechBackend.stop()`), then detaches every callback this
+   * stopped; the composition root cancels the sound), then detaches every callback this
    * controller installed on the backend and the embed bridge so nothing can emit on, or start a
    * session for, a disposed app.
    */
@@ -109,7 +107,7 @@ export class ConversationController implements ConversationService {
     this.speechBackend.onUserTranscript = noop;
     this.speechBackend.onAgentResponse = noop;
     this.speechBackend.onAgentCorrection = noop;
-    this.speechBackend.onAudioChunk = noop;
+    this.speechBackend.onAudioChunk = () => 0;
     this.speechBackend.onInterruption = noop;
     this.embedBridge.setCallbacks({
       onConnect: undefined,
@@ -146,6 +144,7 @@ export class ConversationController implements ConversationService {
   }
 
   public async stop(): Promise<void> {
+    this.live?.cancel('stopped');
     await this.speechBackend.stop();
   }
 
@@ -175,18 +174,15 @@ export class ConversationController implements ConversationService {
 
   public interrupt(): void {
     // 15-05 de-spam: barge-in feedback is the caption flash + the face relaxing, not a popup.
-    if (this.speechBackend.getIsRunning()) {
-      this.speechBackend.triggerInterruption('client_interrupted');
-      return;
-    }
-    // Without a call there is only local sound to stop (demo phrase, last sentence after a hang-up).
-    this.audioEngine.hardStop();
-    this.events.emit('speech:interruption', 'client_interrupted');
-    this.publishState('idle');
+    this.output.cancel('client_interrupted');
+    if (this.speechBackend.getIsRunning()) this.speechBackend.triggerInterruption();
   }
 
-  public say(text: string): void {
-    this.speechBackend.triggerDemoSpeech(text);
+  /** Speech without a call has no other source for the state. During a call it changes nothing: the microphone stays open. */
+  public onSounding(owner: SpeechOwner, sounding: boolean): void {
+    if (owner !== 'demo' && owner !== 'studio') return;
+    if (this.speechBackend.getIsRunning()) return;
+    this.publishState(sounding ? 'speaking' : 'idle');
   }
 
   public setInputDevice(deviceId: string | null): void {
@@ -195,35 +191,5 @@ export class ConversationController implements ConversationService {
 
   public async listInputDevices(): Promise<Array<{ id: string; label: string }>> {
     return this.speechBackend.listInputDevices();
-  }
-
-  public async runPocStress(): Promise<void> {
-    this.events.emit('toast', {
-      message: t('poc.start'),
-      type: 'success',
-    });
-    this.events.emit('transcript:user', t('poc.transcriptUser'));
-
-    this.events.emit('transcript:agent', t('poc.phase1'));
-    this.speechBackend.triggerDemoSpeech('First phrase will be abruptly interrupted midway.');
-    await new Promise((resolve) => setTimeout(resolve, 600));
-
-    this.audioEngine.hardStop();
-    this.events.emit('speech:interruption', 'poc-stress');
-    this.events.emit('toast', { message: t('poc.interrupt1'), type: 'success' });
-    await new Promise((resolve) => setTimeout(resolve, 300));
-
-    this.events.emit('transcript:agent', t('poc.phase2'));
-    this.speechBackend.triggerDemoSpeech('Second phrase tested for bilabial stop.');
-    await new Promise((resolve) => setTimeout(resolve, 400));
-
-    this.audioEngine.hardStop();
-    this.events.emit('speech:interruption', 'poc-stress');
-    this.events.emit('toast', { message: t('poc.interrupt2'), type: 'success' });
-    await new Promise((resolve) => setTimeout(resolve, 300));
-
-    this.events.emit('transcript:agent', t('poc.phase3'));
-    this.speechBackend.triggerDemoSpeech('Final smooth sentence demonstrating natural relaxation.');
-    this.events.emit('toast', { message: t('poc.done'), type: 'success' });
   }
 }

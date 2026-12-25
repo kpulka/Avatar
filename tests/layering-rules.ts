@@ -89,18 +89,9 @@ export const LAYER_MAY_IMPORT: Readonly<Record<Layer, readonly Layer[]>> = {
 /**
  * Edges that break LAYER_MAY_IMPORT on purpose. Each needs a reason; the gate fails on an
  * exception that no longer matches a real edge (stale) so this list can only shrink or be
- * justified. There is exactly one.
+ * justified. There is none.
  */
-export const EXCEPTIONS: readonly { from: string; to: string; reason: string }[] = [
-  {
-    from: 'audio/a2f-backend.ts',
-    to: 'lipsync/a2f-parser.ts',
-    reason:
-      'The A2F HTTP client parses the server JSON with the lipsync A2F parser (audio -> lipsync is an upward edge, ' +
-      'so audio and lipsync form a directory-level pair; there is no module-level cycle). Candidate fix, deferred: ' +
-      'move a2f-backend.ts under lipsync/ (2 importers in features/ and 1 test would follow).',
-  },
-];
+export const EXCEPTIONS: readonly { from: string; to: string; reason: string }[] = [];
 
 /** Directories whose modules must not touch DOM / storage globals at module top level (ARCH-06). */
 export const SIDE_EFFECT_FREE_DIRS: readonly string[] = [

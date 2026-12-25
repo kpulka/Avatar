@@ -1,5 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { TelemetryManager } from '../src/prod/telemetry';
+import { TelemetryController } from '../src/features/telemetry-controller';
+import { TypedEventBus } from '../src/app/events';
+import type { AppEvents } from '../src/app/app-types';
 
 describe('Telemetry & Resilience (ROB-02)', () => {
   beforeEach(() => {
@@ -30,5 +33,16 @@ describe('Telemetry & Resilience (ROB-02)', () => {
     const report = telemetry.getReport();
     expect(report.bargeInCount).toBe(2);
     expect(telemetry.getFormattedSessionDuration()).toBe('01:05');
+  });
+
+  it('counts an interruption by the visitor, not every cut of the sound', () => {
+    const events = new TypedEventBus<AppEvents>();
+    const controller = new TelemetryController(new TelemetryManager(), events);
+    events.emit('speech:interruption', 'stopped');
+    events.emit('speech:interruption', 'replaced');
+    expect(controller.sample().bargeInCount).toBe(0);
+    events.emit('speech:interruption', 'user_interrupted');
+    events.emit('speech:interruption', 'client_interrupted');
+    expect(controller.sample().bargeInCount).toBe(2);
   });
 });

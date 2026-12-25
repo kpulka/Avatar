@@ -134,7 +134,7 @@ export function createSessionPanel({ reload = () => window.location.reload() }: 
 
       const stressButton = el('button', { className: 'btn btn-small', type: 'button', text: t('session.stress') });
       stressButton.addEventListener('click', () => {
-        void services.conversation.runPocStress();
+        void services.samples.stress();
       });
 
       root.append(

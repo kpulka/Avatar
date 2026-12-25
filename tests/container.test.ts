@@ -134,7 +134,6 @@ vi.mock('../src/audio/speech-backend', () => ({
     setMuted = vi.fn();
     getIsMuted = vi.fn(() => false);
     getIsRunning = vi.fn(() => false);
-    triggerDemoSpeech = vi.fn();
     triggerInterruption = vi.fn();
     getAudioEngine = vi.fn();
     getOutputSampleRate = vi.fn(() => 16000);
@@ -367,6 +366,19 @@ describe('createApp (container smoke, jsdom)', () => {
     expect(speech.stop).toHaveBeenCalledTimes(1);
     expect(renderer.dispose).toHaveBeenCalledTimes(1);
     expect(audio.ctx.close).toHaveBeenCalledTimes(1);
+  });
+
+  it('a sample phrase plays without a call, and dispose() stops it before the engine is gone', () => {
+    const app = createApp(setupDom());
+    const audio = defined(created.audioEngines[0], 'the audio engine') as unknown as Record<string, ReturnType<typeof vi.fn>>;
+    const order = (name: string): number => defined(audio[name]?.mock.invocationCallOrder[0], name);
+    app.services.samples.phrase('en');
+    expect(audio.playChunk).toHaveBeenCalledTimes(1);
+    expect(order('unlock')).toBeLessThan(order('playChunk'));
+    expect(audio.hardStop).not.toHaveBeenCalled();
+    app.dispose();
+    expect(audio.hardStop).toHaveBeenCalledTimes(1);
+    expect(order('hardStop')).toBeLessThan(order('dispose'));
   });
 
   it('a subscription added without an Unsub would be caught: handlerCount sees it after dispose', () => {

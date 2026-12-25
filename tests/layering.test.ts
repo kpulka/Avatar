@@ -179,7 +179,7 @@ describe('layering gate: import contract (14-02)', () => {
         `stale exception ${exception.from} -> ${exception.to}`
       ).toBe(true);
     }
-    expect(EXCEPTIONS).toHaveLength(1);
+    expect(EXCEPTIONS).toHaveLength(0);
   });
 
   it('the rule table itself only points downwards through LAYER_ORDER', () => {
@@ -192,6 +192,13 @@ describe('layering gate: import contract (14-02)', () => {
       expect(files, `MODULE_RULES lists a missing module: ${module}`).toContain(module);
       expect(LAYER_ORDER).toContain(rule.layer);
     }
+  });
+
+  it('only SpeechOutput starts and stops sound (21-01)', () => {
+    const callers = files.filter(
+      (f) => f !== 'audio/audio-engine.ts' && /\.(?:playChunk|hardStop)\(/.test(readFileSync(join(SRC, f), 'utf8'))
+    );
+    expect(callers).toEqual(['features/speech-output.ts']);
   });
 
   it('main.ts stays a thin entry (<= 100 lines, ARCH-06)', () => {
@@ -235,9 +242,8 @@ describe('layering gate: negative self-tests', () => {
     expect(findViolations([{ from: 'app/new-thing.ts', to: 'types/avatar.ts' }])).toHaveLength(1);
   });
 
-  it('the documented exception is the only audio -> lipsync edge allowed', () => {
-    expect(findViolations([{ from: 'audio/a2f-backend.ts', to: 'lipsync/a2f-parser.ts' }])).toEqual([]);
-    expect(findViolations([{ from: 'audio/audio-engine.ts', to: 'lipsync/a2f-parser.ts' }])).toHaveLength(1);
+  it('rejects every audio -> lipsync edge: there is no exception left', () => {
+    expect(findViolations([{ from: 'audio/x.ts', to: 'lipsync/a2f-parser.ts' }])).toHaveLength(1);
   });
 
   it('detects a cycle', () => {

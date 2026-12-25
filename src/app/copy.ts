@@ -6,7 +6,7 @@
  * interpolation parameter. Panel titles/icons stay in their `PanelDefinition` data.
  *
  * Functional data is NOT copy and does not live here (e.g. the Polish calibration test
- * sentence that the avatar speaks stays in `features/animation-controller.ts`).
+ * sentence that the avatar speaks stays in `features/studio-samples.ts`).
  */
 
 export const COPY = {
@@ -93,7 +93,6 @@ export const COPY = {
   'toast.bargeIn': 'Barge-in: agent speech interrupted',
   'toast.agentChanged': 'Agent changed to: {id}',
   'toast.animationSource': 'Animation source: {source}',
-  'toast.demoSpeech': 'Playing demo speech with sentiment analysis (Happy)',
   'toast.loadAvatarFirst': 'Load the avatar first (Demo/Load).',
   'toast.a2fLocalResult': 'Local A2F: {frames} frames @ {fps}fps, predict {ms} ms (RTF {rtf})',
   'toast.a2fDemoResult': 'A2F demo (frames): {frames} frames @ {fps}fps, base={base}s',

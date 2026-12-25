@@ -12,7 +12,7 @@ function makeController() {
     onUserTranscript: (_text: string) => undefined,
     onAgentResponse: (_text: string) => undefined,
     onAgentCorrection: (_text: string) => undefined,
-    onAudioChunk: (..._args: unknown[]) => undefined,
+    onAudioChunk: (..._args: unknown[]) => 0,
     onInterruption: (_reason: string) => undefined,
     getIsRunning: () => false,
     getIsMuted: () => false,
@@ -29,9 +29,10 @@ function makeController() {
   };
   const controller = new ConversationController({
     speechBackend: backend as never,
-    audioEngine: { hardStop: vi.fn(), getTailTime: () => 0 } as never,
+    output: { claim: vi.fn(), cancel: vi.fn() } as never,
     embedBridge: embed as never,
     events,
+    say: vi.fn(),
   });
   return { controller, backend, events, getBridgeCallbacks: () => bridgeCallbacks };
 }
