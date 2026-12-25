@@ -69,7 +69,7 @@ What `tests/layering.test.ts` asserts, beyond the allow-table: only `src/feature
 
 `src/app/container.ts#createApp` is the single wiring point. It builds, in this order:
 
-1. renderer, camera, scene, lights, environment and the avatar loader;
+1. renderer (without WebGL it throws `src/core/renderer.ts#WebGLUnavailableError`, and `src/main.ts` shows the fallback card), camera, scene, lights, environment and the avatar loader;
 2. the audio engine and the embed bridge;
 3. the settings store and the UI mode;
 4. the event bus and the shared UI (toast, loader indicator, modal);
@@ -78,7 +78,7 @@ What `tests/layering.test.ts` asserts, beyond the allow-table: only `src/feature
 
 It returns an `src/app/container.ts#AppHandle` with the services, the store and the functions `start()` and `dispose()`.
 
-- `start()` applies the persisted input device and scene preset (a stored theme brings its scene along), shows the loader, loads the default avatar (`public/models/avatar.glb` ships in the repository, so the app renders something real with zero setup), looks for the clip of the demo, and starts the frame loop. An embedding parent page is told after the first `avatar:loaded`. When the file cannot be loaded, the page says so, hides the dock and offers another try. A load that was started earlier never replaces a later one (`src/features/scene-controller.ts#SceneController`).
+- `start()` applies the persisted input device and scene preset (a stored theme brings its scene along), shows the loader, loads the default avatar (`public/models/avatar.glb` ships in the repository, so the app renders something real with zero setup), looks for the clip of the demo, and starts the frame loop. An embedding parent page is told after the first `avatar:loaded`. When the file cannot be loaded, the page says so, hides the dock and offers another try. The shaders of a loaded avatar are compiled before it is put on the stage, so that the first frame does not stand still; until then the page says "Almost ready…". A load that was started earlier never replaces a later one that is already shown (`src/features/scene-controller.ts#SceneController`).
 - The frame loop runs three updates in a fixed order: face animation, then the scene (which renders), then scene-preset tweening. Face morphs go first so that the render inside the scene update draws this frame's pose. Every 500 ms it feeds the frame rate to telemetry and to `src/core/adaptive-resolution.ts#AdaptiveResolution`, which adapts the pixel ratio.
 - `dispose()` is idempotent and releases, in this order:
 

@@ -57,6 +57,15 @@ describe('MetaPersonLoader', () => {
     expect(faceDriver.listAvailableShapes()).toEqual([...withoutJaw, 'jawOpen']);
   });
 
+  it('makes every model 1.75 m tall and puts its feet on the ground', async () => {
+    const file = parsedFile([...REQUIRED_SHAPES]); // a box of 1 m
+    file.scene.children[0]?.position.set(0, 5, 0);
+    vi.spyOn(GLTFLoader.prototype, 'loadAsync').mockResolvedValue(file);
+    const { root } = await new MetaPersonLoader().load('floating.glb');
+    const box = new THREE.Box3().setFromObject(root);
+    expect([box.min.y, box.max.y]).toEqual([expect.closeTo(0), expect.closeTo(1.75)]);
+  });
+
   it('rejects a model without a required shape and names it', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     mockFile(REQUIRED_SHAPES.filter((name) => name !== 'jawOpen'));

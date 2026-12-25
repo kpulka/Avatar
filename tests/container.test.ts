@@ -5,8 +5,12 @@ import { defined } from './helpers/defined';
 // Instances the container creates, captured so the lifecycle regression can inspect them (14-03).
 const created = vi.hoisted(() => ({
   buses: [] as Array<{ handlerCount(): number }>,
-  renderers: [] as Array<{ dispose: ReturnType<typeof vi.fn> }>,
-  audioEngines: [] as Array<{ ctx: { close: ReturnType<typeof vi.fn> } }>,
+  renderers: [] as Array<{
+    dispose: ReturnType<typeof vi.fn>;
+    setPixelRatio: ReturnType<typeof vi.fn>;
+    instance: { toneMappingExposure: number };
+  }>,
+  audioEngines: [] as Array<{ ctx: { currentTime: number; close: ReturnType<typeof vi.fn> } }>,
   /** One signal per call. Aborting it closes the connection. */
   callSignals: [] as AbortSignal[],
   mics: [] as Array<{ stop: ReturnType<typeof vi.fn> }>,
@@ -24,9 +28,11 @@ vi.mock('../src/app/events', async (importOriginal) => {
   return { ...actual, TypedEventBus: TrackedBus };
 });
 vi.mock('../src/core/renderer', () => ({
+  WebGLUnavailableError: class extends Error {},
   AppRenderer: class {
-    instance = { render: vi.fn(), toneMappingExposure: 1 };
+    instance = { render: vi.fn(), compileAsync: vi.fn(async () => undefined), toneMappingExposure: 1 };
     maxPixelRatio = 2;
+    render = vi.fn();
     setPixelRatio = vi.fn();
     setSize = vi.fn();
     dispose = vi.fn();
@@ -191,6 +197,8 @@ vi.mock('../src/realism/gaze-saccades', () => ({
 }));
 
 import { createApp } from '../src/app/container';
+import type { AppEvents } from '../src/app/app-types';
+import type { TypedEventBus } from '../src/app/events';
 import { createMemoryStorage } from './helpers/memory-storage';
 
 function setupDom(): HTMLCanvasElement {
@@ -248,6 +256,61 @@ describe('createApp (container smoke, jsdom)', () => {
     app.shell.openTab('scene');
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(document.querySelector('.panel-scene')?.textContent).toContain('MetaPerson Rigged Avatar');
+  });
+
+  describe('the frame loop', () => {
+    /** Starts the application; `frame(ms)` draws the next frame that much later. */
+    function startLoop() {
+      const app = createApp(setupDom());
+      app.start();
+      let now = performance.now();
+      const frame = (ms: number): void => {
+        now += ms;
+        defined(vi.mocked(requestAnimationFrame).mock.lastCall, 'the next frame')[0](now);
+      };
+      return { app, frame, renderer: defined(created.renderers[0]), audio: defined(created.audioEngines[0]) };
+    }
+
+    it('moves the caption on with the sound', () => {
+      const { app, frame, audio } = startLoop();
+      const bus = created.buses[0] as unknown as TypedEventBus<AppEvents>;
+      const spoken: Array<number | undefined> = [];
+      bus.on('caption:line', (line) => spoken.push(line?.spokenChars));
+      const chars = [...'one two'];
+      bus.emit('audio:chunk', {
+        bytes: new Uint8Array(2 * 16000),
+        sampleRate: 16000,
+        startTime: 0,
+        epoch: 0,
+        alignment: {
+          source: 'elevenlabs',
+          chars,
+          char_start_times_ms: chars.map((_, i) => i * 100),
+          char_durations_ms: chars.map(() => 100),
+        },
+      });
+      expect(spoken).toEqual([3]);
+      audio.ctx.currentTime = 0.65;
+      frame(16);
+      expect(spoken).toEqual([3, 7]);
+      app.dispose();
+    });
+
+    it('carries a change of the scene to its end', () => {
+      const { app, frame, renderer } = startLoop();
+      app.services.scenePresets.apply('cinema');
+      expect(renderer.instance.toneMappingExposure).toBe(1);
+      for (let i = 0; i < 20; i++) frame(50);
+      expect(renderer.instance.toneMappingExposure).toBe(0.95);
+      app.dispose();
+    });
+
+    it('lowers the resolution when the frames stay slow', () => {
+      const { app, frame, renderer } = startLoop();
+      for (let i = 0; i < 40; i++) frame(100);
+      expect(renderer.setPixelRatio.mock.calls).toEqual([[1.75]]);
+      app.dispose();
+    });
   });
 
   it('store drives the theme (subscription in the container)', () => {

@@ -4,18 +4,25 @@ export interface RendererOptions {
   canvas: HTMLCanvasElement;
 }
 
+/** The browser gives no WebGL context. */
+export class WebGLUnavailableError extends Error {}
+
 export class AppRenderer {
   public readonly instance: THREE.WebGLRenderer;
   /** Upper bound for the pixel ratio (initial value); AdaptiveResolution never exceeds it. */
   public readonly maxPixelRatio: number;
 
   constructor(options: RendererOptions) {
-    this.instance = new THREE.WebGLRenderer({
-      canvas: options.canvas,
-      antialias: true,
-      powerPreference: 'high-performance',
-      alpha: false,
-    });
+    try {
+      this.instance = new THREE.WebGLRenderer({
+        canvas: options.canvas,
+        antialias: true,
+        powerPreference: 'high-performance',
+        alpha: false,
+      });
+    } catch (cause) {
+      throw new WebGLUnavailableError('The WebGL renderer could not be created', { cause });
+    }
 
     // PBR & Color Management per docs/5
     this.instance.outputColorSpace = THREE.SRGBColorSpace;

@@ -29,8 +29,10 @@ function head(name: string): LoadedAvatar {
   return { root, faceDriver: { listAvailableShapes: () => [] }, speechMeshes: [], morphTargetDictionary: {} } as unknown as LoadedAvatar;
 }
 
+type Compile = (root: THREE.Object3D, camera: THREE.Camera, scene: THREE.Scene) => Promise<unknown>;
+
 /** A controller with a real stage; `reported` holds what the rest of the app hears from it. */
-function createController(load: MetaPersonLoader['load']) {
+function createController(load: MetaPersonLoader['load'], compileAsync: Compile = async () => undefined) {
   const events = new TypedEventBus<AppEvents>();
   const reported: unknown[] = [];
   events.on('avatar:progress', (payload) => reported.push(['progress', payload]));
@@ -39,31 +41,52 @@ function createController(load: MetaPersonLoader['load']) {
   const scene = new AppScene();
   const headMicro = { reset: vi.fn(), update: vi.fn() };
   const gaze = { compute: vi.fn(), applyToEyeObjects: vi.fn() };
+  const camera = {
+    instance: { position: new THREE.Vector3() },
+    controls: { target: new THREE.Vector3(), update: vi.fn() },
+    update: vi.fn(),
+  };
   const controller = new SceneController({
     events,
     scene,
     headMicro,
     gaze,
     loader: { load },
-    renderer: { instance: { capabilities: { getMaxAnisotropy: () => 1 } }, render: vi.fn() },
-    camera: { instance: { position: new THREE.Vector3() }, controls: { target: new THREE.Vector3(), update: vi.fn() }, update: vi.fn() },
+    renderer: { instance: { capabilities: { getMaxAnisotropy: () => 1 }, compileAsync }, render: vi.fn() },
+    camera,
   } as unknown as SceneControllerDeps);
-  return { controller, reported, headMicro, gaze, onStage: () => scene.avatarContainer.children.map((child) => child.name) };
+  return { controller, reported, scene, camera, headMicro, gaze, onStage: () => scene.avatarContainer.children.map((child) => child.name) };
 }
 
-type Step = 'start default' | 'default arrives' | 'default fails' | 'start file' | 'file arrives' | 'file fails' | 'start demo' | 'close';
+type Step =
+  | 'start default'
+  | 'default arrives'
+  | 'default fails'
+  | 'default compiled'
+  | 'start file'
+  | 'file arrives'
+  | 'file fails'
+  | 'file compiled'
+  | 'start demo'
+  | 'close';
 
-/** Plays the steps one after the other, as the visitor and the network would. */
+/** Plays the steps one after the other, as the visitor and the network would. Without a step "compiled" that takes no time. */
 async function play(steps: Step[]) {
   released = [];
   const ends = new Map<string, () => void>();
-  const { controller, reported, onStage } = createController((source) => {
-    const name = source instanceof File ? 'file' : 'default';
-    return new Promise((resolve, reject) => {
-      ends.set(`${name} arrives`, () => resolve(head(name)));
-      ends.set(`${name} fails`, () => reject(new Error(`the ${name} is broken`)));
-    });
-  });
+  const { controller, reported, onStage } = createController(
+    (source) => {
+      const name = source instanceof File ? 'file' : 'default';
+      return new Promise((resolve, reject) => {
+        ends.set(`${name} arrives`, () => resolve(head(name)));
+        ends.set(`${name} fails`, () => reject(new Error(`the ${name} is broken`)));
+      });
+    },
+    async ({ name }) => {
+      const step = `${name} compiled`;
+      if (steps.includes(step as Step)) await new Promise<void>((resolve) => ends.set(step, resolve));
+    }
+  );
   const starts: Partial<Record<Step, () => void>> = {
     'start default': () => controller.loadDefaultAvatar(),
     'start file': () => void controller.loadFile(new File([], 'picked.glb')).catch(() => reported.push('file rejected')),
@@ -71,7 +94,8 @@ async function play(steps: Step[]) {
     close: () => controller.dispose(),
   };
   for (const step of steps) {
-    (starts[step] ?? defined(ends.get(step), step))();
+    // An avatar that comes too late is not compiled at all.
+    (starts[step] ?? (step.endsWith('compiled') ? ends.get(step) : defined(ends.get(step), step)))?.();
     await new Promise((resolve) => setImmediate(resolve));
   }
   return { reported, onStage: onStage(), released };
@@ -218,5 +242,89 @@ describe('avatar loading', () => {
       expect(onStage, steps.join(', ')).toEqual(arrived.splice(-1));
       expect(thrownAway.sort(), steps.join(', ')).toEqual(arrived.sort());
     }
+  });
+
+  it('puts the camera in front of the face, 1.22 m away and a little above it', () => {
+    const { controller, camera } = createController(() => new Promise(() => undefined));
+    controller.loadDemo(); // a box of 1 m around the origin: the face is at 88 % of its height
+    expect(controller.getFaceY()).toBeCloseTo(0.38);
+    expect(camera.instance.position.toArray()).toEqual([0, expect.closeTo(0.41), 1.22]);
+    expect(camera.controls.target.toArray()).toEqual([0, expect.closeTo(0.38), 0]);
+  });
+
+  describe('while the shaders of an avatar compile', () => {
+    it('it is not on the stage and nobody hears of it; its final materials are compiled for the real stage', async () => {
+      const avatar = head('default');
+      const mesh = avatar.root.children[0] as THREE.Mesh;
+      mesh.name = 'AvatarHead'; // skin: gets another material
+      const original = mesh.material;
+      let compiled: () => void = () => undefined;
+      let materialAtCompile: unknown;
+      const compile = vi.fn<Compile>(() => {
+        materialAtCompile = mesh.material;
+        return new Promise<void>((resolve) => (compiled = resolve));
+      });
+      const { controller, reported, onStage, camera, scene } = createController(async () => avatar, compile);
+      controller.loadDefaultAvatar();
+      await vi.waitFor(() => expect(compile).toHaveBeenCalledTimes(1));
+      expect(compile).toHaveBeenCalledWith(avatar.root, camera.instance, scene.instance);
+      expect([onStage(), reported, controller.getAvatarInfo()]).toEqual([[], [], null]);
+
+      compiled();
+      await vi.waitFor(() => expect(onStage()).toEqual(['default']));
+      expect(reported).toEqual([LOADED_DEFAULT]);
+      expect(materialAtCompile).not.toBe(original);
+      expect(mesh.material).toBe(materialAtCompile);
+    });
+
+    it('a failure is only a warning: the avatar is shown all the same', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const { controller, reported, onStage } = createController(
+        async () => head('default'),
+        () => Promise.reject(new Error('no compiler'))
+      );
+      controller.loadDefaultAvatar();
+      await vi.waitFor(() => expect(onStage()).toEqual(['default']));
+      expect(reported).toEqual([LOADED_DEFAULT]);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(console.error).not.toHaveBeenCalled();
+    });
+
+    it('a newer load that fails does not throw the older one away', async () => {
+      expect(await play(['start default', 'default arrives', 'start file', 'file fails', 'default compiled'])).toEqual({
+        reported: ['file rejected', LOADED_DEFAULT],
+        onStage: ['default'],
+        released: [],
+      });
+    });
+
+    it('a demo head or the end of the application wins, and the avatar is released', async () => {
+      expect(await play(['start default', 'default arrives', 'start demo', 'default compiled'])).toEqual({
+        reported: [LOADED_DEMO],
+        onStage: ['demo'],
+        released: ['default'],
+      });
+      expect(await play(['start default', 'default arrives', 'close', 'default compiled'])).toEqual({
+        reported: [],
+        onStage: [],
+        released: ['default'],
+      });
+      expect(console.debug).not.toHaveBeenCalled();
+    });
+
+    it('in every order the load that was started last among the finished ones is on the stage', async () => {
+      const played = orders([
+        ['start default', 'default arrives', 'default compiled'],
+        ['start file', 'file arrives', 'file compiled'],
+        ['start demo'],
+      ]);
+      expect(played).toHaveLength(140);
+      for (const steps of played) {
+        const { onStage, released: thrownAway } = await play(steps);
+        const started = steps.filter((step) => step.startsWith('start ')).map((step) => step.slice('start '.length));
+        expect(onStage, steps.join(', ')).toEqual(started.splice(-1));
+        expect(thrownAway.sort(), steps.join(', ')).toEqual(started.sort());
+      }
+    });
   });
 });

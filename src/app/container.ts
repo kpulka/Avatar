@@ -450,5 +450,7 @@ export function createApp(canvas: HTMLCanvasElement): AppHandle {
   };
 }
 
+/** For `main.ts`, which may not import from `core`. */
+export { WebGLUnavailableError } from '../core/renderer';
 /** Re-export for components (11-06). */
 export type { AppEvents, AppServices } from './app-types';
