@@ -1,10 +1,11 @@
 import { FaceDriver, CharAlignment, FramesClip, AnimationMode, EyeLookWeights, GazeProvider } from '../types/avatar';
 import { AudioEngine } from '../audio/audio-engine';
 import { FramesTrack } from './frames-track';
+import { PosePreview, calibratorPose, CalibratorPhoneme } from './pose-preview';
 import { VisemeTrack, isEnergyFallback, CharMapper } from './viseme-track';
 import { isSpeechShape } from './viseme-scheduler';
 import type { LipSyncEngine } from './lipsync-engine';
-import { loadVisemeOverrides, defaultVisemeShapes, VisemeOverrideMap } from './viseme-overrides';
+import { loadVisemeOverrides, VisemeOverrideMap } from './viseme-overrides';
 import { ProceduralBlink } from './procedural-blink';
 import { EmotionLayer, EmotionType } from '../realism/emotion-layer';
 import { CalibrationProfile } from './calibration';
@@ -14,7 +15,7 @@ import { allocProbe } from '../realism/alloc-probe';
 
 export type FaceState = 'IDLE' | 'SPEAKING' | 'RELAXING';
 
-const { relax, emotion, manual, common, gaze: gazeConfig } = ANIM_DEFAULTS;
+const { relax, emotion, common, gaze: gazeConfig } = ANIM_DEFAULTS;
 
 /** The eyeLook* morphs owned by the gaze provider (fixed key order, no per-frame Object.entries). */
 const EYE_LOOK_SHAPES: ReadonlyArray<keyof EyeLookWeights> = [
@@ -27,9 +28,6 @@ const EYE_LOOK_SHAPES: ReadonlyArray<keyof EyeLookWeights> = [
   'eyeLookUpRight',
   'eyeLookDownRight',
 ];
-
-/** Anatomical guard on manual overrides: mouthClose may not exceed jawOpen + margin. */
-const guardClose = (close: number, jaw: number): number => Math.min(close, jaw + manual.jawGuardMargin);
 
 export interface FaceControllerOptions {
   /** Time (AudioContext seconds) currently audible; defaults to the latency-compensated audio clock. */
@@ -77,12 +75,13 @@ export class FaceController {
 
   // Current smoothed speech-key weights for the relax phase
   private readonly currentWeights: Map<string, number> = new Map();
-  private readonly manualOverrides: Map<string, number> = new Map();
+  private readonly preview = new PosePreview();
 
   // Eyelid blinking function
   private blinkProvider: (() => { left: number; right: number }) | null = null;
   // Procedural eye-look morph weights (data only — this class stays the single morph writer)
   private gazeProvider: GazeProvider | null = null;
+
   constructor(driver: FaceDriver, engine: AudioEngine, options: FaceControllerOptions = {}) {
     this.driver = driver;
     this.engine = engine;
@@ -144,7 +143,7 @@ export class FaceController {
     this.frames.reset();
     if (this.state === 'IDLE') {
       // Nothing to preserve; only a leftover dev pose (previewViseme / sliders) needs wiping.
-      if (this.manualOverrides.size > 0) this.resetFaceToNeutral();
+      if (this.preview.size > 0) this.resetFaceToNeutral();
       console.debug(`[FaceController] Animation mode → ${mode} (IDLE)`);
       return;
     }
@@ -203,12 +202,7 @@ export class FaceController {
   public previewViseme(key: string | null): void {
     if (this.state === 'SPEAKING') return;
     this.resetFaceToNeutral();
-    if (!key) return;
-    const shapes = this.letters.resolveVisemeShapes(key);
-    if (!shapes) return;
-    for (const [shape, value] of shapes.entries()) {
-      this.setManualOverride(shape, value);
-    }
+    if (key) this.holdPose(this.letters.resolveVisemeShapes(key));
   }
 
   public setCharMapper(mapper: CharMapper): void {
@@ -282,7 +276,7 @@ export class FaceController {
   /**
    * Static mouth-pose preview for the chosen phoneme (for tests in the calibrator)
    */
-  public testPhoneme(phonemeKey: 'A' | 'E' | 'O' | 'U' | 'M' | 'SZ' | 'F' | 'neutral'): void {
+  public testPhoneme(phonemeKey: CalibratorPhoneme | 'neutral'): void {
     // A calibrator button must never cut a live turn (same guard as previewViseme).
     if (this.state === 'SPEAKING') return;
     this.resetFaceToNeutral();
@@ -293,14 +287,12 @@ export class FaceController {
       return;
     }
 
-    // The calibrator vocabulary (A/E/O/U/M/SZ/F) reads the SAME tables as live speech (single source
-    // of truth, 17-02): M and F come from the phoneme table, A/E/O/U/SZ from the character table.
-    // Table values are effective targets; the profile scale is applied exactly as the scheduler does it.
-    const shapes = defaultVisemeShapes(phonemeKey);
-    if (!shapes) return;
-    for (const [shape, value] of shapes.entries()) {
-      this.setManualOverride(shape, value * this.letters.scaleForShape(shape));
-    }
+    this.holdPose(calibratorPose(phonemeKey, (shape) => this.letters.scaleForShape(shape)));
+  }
+
+  private holdPose(pose: Map<string, number> | null): void {
+    if (!pose) return;
+    for (const [shape, value] of pose) this.setManualOverride(shape, value);
   }
 
   /**
@@ -499,40 +491,31 @@ export class FaceController {
 
     // 4. Apply manual overrides from the HUD test sliders (active only while the agent is not speaking)
     if (this.state !== 'SPEAKING') {
-      const currentJaw = this.manualOverrides.get('jawOpen') ?? this.currentWeights.get('jawOpen') ?? 0;
-      for (const [shape, val] of this.manualOverrides.entries()) {
-        // Anatomical safeguard against the lower lip riding up onto the nose:
-        this.driver.applyWeight(shape, shape === 'mouthClose' ? guardClose(val, currentJaw) : val);
+      const speechJaw = this.currentWeights.get('jawOpen') ?? 0;
+      for (const shape of this.preview.shapes()) {
+        this.driver.applyWeight(shape, this.preview.valueOf(shape, speechJaw));
       }
     }
   }
 
   public setManualOverride(shape: string, value: number | null): void {
     if (value === null || value === undefined) {
-      this.manualOverrides.delete(shape);
+      this.preview.release(shape);
       this.driver.applyWeight(shape, 0);
-    } else {
-      this.manualOverrides.set(shape, value);
-      let safeVal = value;
-      if (shape === 'mouthClose') {
-        const currentJaw = this.manualOverrides.get('jawOpen') ?? this.currentWeights.get('jawOpen') ?? 0;
-        safeVal = guardClose(value, currentJaw);
-      }
-      this.driver.applyWeight(shape, safeVal);
-
-      // When the user moves the jawOpen slider, immediately adapt the limit for the active mouthClose
-      if (shape === 'jawOpen') {
-        const existingClose = this.manualOverrides.get('mouthClose');
-        if (existingClose !== undefined) {
-          this.driver.applyWeight('mouthClose', guardClose(existingClose, value));
-        }
-      }
+      return;
+    }
+    this.preview.hold(shape, value);
+    const speechJaw = this.currentWeights.get('jawOpen') ?? 0;
+    this.driver.applyWeight(shape, this.preview.valueOf(shape, speechJaw));
+    // When the user moves the jawOpen slider, immediately adapt the limit for the active mouthClose
+    if (shape === 'jawOpen' && this.preview.holds('mouthClose')) {
+      this.driver.applyWeight('mouthClose', this.preview.valueOf('mouthClose', speechJaw));
     }
   }
 
   /** Forgets the manual (HUD/preview) overrides without touching the driver. */
   public clearManualOverrideMap(): void {
-    this.manualOverrides.clear();
+    this.preview.clear();
   }
 
   /**
@@ -545,7 +528,7 @@ export class FaceController {
         this.driver.applyWeight(shape, 0);
       }
     }
-    this.manualOverrides.clear();
+    this.preview.clear();
   }
 
   public getState(): FaceState {
