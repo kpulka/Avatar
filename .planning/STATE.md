@@ -1,18 +1,18 @@
 ---
 gsd_state_version: 1.0
-milestone: v1.1
-milestone_name: Portfolio Polish
-current_phase: 11.2
-current_phase_name: Showcase wow pack
-status: in_progress
-stopped_at: "Implement run 20261122-071333 closed. Owner-blocked: 11.2-03, 11.2-09, 13-03, 18-05, 18-06. Partial: 13-04, 17-05, 18-03, 18-07."
-last_updated: "2026-11-24"
-last_activity: "2026-11-24"
-last_activity_desc: "Implement run 20261122-071333: waves A-F executed; gate 78 files / 855 tests (after audit remediation 2026-11-24; CI green on PR #1), npm run verify green. Owner-blocked plans recorded."
+milestone: v1.3
+milestone_name: Truthful conversation
+current_phase: 19
+current_phase_name: Safety net and true documents
+status: planned
+stopped_at: "v1.3 planned (Phases 19-22, 23 plans). v1.1 owner-blocked: 11.2-03, 11.2-09, 13-03, 18-05, 18-06; partial: 13-04, 17-05, 18-03, 18-07."
+last_updated: "2026-12-25"
+last_activity: "2026-12-25"
+last_activity_desc: "Analysis (architecture, function, UI/UX, stack and cost), lead audit and plans for v1.3 in .planning/research/v1.3 and phases 19-22. Gate on the base commit: 78 files / 855 tests; browser acceptance suite: 2 of 36 probes pass."
 progress:
-  total_phases: 20
+  total_phases: 24
   completed_phases: 10
-  total_plans: 108
+  total_plans: 131
   completed_plans: 84
 ---
 
@@ -23,11 +23,12 @@ progress:
 See: .planning/PROJECT.md (updated 2026-09-01)
 
 **Core value:** Płynna rozmowa głosowa z realistycznym awatarem — usta idealnie zsynchronizowane z mową, naturalne przerwania bez zamrożonej miny.
-**Current focus:** v1.1 implement run 20261122-071333 closed at automated level. Remaining work is owner-blocked (see Blockers/Pending human).
+**Current focus:** v1.3 "Truthful conversation" (Phases 19-22): the app shows, plays and stops exactly what really happens, one object owns the sound and one owns the conversation, and a visitor can hear the avatar with one click. Source: `.planning/research/v1.3/`. v1.1 is closed at automated level; its remaining work is owner-blocked (see Blockers/Pending human).
 
 ## Current Position
 
-Phase: v1.1 Portfolio Polish — implement run closed (11.2 7/9, 12, 14-17 executed, 13 and 18 partial).
+Phase: v1.3 Truthful conversation — planned (19: 4 plans, 20: 10, 21: 2, 22: 7), work on branch `agent/v1.3-refactor`.
+Before that: v1.1 Portfolio Polish — implement run closed (11.2 7/9, 12, 14-17 executed, 13 and 18 partial).
 Plan: 11.2-03 and 11.2-09 blocked on owner; 13-03 blocked; 18-05 and 18-06 blocked; 13-04, 17-05, 18-03, 18-07 partial.
 Status: implement run done. Automated gates green (npm run verify: typecheck 0, 78 files / 855 tests (after audit remediation 2026-11-24; CI green on PR #1), build, lint, format). v1.0: F11/F8 manual UAT pending, F9 blocked on OOM, F10 subject to go/no-go.
 Last activity: 2026-11-24 — implement run 20261122-071333 results recorded in ROADMAP and REQUIREMENTS.
@@ -72,6 +73,7 @@ Progress: 84/108 plan SUMMARY files without PARTIAL status (4 partial excluded; 
 Decisions are logged in PROJECT.md Key Decisions table.
 Recent decisions affecting current work:
 
+- v1.3 lead decisions (2026-12-25, `.planning/research/v1.3/03-lead-audit.md`, D-01..D-15): exact lip timing rule; when a skipped answer ends; one owner for sound and one for the conversation; Compare and the LIVE/A2F switch move to the Studio (amends UI-01, owner confirmation pending); the showcase GLB stays unchanged; everything that changes the look of the avatar waits on branch `agent/v1.3-visual-options` for the owner; no signed URL without a server.
 - Implement run 20261122-071333 (v1.1 Portfolio Polish, 2026-11-22/24): ARR license (All Rights Reserved; wording approval pending); cmu-pronouncing-dictionary is ISC (not BSD-2 as 18-CONTEXT said); anim-config and alloc-probe moved to `realism/` (no shim); `npm test` scoped to `tests/` (`vitest run --dir tests`, agent worktrees excluded); Prettier 140 cols, es5, quoteProps preserve; ESLint 10 needs Node >= 20.19; total JS gzip 1162 -> 277 kB (CMU dictionary pruned 961 -> 64.5 kB gz).
 - v1.1 owner decisions (2026-11-19): GitHub Pages demo is offline, with no live agent. Keep the original showcase GLB for 11.2-01. In 18-06, preserve the local config.json changes and remove the backup. Project code: all rights reserved. README directs commercial licensing inquiries to the owner via GitHub. Third-party terms are preserved. This decision supersedes MIT and the GitHub standard-license recognition gate in 18-02.
 
@@ -94,6 +96,7 @@ Recent decisions affecting current work:
 
 ### Roadmap Evolution
 
+- Milestone v1.3 added (2026-12-25): **Truthful conversation** — Phases 19-22 (BASE/SIG/OWN/USER). "v1.2" was already the name of the Phase 11 requirements, so this milestone is v1.3. Reason: the analysis found four serious bugs behind 855 green tests, all in the live conversation (endless redial after a hang-up, speech that continues after Interrupt, a status that sticks, swapped labels in the blind test).
 - Phase 11 added (2026-09-10): UI dual-persona i modularny frontend — user/studio, porównywarka algorytmów, scene presets, refaktor modułowy; decyzje w `11-CONTEXT.md`; start po UAT 08-04, równolegle z Fazą 9 (UI-01..UI-05)
 - Milestone v1.1 added (2026-11-18): **Portfolio Polish** — fazy 12–18 (EN-ization, README, architektura+guards, web UI, mechanika animacji, fonemy/lip-sync, CI/security/licencja/deploy/higiena); 58 wymagań (I18N/READ/ARCH/UIX/ANIM/LIP/QUAL); artefakty 12+ po angielsku (D2 w 12-CONTEXT); komplet CONTEXT/PLAN/VERIFICATION + drafty per faza; kolejność wykonania w ROADMAP §Progress
 
