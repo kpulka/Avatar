@@ -4,7 +4,7 @@
  * Contract: a panel declares which layer it lives in (`visibleIn`) and how it mounts
  * (`mount(ctx) → PanelHandle`). Moving a feature between personas = changing `visibleIn`.
  * Mount is idempotent (the previous handle gets `destroy()`), and a mount failure in one
- * panel does not take everything down (per-panel error boundary).
+ * panel does not take everything down (per-panel error boundary): every panel stands in a slot of its own.
  */
 import { SettingsStore } from '../../app/store/settings-store';
 import { TypedEventBus } from '../../app/events';
@@ -67,6 +67,8 @@ export function renderPanelError(container: HTMLElement, definition: PanelDefini
 export class PanelRegistry {
   private readonly definitions = new Map<string, PanelDefinition>();
   private readonly handles = new Map<string, PanelHandle>();
+  /** Several panels share one container, so each one gets an element that its error box can fill. */
+  private readonly slots = new Map<string, HTMLElement>();
   private readonly renderError: NonNullable<PanelRegistryOptions['renderError']>;
 
   constructor(options: PanelRegistryOptions = {}) {
@@ -99,14 +101,15 @@ export class PanelRegistry {
       console.warn(`[PanelRegistry] Unknown panel '${id}' — mount skipped.`);
       return null;
     }
-    this.destroy(id);
+    this.destroyHandle(id);
+    const slot = this.prepareSlot(id, ctx.container);
     try {
-      const handle = definition.mount(ctx);
+      const handle = definition.mount({ ...ctx, container: slot });
       this.handles.set(id, handle);
       return handle;
     } catch (error) {
       console.warn(`[PanelRegistry] Error mounting panel '${id}':`, error);
-      this.renderError(ctx.container, definition, () => {
+      this.renderError(slot, definition, () => {
         this.mount(id, ctx);
       });
       return null;
@@ -114,6 +117,18 @@ export class PanelRegistry {
   }
 
   public destroy(id: string): void {
+    this.destroyHandle(id);
+    this.slots.get(id)?.remove();
+    this.slots.delete(id);
+  }
+
+  public destroyAll(): void {
+    for (const id of [...this.slots.keys()]) {
+      this.destroy(id);
+    }
+  }
+
+  private destroyHandle(id: string): void {
     const handle = this.handles.get(id);
     if (!handle) return;
     this.handles.delete(id);
@@ -124,9 +139,18 @@ export class PanelRegistry {
     }
   }
 
-  public destroyAll(): void {
-    for (const id of [...this.handles.keys()]) {
-      this.destroy(id);
+  /** An empty slot in this container. A slot that already stands there is used again, so a retry keeps the place of the panel. */
+  private prepareSlot(id: string, container: HTMLElement): HTMLElement {
+    const present = this.slots.get(id);
+    if (present?.parentElement === container) {
+      present.replaceChildren();
+      return present;
     }
+    present?.remove();
+    const slot = el('div');
+    slot.style.display = 'contents'; // no box of its own: the layout stays that of the container
+    container.append(slot);
+    this.slots.set(id, slot);
+    return slot;
   }
 }
