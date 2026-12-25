@@ -393,7 +393,6 @@ export function createApp(canvas: HTMLCanvasElement): AppHandle {
       loaderUi.destroy();
       modal.destroy();
       environment.dispose();
-      loader.dispose();
       renderer.dispose();
     },
   };

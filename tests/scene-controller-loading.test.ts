@@ -1,6 +1,7 @@
 ﻿import { describe, expect, it, vi } from 'vitest';
 import { TypedEventBus } from '../src/app/events';
 import type { AppEvents } from '../src/app/app-types';
+import { DEFAULT_AVATAR } from '../src/avatar/avatars';
 import { SceneController, type SceneControllerDeps } from '../src/features/scene-controller';
 
 vi.mock('../src/avatar/test-avatar-generator', () => ({
@@ -16,8 +17,8 @@ describe('default avatar loading', () => {
     events.on('avatar:progress', (payload) => received.push(['progress', payload]));
     events.on('avatar:error', (payload) => received.push(['error', payload]));
     const loader = {
-      load: vi.fn(async (_source: string, _scene: unknown, onProgress: (fraction: number | null) => void) => {
-        onProgress(0.5);
+      load: vi.fn(async (_source: string, _scene: unknown, onProgress: (loadedBytes: number) => void) => {
+        onProgress(DEFAULT_AVATAR.sizeBytes / 2);
         throw new Error('model failed');
       }),
     };

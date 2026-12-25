@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import * as THREE from 'three';
 import { ArKitBlendshapeDriver } from '../src/avatar/face-driver';
+import { defined } from './helpers/defined';
 
 describe('ArKitBlendshapeDriver', () => {
   it('synchronizes weights across multiple sub-meshes having the same morph targets', () => {
@@ -45,6 +46,22 @@ describe('ArKitBlendshapeDriver', () => {
 
     driver.applyWeight('jawOpen', -0.5);
     expect(mesh.morphTargetInfluences[0]).toBe(0.0);
+  });
+
+  it('lists every shape once by its standard name: first those of the largest mesh, then what only another mesh has', () => {
+    const meshWith = (...names: string[]): THREE.Mesh => {
+      const mesh = new THREE.Mesh(new THREE.BufferGeometry());
+      mesh.morphTargetDictionary = Object.fromEntries(names.map((name, index) => [name, index]));
+      mesh.morphTargetInfluences = names.map(() => 0);
+      return mesh;
+    };
+    const teeth = meshWith('mouthClose', 'tongueOut');
+    const face = meshWith('browInnerUp', 'jaw_open', 'jawOpen', 'mouth_close');
+    const driver = new ArKitBlendshapeDriver([teeth, face], defined(face.morphTargetDictionary, 'the names of the face'));
+
+    const shapes = driver.listAvailableShapes();
+    expect(shapes).toEqual(['browInnerUp', 'jawOpen', 'mouthClose', 'tongueOut']);
+    expect(driver.listAvailableShapes()).toBe(shapes); // read in every frame while the face relaxes
   });
 
   it('has no second morph writer: relaxToNeutral is gone and applyTargets delegates to applyWeight', () => {

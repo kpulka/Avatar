@@ -73,8 +73,8 @@ export class SceneController implements SceneService {
 
   public loadDefaultAvatar(): void {
     this.deps.loader
-      .load(DEFAULT_AVATAR.url, undefined, (fraction) => {
-        this.deps.events.emit('avatar:progress', { fraction });
+      .load(DEFAULT_AVATAR.url, undefined, (loadedBytes) => {
+        this.deps.events.emit('avatar:progress', { fraction: Math.min(1, loadedBytes / DEFAULT_AVATAR.sizeBytes) });
       })
       .then((avatar) => {
         this.onLoaded(avatar, DEFAULT_AVATAR.name);

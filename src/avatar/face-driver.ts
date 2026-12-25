@@ -18,10 +18,12 @@ export class ArKitBlendshapeDriver implements FaceDriver {
   constructor(speechMeshes: THREE.Mesh[], masterMorphDict: Record<string, number>) {
     this.speechMeshes = speechMeshes;
     this.masterMorphDict = masterMorphDict;
-    this.availableShapes = Object.keys(masterMorphDict);
     this.shapeTargetMap = new Map();
 
     this.buildTargetMap();
+
+    // The names that applyWeight answers to: first those of the largest mesh, then what only another mesh has.
+    this.availableShapes = [...new Set([...Object.keys(masterMorphDict).map(normalizeShapeName), ...this.shapeTargetMap.keys()])];
   }
 
   private buildTargetMap(): void {
