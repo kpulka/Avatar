@@ -158,4 +158,4 @@ Stop signs: if after 30 conversations most visitors leave within 30 seconds, wor
 
 ## Sources
 
-Read on 2026-12-25: elevenlabs.io (prices of agents, price calculator, documentation of Custom LLM, retention, limits); docs and public catalogue of Nebius Token Factory; artificialanalysis.ai (speed on Nebius); simli.com/pricing; github.com/aigc3d/LAM_Audio2Expression; goodganglabs.github.io/AnimaSync; arXiv 2508.16401, 2502.17796, 2610.02207, 2512.08478; radiancefields.com on gsplat-talkinghead; law firms Goodwin, Ropes & Gray and DLA Piper on Article 50. Not tried by us: Nebius, Inworld, all neural models and splat heads named here.
+Read on 2026-12-25: elevenlabs.io (prices of agents, price calculator, documentation of Custom LLM, retention, limits); docs and public catalogue of Nebius Token Factory; artificialanalysis.ai (speed on Nebius); simli.com/pricing; github.com/aigc3d/LAM_Audio2Expression; goodganglabs.github.io/AnimaSync; arXiv 2508.16401, 2502.17796, 2610.02207, 2512.08478; radiancefields.com on gsplat-talkinghead; the law firms Goodwin and Ropes & Gray on Article 50. Not tried by us: Nebius, Inworld, all neural models and splat heads named here.
