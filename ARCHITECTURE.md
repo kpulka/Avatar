@@ -215,7 +215,9 @@ Outside `npm test`:
 - `npm run typecheck` runs `tsc` over `src` and `tests` (`tsconfig.test.json`) with the strict flags plus `noUncheckedIndexedAccess`. `npm run build` type-checks `src` only.
 - `npm run verify` runs the type check, the tests, the build, ESLint and the format check. It needs nothing but Node.js.
 - `npm run smoke` opens the production build in the installed Google Chrome and talks to a scripted voice agent (`scripts/smoke/run.mjs`): does the avatar load, speak and stop? Checks that are known to fail are listed at the top of that file, each with the plan that fixes it.
-- CI runs all of them on every pull request and on every push to `master` (`.github/workflows/ci.yml`).
+- `npm run acceptance` opens the same build and asks, probe by probe, what a visitor should experience (`scripts/acceptance/run.mjs`; the probes are in `scripts/acceptance/probes/`). It shares the scripted agent with the smoke check (`scripts/smoke/mock-agent.mjs#mockAgent`).
+- `npm run check:size` fails when the gzip size of the scripts, of the word list or of the styles of a build passes its limit (`scripts/check-size.mjs`).
+- CI runs type check, tests, build, lint, format check and smoke check on every pull request and on every push to `master`. A second job builds the public page, checks its size and runs the probes that fit a page without an agent (`.github/workflows/ci.yml`).
 
 ## 8. Build and delivery
 

@@ -32,6 +32,8 @@ The repository also has [TODO_humanInTheLoop.md](../TODO_humanInTheLoop.md) at i
 the checklist of tasks that only a person can do (installs, accounts, visual review, go/no-go
 decisions), so it is kept where the owner will see it.
 
+Paths under `L:/tmp/` in finished plans, summaries and verification records point into a scratch folder of one computer, and that folder is gone. What the repository still needs from it is here now: the browser probes are `npm run acceptance`.
+
 ## Phase map
 
 Status is taken from the progress table in [ROADMAP.md](ROADMAP.md).
