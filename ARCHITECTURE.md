@@ -78,7 +78,7 @@ What `tests/layering.test.ts` asserts, beyond the allow-table: only `src/feature
 
 It returns an `src/app/container.ts#AppHandle` with the services, the store and the functions `start()` and `dispose()`.
 
-- `start()` applies the persisted input device and scene preset (a stored theme brings its scene along), shows the loader, loads the default avatar (`public/models/avatar.glb` ships in the repository, so the app renders something real with zero setup) and starts the frame loop. An embedding parent page is told after the first `avatar:loaded`. When the file cannot be loaded, the page says so, hides the dock and offers another try. A load that was started earlier never replaces a later one (`src/features/scene-controller.ts#SceneController`).
+- `start()` applies the persisted input device and scene preset (a stored theme brings its scene along), shows the loader, loads the default avatar (`public/models/avatar.glb` ships in the repository, so the app renders something real with zero setup), looks for the clip of the demo, and starts the frame loop. An embedding parent page is told after the first `avatar:loaded`. When the file cannot be loaded, the page says so, hides the dock and offers another try. A load that was started earlier never replaces a later one (`src/features/scene-controller.ts#SceneController`).
 - The frame loop runs three updates in a fixed order: face animation, then the scene (which renders), then scene-preset tweening. Face morphs go first so that the render inside the scene update draws this frame's pose. Every 500 ms it feeds the frame rate to telemetry and to `src/core/adaptive-resolution.ts#AdaptiveResolution`, which adapts the pixel ratio.
 - `dispose()` is idempotent and releases, in this order:
 
@@ -118,12 +118,13 @@ The event surface is small and closed: the keys of `src/app/app-types.ts#AppEven
 | `voice:state` | `VoiceState` (`app-types.ts`) | `conversation-controller.ts` | `last-turn-buffer.ts` |
 | `voice:error` | `VoiceErrorCode` (`types/voice.ts`) | `conversation-controller.ts` | `connection-banner.ts`, `state-chip.ts` |
 | `mic:level` | `number`, 0 to 1 | `conversation-controller.ts` | `state-chip.ts` |
+| `demo:state` | `'off'`, `'loading'` or `'playing'` | `demo-player.ts` | `last-turn-buffer.ts`, `conversation-dock.ts`, `state-chip.ts` |
 | `transcript:user` | `string` | `conversation-controller.ts`, `studio-samples.ts` | `animation-controller.ts`, `compare-controller.ts`, `last-turn-buffer.ts`, `telemetry-controller.ts`, `captions.ts` |
-| `transcript:agent` | `string` | `conversation-controller.ts`, `studio-samples.ts` | `animation-controller.ts`, `last-turn-buffer.ts`, `captions.ts` |
+| `transcript:agent` | `string` | `conversation-controller.ts`, `demo-player.ts`, `studio-samples.ts` | `animation-controller.ts`, `last-turn-buffer.ts`, `captions.ts` |
 | `audio:chunk` | `AudioChunkEvent` (`app-types.ts`) | `speech-output.ts` | `last-turn-buffer.ts`, `telemetry-controller.ts`, `status-pill.ts` |
 | `speech:interruption` | `CutReason` (`app-types.ts`) | `speech-output.ts` | `telemetry-controller.ts`, `captions.ts` |
 | `a2f:stats` | `A2fStatsEvent` (`app-types.ts`) | `studio-samples.ts` | `telemetry-controller.ts`, `a2f-panel.ts` |
-| `toast` | `{ message, type }` | `animation-controller.ts`, `compare-controller.ts`, `studio-samples.ts` | `container.ts` |
+| `toast` | `{ message, type }` | `animation-controller.ts`, `compare-controller.ts`, `demo-player.ts`, `studio-samples.ts` | `container.ts` |
 | `avatar:loaded` | `AvatarLoadedEvent` (`app-types.ts`) | `scene-controller.ts` | `container.ts`, `animation-controller.ts`, `scene-panel.ts` |
 | `avatar:progress` | `{ fraction }` | `scene-controller.ts` | `container.ts` |
 | `avatar:error` | `{ message }` | `scene-controller.ts` | `container.ts` |
@@ -135,6 +136,8 @@ The event surface is small and closed: the keys of `src/app/app-types.ts#AppEven
 <!-- event-catalog:end -->
 
 Three events describe the conversation. `voice:session` is the whole truth for the page: the phase of the call, whose turn it is and whether the microphone is off. It comes only when one of them changes. `voice:state` is its short form with four values for embedding pages; it also says `speaking` for a sample phrase without a call. When a call fails, `voice:session` with `off` comes first and `voice:error` with a code follows in the same task; `src/app/copy.ts` holds the sentence for each code. The visitor reads the state in one place, the chip above the dock (`src/ui/user/state-chip.ts#chipView`), and an error in one place, the banner; toasts are for everything that is not a conversation. `mic:level` moves the bar in the chip while the visitor can speak (`src/audio/mic-level.ts#MicMeter`).
+
+`demo:state` describes the recorded demo (`src/features/demo-player.ts#DemoPlayer`). `ConversationController` owns the player, because a conversation ends the demo. The first `off` comes when the clip has been found (`src/audio/demo-clip.ts#loadDemoScript`); without a clip the event never comes, and the page offers no demo.
 
 Two events describe the sound. `speech:interruption` means that queued sound was cut before it had been heard; it comes once per cut and never when everything was heard. `audio:chunk` comes for sound with letters, but not for a replay by Compare.
 

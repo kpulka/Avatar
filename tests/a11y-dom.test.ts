@@ -220,7 +220,7 @@ describe('SVG icons', () => {
     const fixture = createUiFixture();
     createConversationDock().mount(fixture.ctx);
     const buttons = [...fixture.host.querySelectorAll<HTMLButtonElement>('.dock-btn')];
-    expect(buttons).toHaveLength(3);
+    expect(buttons).toHaveLength(4);
     for (const button of buttons) {
       expect(button.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
       expect(button.querySelector('.btn-label')?.textContent).toBeTruthy();
@@ -235,8 +235,13 @@ describe('SVG icons', () => {
   it('every state of every dock button: the accessible name begins with the visible text', () => {
     const fixture = createUiFixture();
     createConversationDock().mount(fixture.ctx);
-    for (const state of [session({ phase: 'off' }), session(), session({ muted: true })]) {
-      fixture.events.emit('voice:session', state);
+    for (const change of [
+      () => fixture.events.emit('demo:state', 'off'),
+      () => fixture.events.emit('demo:state', 'playing'),
+      () => fixture.events.emit('voice:session', session()),
+      () => fixture.events.emit('voice:session', session({ muted: true })),
+    ]) {
+      change();
       for (const button of fixture.host.querySelectorAll('.dock-btn')) {
         expect(button.getAttribute('aria-label')).toMatch(new RegExp(`^${button.querySelector('.btn-label')?.textContent}`));
       }

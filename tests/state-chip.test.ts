@@ -46,6 +46,21 @@ describe('state chip', () => {
     expect(part('meter').classList.contains('hidden')).toBe(!meter);
   });
 
+  it('the demo has a name of its own while it loads and plays', () => {
+    expect(chipView(session({ phase: 'off' }), true)).toEqual({ state: 'demo', label: t('status.demo'), hint: '', meter: false });
+    expect(chipView(session({ phase: 'mic-prompt' }), true).state).toBe('mic-prompt'); // a call counts more
+
+    const { events, root } = mount();
+    events.emit('demo:state', 'off');
+    expect(root.dataset.state).toBe('off');
+    events.emit('demo:state', 'loading');
+    expect(root.dataset.state).toBe('demo');
+    events.emit('demo:state', 'playing');
+    expect(root.dataset.state).toBe('demo');
+    events.emit('demo:state', 'off');
+    expect(root.dataset.state).toBe('off');
+  });
+
   it('is in the page before the first text, with one polite status region', () => {
     const { root, part } = mount();
     expect(root.dataset.state).toBe('off');

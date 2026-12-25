@@ -1,6 +1,7 @@
 /**
  * ConversationController: puts `VoiceSession` into the app. It translates the session into bus events and into
  * messages for an embedding page, and it opens the microphone. It decides nothing about the conversation itself.
+ * It also owns the recorded demo, because a conversation ends the demo and a demo never begins during a conversation.
  */
 import { micErrorCode, type MicCapture } from '../audio/mic-capture';
 import { MicMeter } from '../audio/mic-level';
@@ -9,6 +10,7 @@ import type { TypedEventBus } from '../app/events';
 import type { AppEvents, ConversationService, VoiceState } from '../app/app-types';
 import type { ClientTool, SessionState, VoiceBackend, VoiceErrorCode } from '../types/voice';
 import type { SpeechOutput } from './speech-output';
+import { DemoPlayer } from './demo-player';
 import { VoiceSession } from './voice-session';
 
 export interface ConversationControllerDeps {
@@ -31,6 +33,7 @@ const MIC_RATE = 16_000;
 
 export class ConversationController implements ConversationService {
   private readonly session: VoiceSession;
+  private readonly demo: DemoPlayer;
   private voiceState: VoiceState = 'idle';
   private readonly meter = new MicMeter();
   /** The visitor can speak now, so the level of the microphone is shown. */
@@ -62,6 +65,7 @@ export class ConversationController implements ConversationService {
         embedBridge.notifyTranscript(role, text);
       },
     });
+    this.demo = new DemoPlayer({ output, events, isFree: () => this.session.getState().phase === 'off' });
     mic.onLost = (error) => this.session.fail(micErrorCode(error));
     embedBridge.setCallbacks({
       onConnect: () => void this.start(),
@@ -72,6 +76,7 @@ export class ConversationController implements ConversationService {
   }
 
   public start(): Promise<void> {
+    this.stopDemo();
     if (!this.deps.hasAvatar()) {
       console.warn('[Conversation] Not started: there is no avatar on the stage.');
       return Promise.resolve();
@@ -104,6 +109,19 @@ export class ConversationController implements ConversationService {
     }
   }
 
+  /** Finds out whether a recorded clip exists. */
+  public prepareDemo(): Promise<void> {
+    return this.demo.prepare();
+  }
+
+  public playDemo(): Promise<void> {
+    return this.demo.play();
+  }
+
+  public stopDemo(): void {
+    this.demo.stop();
+  }
+
   public setInputDevice(deviceId: string | null): void {
     this.deps.mic.setDeviceId(deviceId);
   }
@@ -118,6 +136,7 @@ export class ConversationController implements ConversationService {
   }
 
   public dispose(): void {
+    this.stopDemo();
     this.session.stop();
     this.deps.mic.onLost = () => undefined;
     this.deps.embedBridge.setCallbacks({ onConnect: undefined, onDisconnect: undefined, onInterrupt: undefined, onSay: undefined });

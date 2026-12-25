@@ -377,6 +377,7 @@ export function createApp(canvas: HTMLCanvasElement): AppHandle {
       // The stored theme brings its scene along, as switching the theme does; a scene chosen by hand stays.
       scenePresetController.onThemeChange(store.getEffective<'dark' | 'light'>('theme'));
       loadAvatar();
+      void conversationController.prepareDemo();
       rafId = requestAnimationFrame(animate);
       console.debug('Avatar application initialized successfully.');
     },

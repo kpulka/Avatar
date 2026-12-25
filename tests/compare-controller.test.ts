@@ -148,6 +148,17 @@ describe('LastTurnBuffer: where a turn ends', () => {
     expect(marks()).toEqual([2, 3]);
   });
 
+  it('two demos in a row leave one: the state may not change between them', () => {
+    const { events, chunk, marks } = setup();
+    chunk(1);
+    events.emit('demo:state', 'loading');
+    expect(marks()).toEqual([]);
+    chunk(2);
+    events.emit('demo:state', 'playing');
+    events.emit('demo:state', 'off');
+    expect(marks()).toEqual([2]);
+  });
+
   it('text of the visitor empties it', () => {
     const { events, buffer, chunk } = setup();
     chunk(1);

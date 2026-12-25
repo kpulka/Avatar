@@ -28,6 +28,8 @@ export interface UiFixture {
     conversationStop: ReturnType<typeof vi.fn>;
     conversationSkip: ReturnType<typeof vi.fn>;
     conversationToggleMute: ReturnType<typeof vi.fn>;
+    playDemo: ReturnType<typeof vi.fn>;
+    stopDemo: ReturnType<typeof vi.fn>;
     loadDemo: ReturnType<typeof vi.fn>;
     uiModeSet: ReturnType<typeof vi.fn>;
   };
@@ -66,6 +68,8 @@ export function createUiFixture(options: FixtureOptions = {}): UiFixture {
     conversationStop: vi.fn(async () => undefined),
     conversationSkip: vi.fn(),
     conversationToggleMute: vi.fn(),
+    playDemo: vi.fn(async () => undefined),
+    stopDemo: vi.fn(),
     loadDemo: vi.fn(),
     uiModeSet: vi.fn(),
   };
@@ -79,6 +83,8 @@ export function createUiFixture(options: FixtureOptions = {}): UiFixture {
       stop: spies.conversationStop,
       toggleMute: spies.conversationToggleMute,
       hasAgent: () => options.hasAgent ?? true,
+      playDemo: spies.playDemo,
+      stopDemo: spies.stopDemo,
       skip: spies.conversationSkip,
       setInputDevice: vi.fn(),
       listInputDevices: vi.fn(async () => [{ id: 'mic-1', label: 'Mic 1' }]),

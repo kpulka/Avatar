@@ -43,6 +43,21 @@ export function createConversationDock(): PanelDefinition {
       const { conversation } = services;
       let session: AppEvents['voice:session'] = { phase: 'off', turn: 'user', muted: false };
 
+      /** Unknown until the first `demo:state`: only a page with a clip offers the demo. */
+      let demoState: AppEvents['demo:state'] | null = null;
+      /** The demo was started once: from then on the conversation is the next step. */
+      let demoTried = false;
+      const isDemoActive = (): boolean => demoState === 'loading' || demoState === 'playing';
+
+      const demo = dockButton('btn-demo', (event) => {
+        if (event.detail > 1) return; // see below
+        if (isDemoActive()) {
+          conversation.stopDemo();
+          return;
+        }
+        demoTried = true;
+        void conversation.playDemo();
+      });
       const call = dockButton('btn-call', (event) => {
         if (event.detail > 1) return; // the second click of a double click must not end what the first one has started
         if (session.phase === 'off') void conversation.start();
@@ -54,7 +69,7 @@ export function createConversationDock(): PanelDefinition {
       });
       show(skip, { icon: 'stop', label: t('dock.skip'), name: t('dock.skipAria') });
 
-      const buttons = [call, mute, skip];
+      const buttons = [demo, call, mute, skip];
       const root = el(
         'div',
         { className: 'user-dock', role: 'group', ariaLabel: t('dock.regionAria'), attrs: { tabindex: '-1' } },
@@ -68,9 +83,23 @@ export function createConversationDock(): PanelDefinition {
         const isRunning = phase === 'live' || phase === 'reconnecting';
         const focused = document.activeElement; // before anything is hidden: the browser moves the focus later
 
+        const hasAgent = conversation.hasAgent();
+        const isDemoMain = demoState === 'off' && (!demoTried || !hasAgent);
+
+        demo.classList.toggle('hidden', !isOff || demoState === null);
+        demo.classList.toggle('is-primary', isDemoMain);
+        demo.classList.toggle('btn-subtle', !isDemoMain);
+        show(
+          demo,
+          isDemoActive()
+            ? { icon: 'stop', label: t('dock.demoStop'), name: t('dock.demoStop') }
+            : { icon: 'play', label: t('dock.demo'), name: t('dock.demoAria') }
+        );
+
         call.classList.toggle('active', !isOff);
-        call.classList.toggle('is-primary', isOff);
-        call.classList.toggle('hidden', isOff && !conversation.hasAgent());
+        call.classList.toggle('is-primary', isOff && !isDemoMain);
+        call.classList.toggle('btn-subtle', isOff && isDemoMain);
+        call.classList.toggle('hidden', isOff && !hasAgent);
         show(
           call,
           isOff
@@ -102,6 +131,10 @@ export function createConversationDock(): PanelDefinition {
       const unsubs = [
         events.on('voice:session', (next) => {
           session = next;
+          render();
+        }),
+        events.on('demo:state', (state) => {
+          demoState = state;
           render();
         }),
         store.subscribe(render), // the agent id can come and go in the settings

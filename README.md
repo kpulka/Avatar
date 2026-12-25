@@ -19,7 +19,7 @@ npm run dev        # → http://localhost:5310
 Requires **Node.js 20.19 or newer** (ESLint 10 sets that floor; CI runs Node 22).
 
 - **The avatar appears with no setup.** The MetaPerson model is committed in the repo (`public/models/avatar.glb`, 11.9 MB) and loads at startup.
-- **Hear it right away (no agent, no microphone, no backend):** open the studio with `?studio=1` (or press Ctrl+Shift+D), go to the **Animation** tab, and press **▶ Sample speech (EN)**. The sentence is spoken with generated speech-like audio (synthetic tones, not a recorded voice), character-timed lip-sync and captions. **▶ A2F demo (frames)** plays the bundled recording `public/demo/demo-speech.wav` with generated frames.
+- **Hear it right away (no agent, no microphone, no backend):** press **Play demo**. The avatar speaks a short recording (an AI voice, made with ElevenLabs) with captions. For developers: in the Studio (`?studio=1` or Ctrl+Shift+D) **Sample speech (EN)** in the tab **Animation** speaks with generated tones, and **A2F demo (frames)** in the tab **A2F** plays `public/demo/demo-speech.wav` with generated frames.
 - **To talk with it:** in Studio → **Session**, paste the public `agent_id` of an ElevenLabs Conversational AI agent, press **Start conversation** in the dock, and allow microphone access. A `?agent_id=` URL parameter takes priority over the saved value. If neither is set, the app uses the default agent ID bundled in `src/audio/agent-config.ts`.
 - **Presentation mode:** press **H** or **Esc** to hide all UI (press again to bring it back).
 

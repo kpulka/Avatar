@@ -1,6 +1,6 @@
 /**
  * StateChip: the one place that tells the visitor whose turn it is. It stands above the dock and follows
- * `voice:session`. While the visitor can speak, a bar shows that the microphone hears something.
+ * `voice:session` and `demo:state`. While the visitor can speak, a bar shows that the microphone hears something.
  */
 import { PanelContext, PanelDefinition, PanelHandle } from '../studio/panel-registry';
 import { el } from '../shared/dom';
@@ -19,11 +19,11 @@ export interface ChipView {
   meter: boolean;
 }
 
-export function chipView({ phase, turn, muted }: AppEvents['voice:session']): ChipView {
+export function chipView({ phase, turn, muted }: AppEvents['voice:session'], demoActive = false): ChipView {
   const view = (state: string, label = '', hint = '', meter = false): ChipView => ({ state, label, hint, meter });
   switch (phase) {
     case 'off':
-      return view('off');
+      return demoActive ? view('demo', t('status.demo')) : view('off');
     case 'mic-prompt':
       return view('mic-prompt', t('status.micPrompt'));
     case 'connecting':
@@ -70,10 +70,11 @@ export function createStateChip(): PanelDefinition {
       };
 
       let session: AppEvents['voice:session'] = { phase: 'off', turn: 'user', muted: false };
+      let demoActive = false;
       let endedTimer: number | undefined;
       const render = (): void => {
         window.clearTimeout(endedTimer);
-        show(chipView(session));
+        show(chipView(session, demoActive));
       };
 
       const unsubs = [
@@ -84,6 +85,10 @@ export function createStateChip(): PanelDefinition {
           if (!hasEnded) return;
           show({ state: 'ended', label: t('status.ended'), hint: '', meter: false });
           endedTimer = window.setTimeout(render, ENDED_MS);
+        }),
+        events.on('demo:state', (state) => {
+          demoActive = state !== 'off';
+          render();
         }),
         events.on('voice:error', render), // the banner says why, so "ended" would be one message too many
         events.on('mic:level', (value) => {

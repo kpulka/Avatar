@@ -153,7 +153,7 @@ describe('conversation feedback hygiene and recovery (15-05)', () => {
       const label = (name: string): string => button(name).querySelector('.btn-label')?.textContent ?? '';
       /** Labels of the visible buttons; `*` is the main one, `-` one without effect. */
       const shown = (): string[] =>
-        ['call', 'mute', 'skip']
+        ['demo', 'call', 'mute', 'skip']
           .filter((name) => !button(name).classList.contains('hidden'))
           .map((name) => {
             const mark = button(name).classList.contains('is-primary') ? '*' : '';
@@ -178,6 +178,44 @@ describe('conversation feedback hygiene and recovery (15-05)', () => {
       expect(button('call').classList.contains('active')).toBe(buttons[0] === 'End');
       expect(button('call').getAttribute('aria-label')).toBe(buttons[0] === 'End' ? t('dock.endAria') : t('dock.start'));
       expect(button('mute').hasAttribute('aria-pressed')).toBe(false); // the name says it
+    });
+
+    it('demo: which buttons are there and which one is the main one', () => {
+      const { events, shown, button, spies } = dock();
+      expect(shown()).toEqual(['Start conversation*']); // no clip
+      events.emit('demo:state', 'off');
+      expect(shown()).toEqual(['Play demo*', 'Start conversation']);
+      expect(button('demo').getAttribute('aria-label')).toBe(t('dock.demoAria'));
+      expect(button('call').classList.contains('btn-subtle')).toBe(true);
+      expect(button('demo').classList.contains('btn-subtle')).toBe(false);
+
+      button('demo').click();
+      expect(spies.playDemo).toHaveBeenCalledTimes(1);
+      for (const state of ['loading', 'playing'] as const) {
+        events.emit('demo:state', state);
+        expect(shown()).toEqual(['Stop demo', 'Start conversation*']);
+        expect(button('demo').classList.contains('btn-subtle')).toBe(true);
+      }
+      button('demo').dispatchEvent(new MouseEvent('click', { detail: 2 }));
+      expect(spies.stopDemo).not.toHaveBeenCalled(); // the second click of a double click
+      button('demo').click();
+      expect(spies.stopDemo).toHaveBeenCalledTimes(1);
+
+      events.emit('demo:state', 'off');
+      expect(shown()).toEqual(['Play demo', 'Start conversation*']); // it was heard, now the conversation is next
+      events.emit('voice:session', session());
+      expect(shown()).toEqual(['End', 'Mute', 'Skip-']);
+    });
+
+    it('demo without an agent: Play demo stays the main button', () => {
+      const { events, shown, button } = dock({ hasAgent: false });
+      events.emit('demo:state', 'off');
+      expect(shown()).toEqual(['Play demo*']);
+      button('demo').click();
+      events.emit('demo:state', 'loading');
+      expect(shown()).toEqual(['Stop demo']);
+      events.emit('demo:state', 'off');
+      expect(shown()).toEqual(['Play demo*']);
     });
 
     it('is one named group', () => {
