@@ -51,7 +51,7 @@ export function createConnectionBanner(): PanelDefinition {
         lastPhase = 'off';
         title.textContent = wasRunning ? t('errors.connection.stoppedTitle') : t('errors.connection.title');
         retry.textContent = wasRunning ? t('errors.connection.startAgain') : t('panel.retry');
-        message.textContent = t(REASON[code]);
+        message.textContent = t(REASON[code], { button: retry.textContent ?? '' });
         root.classList.remove('hidden');
       });
       const unsubState = events.on('voice:session', ({ phase }) => {

@@ -67,6 +67,9 @@ export class ConversationController implements ConversationService {
     });
     this.demo = new DemoPlayer({ output, events, isFree: () => this.session.getState().phase === 'off' });
     mic.onLost = (error) => this.session.fail(micErrorCode(error));
+    mic.onDropped = () => {
+      if (this.isHearing) this.clearLevel(); // the bar would stand at its last value until the new one is open
+    };
     embedBridge.setCallbacks({
       onConnect: () => void this.start(),
       onDisconnect: () => void this.stop(),
@@ -139,6 +142,7 @@ export class ConversationController implements ConversationService {
     this.stopDemo();
     this.session.stop();
     this.deps.mic.onLost = () => undefined;
+    this.deps.mic.onDropped = () => undefined;
     this.deps.embedBridge.setCallbacks({ onConnect: undefined, onDisconnect: undefined, onInterrupt: undefined, onSay: undefined });
   }
 
@@ -151,7 +155,10 @@ export class ConversationController implements ConversationService {
     const isHearing = phase === 'live' && turn === 'user' && !muted;
     if (isHearing === this.isHearing) return;
     this.isHearing = isHearing;
-    if (isHearing) return;
+    if (!isHearing) this.clearLevel();
+  }
+
+  private clearLevel(): void {
     this.meter.reset();
     this.deps.events.emit('mic:level', 0);
   }

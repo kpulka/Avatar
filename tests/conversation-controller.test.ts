@@ -26,6 +26,7 @@ function app(options: { avatar?: boolean; agent?: boolean; micError?: string } =
   } satisfies VoiceBackend;
   const mic = {
     onLost: (_error: unknown): void => undefined,
+    onDropped: (): void => undefined,
     setMuted: vi.fn(),
     start: vi.fn(async (_onPcm: (pcm: Int16Array) => void) => {
       if (options.micError) throw Object.assign(new Error('x'), { name: options.micError });
@@ -125,6 +126,20 @@ describe('ConversationController', () => {
     speak();
     expect(levels).toEqual([1, 1, 0, 0, 1, 0]);
     expect(a.backend.sendMic).toHaveBeenCalled(); // the meter only listens
+  });
+
+  // R10
+  it('mic:level is 0 as soon as the microphone is lost, while another one is opened', async () => {
+    const a = app();
+    const levels: number[] = [];
+    a.events.on('mic:level', (level) => levels.push(level));
+    void a.controller.start();
+    await flush();
+    a.server().ready();
+    for (let i = 0; i < 4; i++) a.mic.start.mock.calls[0]?.[0](new Int16Array(400).fill(5828));
+    expect(levels.at(-1)).toBeGreaterThan(0);
+    a.mic.onDropped();
+    expect(levels.at(-1)).toBe(0);
   });
 
   it('voice:state follows the session, only when it changes', async () => {

@@ -98,7 +98,7 @@ describe('conversation feedback hygiene and recovery (15-05)', () => {
     ] as const) {
       fixture.events.emit('voice:error', code);
       expect(banner.classList.contains('hidden')).toBe(false);
-      expect(banner.textContent).toContain(t(slot));
+      expect(banner.textContent).toContain(t(slot, { button: t('panel.retry') }));
     }
     expect(title()).toBe(t('errors.connection.title'));
     expect(button.textContent).toBe(t('panel.retry'));
@@ -131,6 +131,18 @@ describe('conversation feedback hygiene and recovery (15-05)', () => {
     expect(read()).toEqual(wasRunning ? [t('errors.connection.stoppedTitle'), t('errors.connection.startAgain')] : notStarted);
     fixture.events.emit('voice:error', 'rejected'); // the next error belongs to a new try
     expect(read()).toEqual(notStarted);
+  });
+
+  // R11
+  it.each(['mic-denied', 'mic-missing'] as const)('connection banner: "%s" names the button that is there', (code) => {
+    const fixture = createUiFixture();
+    createConnectionBanner().mount(fixture.ctx);
+    const read = (part: string): string => fixture.host.querySelector(`.conn-error ${part}`)?.textContent ?? '';
+    for (const phase of ['off', 'live'] as const) {
+      fixture.events.emit('voice:session', session({ phase }));
+      fixture.events.emit('voice:error', code);
+      expect(read('.conn-error-body')).toContain(`press ${read('button')}.`);
+    }
   });
 
   it('connection banner: when it goes away with the focus inside, the dock gets the focus', () => {

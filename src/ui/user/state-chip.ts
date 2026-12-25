@@ -87,6 +87,7 @@ export function createStateChip(): PanelDefinition {
           endedTimer = window.setTimeout(render, ENDED_MS);
         }),
         events.on('demo:state', (state) => {
+          if (demoActive === (state !== 'off')) return; // nothing to show, and "Conversation ended" may be up
           demoActive = state !== 'off';
           render();
         }),
