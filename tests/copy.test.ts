@@ -164,7 +164,6 @@ const PHASE15_SLOTS = [
   'poc.interrupt1',
   'poc.interrupt2',
   'poc.done',
-  'poc.transcriptUser',
   'compare.failedToast',
   'compare.a2fDownToast',
   'studio.title',

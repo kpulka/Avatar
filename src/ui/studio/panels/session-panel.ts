@@ -1,10 +1,58 @@
 /**
  * "Session" panel (Phase 11, 11-04): agent, volume, telemetry, settings locks,
- * profile export/import, PoC stress. Microphone device selection lives in user settings (11-06).
+ * profile export/import, the test of interruptions, the recorder of a call. Microphone device selection lives in user settings (11-06).
  */
 import { PanelContext, PanelDefinition, PanelHandle } from '../panel-registry';
 import { el, uid } from '../../shared/dom';
 import { t } from '../../../app/copy';
+import type { RecorderService } from '../../../app/app-types';
+
+function saveFile(content: Blob, name: string): void {
+  const link = el('a', { attrs: { download: name } });
+  link.href = URL.createObjectURL(content);
+  link.click();
+  URL.revokeObjectURL(link.href);
+}
+
+/** The switch, the state and the button of the recorder. */
+function createRecorderSection(recorder: RecorderService, onError: (error: Error) => void): PanelHandle & { root: HTMLElement } {
+  const record = el('input', { type: 'checkbox' });
+  record.addEventListener('change', () => recorder.setArmed(record.checked));
+  const noSound = el('input', { type: 'checkbox' });
+  noSound.addEventListener('change', () => recorder.setLeaveOutSound(noSound.checked));
+  const status = el('strong', { role: 'status' });
+  const save = el('button', { className: 'btn btn-small btn-secondary', type: 'button', text: t('session.recordSave') });
+  save.addEventListener('click', () => {
+    const file = recorder.getFile();
+    if (!file) return;
+    try {
+      saveFile(file, file.name);
+    } catch (error) {
+      onError(error as Error);
+    }
+  });
+  const render = (): void => {
+    const { phase, leaveOutSound, hasFile, limit } = recorder.getState();
+    record.checked = phase !== 'off';
+    noSound.checked = leaveOutSound;
+    noSound.disabled = phase === 'recording';
+    save.disabled = !hasFile;
+    if (phase === 'recording') status.textContent = t('session.recordRunning');
+    else if (phase === 'armed') status.textContent = t('session.recordArmed');
+    else if (limit) status.textContent = t(limit === 'time' ? 'session.recordLimitTime' : 'session.recordLimitSize');
+    else status.textContent = t(hasFile ? 'session.recordReady' : 'session.recordOff');
+  };
+  render();
+  const root = el('div', { className: 'drawer-section' }, [
+    el('span', { className: 'section-title', text: t('session.recorderTitle') }),
+    el('p', { className: 'drawer-subtitle', text: t('session.recorderNotice') }),
+    el('label', { className: 'engine-toggle' }, [record, el('span', { text: t('session.recordNext') })]),
+    el('label', { className: 'engine-toggle' }, [noSound, el('span', { text: t('session.recordNoSound') })]),
+    status,
+    save,
+  ]);
+  return { root, destroy: recorder.onChange(render) };
+}
 
 /** `reload` is injected in tests. */
 export function createSessionPanel({ reload = () => window.location.reload() }: { reload?: () => void } = {}): PanelDefinition {
@@ -100,10 +148,7 @@ export function createSessionPanel({ reload = () => window.location.reload() }: 
         const json = store.exportProfile();
         try {
           const blob = new Blob([json], { type: 'application/json' });
-          const link = el('a', { attrs: { download: 'avatar-profile.json' } });
-          link.href = URL.createObjectURL(blob);
-          link.click();
-          URL.revokeObjectURL(link.href);
+          saveFile(blob, 'avatar-profile.json');
           ui.toast.show(t('session.exported'), 'success');
         } catch (error) {
           ui.toast.show(t('session.exportFailed', { message: (error as Error).message }), 'error');
@@ -142,6 +187,10 @@ export function createSessionPanel({ reload = () => window.location.reload() }: 
         void services.samples.stress();
       });
 
+      const recorderSection =
+        services.recorder &&
+        createRecorderSection(services.recorder, ({ message }) => ui.toast.show(t('session.exportFailed', { message }), 'error'));
+
       root.append(
         el('div', { className: 'drawer-section' }, [
           el('label', { className: 'section-title', text: t('session.agentTitle'), attrs: { for: agentInput.id } }),
@@ -159,6 +208,7 @@ export function createSessionPanel({ reload = () => window.location.reload() }: 
           telemetryGrid,
           stressButton,
         ]),
+        ...(recorderSection ? [recorderSection.root] : []),
         el('div', { className: 'drawer-section' }, [
           el('span', { className: 'section-title', text: t('session.locksTitle') }),
           locksSection,
@@ -174,6 +224,7 @@ export function createSessionPanel({ reload = () => window.location.reload() }: 
       return {
         destroy(): void {
           window.clearInterval(telemetryTimer);
+          recorderSection?.destroy();
           root.remove();
         },
       };

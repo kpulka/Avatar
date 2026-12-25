@@ -184,6 +184,48 @@ After an interruption chunks of the old answer can still arrive. `VoiceSession` 
 | the "Skip" button | the sound stops. A skip begins when the end of the answer was not seen yet; otherwise the next answer plays at once |
 | the end of the call | a skip ends |
 
+### Recording a call
+
+The rules above follow the documents and a scripted server. One recorded call of the real agent can test them. The recorder (`src/audio/session-recorder.ts`) is in the Studio, tab "Session": switch on "Record the next conversation", talk, press "Save recording". It is off after every start of the page, and it is missing in the public build and inside a frame. It stops after 30 minutes or 50 MB. Nothing is sent anywhere.
+
+The file is JSON Lines. The first line is the header:
+
+```jsonc
+{ "format": "avatar-session", "version": 1,
+  "startedAt": "2026-12",      // year and month only: the exact time would lead to the visitor in the history of the service
+  "client": "avatar-webgl",
+  "agentSound": "left-out" }   // or "kept"
+```
+
+Every other line has `t` (milliseconds since the call began, one clock for all connections), `n` (number of the connection, from 1) and `dir`:
+
+| `dir` | Fields | Meaning |
+| :--- | :--- | :--- |
+| `in` | `msg` | a message of the server, cleaned as described below |
+| `out` | `type`, `bytes` | a message of the client: its type and its size, nothing else. The sound of the microphone does not even reach the recorder |
+| `socket` | `event`: `connecting`, `open`, `error`, `close` (`code`, `reason`) or `end` (`by`) | the steps of the connection. `reason` is a kind: `none`, `limit`, `refused`, `timeout`, `other`. `by`: `agent`, `rejected`, `unreachable`, or `page` when the visitor or a limit of the app has ended the call |
+| `recorder` | `event`: `stopped`, `reason`: `switch`, `time` or `size` | the recording has ended before the call |
+
+What is kept of a message:
+
+* **Known fields** as they came: the texts, event ids, letters and their times, the audio formats, the markers. The list is `src/audio/session-recorder.ts#MESSAGE`.
+* **Everything else**, also the arguments of a tool, only as type and length: `{ "left_out": "string", "length": 12 }`. The name of the field stays, so a new field is noticed. A field that is worth more gets a place in the list.
+* **The sound of the agent** as `{ "left_out": "sound", "bytes": 16000, "format": "pcm_16000" }`, or as base64 when "Leave out the sound of the agent" is off.
+* **Ids of the agent, the conversation and a tool call, addresses with parameters and everything that looks like a key** become `REDACTED`, also inside a text. In the letters they become `*`, because each letter has its time.
+
+The filter does not know names, phone numbers or a key whose letters are spread over two chunks. **Read the file before you give it to anybody.** `.gitignore` leaves out `*.avatar-session.jsonl`; only recordings of the scripted agent are committed.
+
+`tests/helpers/session-player.ts` plays a file: a false socket gives the messages, at their times, to the real client. `tests/session-replay.test.ts` proves that the same events come out. Without the sound the player uses silence of the same length: times, borders of answers, texts and states are the same; only the sound and the mouth values that follow its loudness differ. "Skip" and "Mute" are not in the file, because the server never hears of them.
+
+**What the first recording of the real agent must answer:**
+
+1. How long is a chunk, and how fast do the chunks come?
+2. How well do the times of the letters fit the sound of each chunk?
+3. Do the letters hold the written or the spoken form ("$5" or "five dollars")? Is `normalized_alignment` there?
+4. What does `event_id` mean: which ids belong to one answer?
+5. Do `vad_score` and `is_final` come?
+6. How long does it take from the last word of the visitor to the first sound?
+
 ### set_emotion
 
 The agent can choose the expression of the avatar with the client tool `set_emotion` (`src/features/client-tools.ts`).

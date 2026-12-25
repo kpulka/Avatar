@@ -237,6 +237,24 @@ describe('createApp (container smoke, jsdom)', () => {
     expect(document.querySelectorAll('.studio-left-toggle')).toHaveLength(2);
   });
 
+  it('offers the recorder of a call, but not in the public build and not inside a frame', () => {
+    const offers = (): boolean => {
+      const app = createApp(setupDom());
+      app.shell.openTab('session');
+      const isThere = app.services.recorder !== null;
+      expect(document.querySelector('.panel-session')?.textContent.includes('Save recording')).toBe(isThere);
+      app.dispose();
+      return isThere;
+    };
+    expect(offers()).toBe(true);
+    vi.stubEnv('VITE_PUBLIC_DEMO', '1');
+    expect(offers()).toBe(false);
+    vi.unstubAllEnvs();
+    const self = vi.spyOn(window, 'self', 'get').mockReturnValue({} as typeof window);
+    expect(offers()).toBe(false);
+    self.mockRestore();
+  });
+
   it('the user layer has no comparison panel and asks no server at start', async () => {
     const request = vi.fn((_address: string) => Promise.reject(new TypeError('network')));
     vi.stubGlobal('fetch', request);

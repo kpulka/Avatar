@@ -8,6 +8,7 @@
 import type * as THREE from 'three';
 import { AnimationMode, CharAlignment, FaceDriver, FramesClip } from '../types/avatar';
 import { CalibrationPresetName, CalibrationProfile } from '../lipsync/calibration';
+import type { RecorderState } from '../audio/session-recorder';
 import { VisemeOverrideMap } from '../lipsync/viseme-overrides';
 import type { LipSyncEngine } from '../lipsync/lipsync-engine';
 import type { SessionState, VoiceErrorCode } from '../types/voice';
@@ -137,6 +138,16 @@ export interface StudioSamplesService {
   stress(): Promise<void>;
 }
 
+/** Writes down one call for tests. The file stays in the memory of the page until it is saved. */
+export interface RecorderService {
+  getState(): Readonly<RecorderState>;
+  onChange(listener: (state: Readonly<RecorderState>) => void): () => void;
+  /** On: the next call is recorded. Off: also a recording that runs stops at once. */
+  setArmed(on: boolean): void;
+  setLeaveOutSound(on: boolean): void;
+  getFile(): File | null;
+}
+
 export interface CompareService {
   run(options?: { blind?: boolean }): Promise<boolean>;
   /** Safe at any time: it ends only a running comparison. */
@@ -199,6 +210,8 @@ export interface AppServices {
   lastTurn: LastTurnService;
   scenePresets: ScenePresetService;
   uiMode: UiModeService;
+  /** Null in the public build and inside a frame: nobody records the visitors of somebody else's page. */
+  recorder: RecorderService | null;
 }
 
 export type { FramesClip };

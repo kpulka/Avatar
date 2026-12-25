@@ -28,6 +28,22 @@ export interface WssClientCallbacks {
   onMetadata?: (meta: { outputFormat?: string; inputFormat?: string }) => void;
 }
 
+/**
+ * Listens at the socket of one call. It never gets what goes out, only type and size: the sound of the microphone
+ * cannot reach it.
+ */
+export interface WireTap {
+  connecting(): void;
+  opened(): void;
+  failed(): void;
+  /** The message as it came, before anybody has read it. */
+  received(data: unknown): void;
+  sent(type: string, bytes: number): void;
+  closed(code: number, reason: string): void;
+  /** The call is over. `page`: this side has ended it, for the visitor or because of a limit. */
+  ended(by: EndReason | 'page'): void;
+}
+
 export class RawWssClient {
   private ws: WebSocket | null = null;
   private agentId: string;
@@ -41,7 +57,11 @@ export class RawWssClient {
   /** When the present connection received its metadata, or null before that. */
   private liveSinceMs: number | null = null;
 
-  constructor(agentId = DEFAULT_AGENT_CONFIG.agentId, callbacks: WssClientCallbacks = {}) {
+  constructor(
+    agentId = DEFAULT_AGENT_CONFIG.agentId,
+    callbacks: WssClientCallbacks = {},
+    private readonly tap?: WireTap
+  ) {
     this.agentId = agentId;
     this.callbacks = callbacks;
   }
@@ -68,6 +88,7 @@ export class RawWssClient {
   /** Opens the next connection of the present call. */
   private open(): void {
     this.liveSinceMs = null;
+    this.tap?.connecting();
     this.setState(this.reconnectAttempts > 0 ? 'reconnecting' : 'connecting');
 
     try {
@@ -82,12 +103,14 @@ export class RawWssClient {
   private bindSocketEvents(socket: WebSocket): void {
     socket.onopen = () => {
       if (this.ws !== socket) return;
+      this.tap?.opened();
       this.setState('connected');
       this.sendJson({ type: 'conversation_initiation_client_data' });
     };
 
     socket.onmessage = (event: MessageEvent) => {
       if (this.ws !== socket) return;
+      this.tap?.received(event.data);
       let msg: ServerToClientMsg;
       try {
         msg = JSON.parse(event.data as string) as ServerToClientMsg;
@@ -104,6 +127,7 @@ export class RawWssClient {
 
     socket.onerror = (e) => {
       if (this.ws !== socket) return;
+      this.tap?.failed();
       this.lastSocketError =
         typeof ErrorEvent !== 'undefined' && e instanceof ErrorEvent && e.message ? e.message.slice(0, 200) : 'WebSocket connection error';
       console.warn('[RawWssClient] WebSocket error event:', e);
@@ -112,12 +136,14 @@ export class RawWssClient {
     socket.onclose = (event: CloseEvent) => {
       if (this.ws !== socket) return;
       this.ws = null;
+      this.tap?.closed(event.code, event.reason);
       if (this.intentionalClose) {
         this.setState('disconnected');
         return;
       }
       // The agent has ended the call. A reconnect would be a new conversation that the owner pays for.
       if (event.code === 1000 && this.liveSinceMs !== null) {
+        this.tap?.ended('agent');
         this.setState('disconnected');
         this.callbacks.onEnded?.('agent');
         return;
@@ -240,6 +266,7 @@ export class RawWssClient {
   }
 
   public disconnect(): void {
+    if (this.state !== 'disconnected') this.tap?.ended('page');
     this.intentionalClose = true;
     this.reconnectAttempts = 0;
     this.lastSocketError = null;
@@ -271,6 +298,7 @@ export class RawWssClient {
   }
 
   private handleSocketFailure(err: Error): void {
+    this.tap?.failed();
     this.lastSocketError = err.message.slice(0, 200);
     console.error('[RawWssClient] Socket connection error:', err);
     if (!this.intentionalClose) {
@@ -283,13 +311,16 @@ export class RawWssClient {
   private fail(reason: EndReason, message: string): void {
     console.error(`[RawWssClient] ${message}`);
     this.clearReconnectTimer();
+    this.tap?.ended(reason);
     this.setState('disconnected');
     this.callbacks.onEnded?.(reason);
   }
 
   private sendJson(msg: ClientToServerMsg): void {
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-      this.ws.send(JSON.stringify(msg));
+      const text = JSON.stringify(msg);
+      this.ws.send(text);
+      this.tap?.sent('type' in msg ? msg.type : 'user_audio_chunk', text.length);
     }
   }
 
