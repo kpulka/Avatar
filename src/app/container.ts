@@ -10,6 +10,7 @@ import { StudioLighting } from '../scene/lighting';
 import { EnvironmentManager } from '../scene/environment';
 import { MetaPersonLoader } from '../avatar/meta-person-loader';
 import { AudioEngine } from '../audio/audio-engine';
+import { createAudibleClock } from '../audio/audible-clock';
 import { ElevenLabsBackend } from '../audio/elevenlabs-backend';
 import { MicCapture } from '../audio/mic-capture';
 import { resolveAgentId } from '../audio/agent-config';
@@ -26,6 +27,7 @@ import { attachLegacyBridge } from './store/legacy-bridge';
 import { createUiMode, isEditableTarget } from './ui-mode';
 import { ConversationController } from '../features/conversation-controller';
 import { AnimationController } from '../features/animation-controller';
+import { CaptionTimeline } from '../features/caption-timeline';
 import { setEmotionTool } from '../features/client-tools';
 import { SpeechOutput } from '../features/speech-output';
 import { StudioSamples } from '../features/studio-samples';
@@ -165,6 +167,7 @@ export function createApp(canvas: HTMLCanvasElement): AppHandle {
     events,
     onSounding: () => conversationController.onSounding(),
   });
+  const captionTimeline = new CaptionTimeline(events, createAudibleClock(audioEngine.ctx));
   const samples = new StudioSamples({
     output: speechOutput,
     events,
@@ -367,6 +370,7 @@ export function createApp(canvas: HTMLCanvasElement): AppHandle {
 
     // Face morphs first, so renderer.render (inside sceneController.update) draws this frame's pose.
     animationController.update(dt);
+    captionTimeline.update();
     sceneController.update(dt, timestamp);
     scenePresetController.update(dt);
 
@@ -432,6 +436,7 @@ export function createApp(canvas: HTMLCanvasElement): AppHandle {
       lastTurnBuffer.dispose();
       scenePresetController.dispose();
       animationController.dispose();
+      captionTimeline.dispose();
       telemetryController.dispose();
       toast.destroy();
       loaderUi.destroy();

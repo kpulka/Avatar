@@ -295,8 +295,8 @@ describe('conversation feedback hygiene and recovery (15-05)', () => {
     createCaptions().mount(fixture.ctx);
     fixture.events.emit('speech:interruption', 'user_interrupted');
     expect(fixture.host.querySelector('.agent-line')?.classList.contains('caption-flash')).toBe(true);
-    fixture.events.emit('transcript:agent', 'corrected');
-    expect(fixture.host.querySelector('.agent-line .transcript-text')?.textContent).toBe('corrected');
+    fixture.events.emit('caption:line', { text: 'what was heard', spokenChars: 14 });
+    expect(fixture.host.querySelector('.agent-line .transcript-text')?.textContent).toBe('what was heard');
   });
 
   it('session panel: no dead mic control and no stale copy; points to user settings', () => {

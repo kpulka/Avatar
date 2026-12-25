@@ -66,6 +66,8 @@ export interface AppEvents {
   'transcript:user': string;
   'transcript:agent': string;
   'audio:chunk': AudioChunkEvent;
+  /** The answer as far as it has arrived, and the end of the last word that has begun. `null`: nothing is shown any more. */
+  'caption:line': { text: string; spokenChars: number } | null;
   /** Queued sound was cut before it had been heard. Only `SpeechOutput` emits it, once per cut. */
   'speech:interruption': CutReason;
   'a2f:stats': A2fStatsEvent;

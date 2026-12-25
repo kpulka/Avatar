@@ -58,7 +58,7 @@ describe('live regions (UIX-04)', () => {
     createStateChip().mount(fixture.ctx);
     createComparePanel().mount(fixture.ctx);
     const live = (selector: string): string | null | undefined => fixture.host.querySelector(selector)?.getAttribute('aria-live');
-    expect(live('.cinema-captions')).toBe('polite');
+    expect(live('[role="log"]')).toBe('polite');
     expect(live('.chip-label')).toBe('polite');
     expect(live('.lipsync-chip')).toBe('polite');
     expect(live('.algo-status')).toBe('polite');

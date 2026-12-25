@@ -106,7 +106,7 @@ describe('live regions', () => {
   it('captions are a polite log region with an accessible name', () => {
     const fixture = createUiFixture();
     createCaptions().mount(fixture.ctx);
-    const region = fixture.host.querySelector('.cinema-captions') as HTMLElement;
+    const region = fixture.host.querySelector('[role="log"]') as HTMLElement;
     expect(region.getAttribute('role')).toBe('log');
     expect(region.getAttribute('aria-live')).toBe('polite');
     expect(region.getAttribute('aria-label')).toBeTruthy();
