@@ -8,7 +8,8 @@ import { t } from '../../../app/copy';
 
 const LOCK_KEYS = ['volume', 'theme', 'scenePreset', 'animationSource', 'uiMode'];
 
-export function createSessionPanel(): PanelDefinition {
+/** `reload` is injected in tests. */
+export function createSessionPanel({ reload = () => window.location.reload() }: { reload?: () => void } = {}): PanelDefinition {
   return {
     id: 'session',
     title: t('panel.title.session'),
@@ -119,6 +120,8 @@ export function createSessionPanel(): PanelDefinition {
           const result = store.importProfile(text);
           if (result.ok) {
             ui.toast.show(t('session.imported'), 'success');
+            // The face, the panels and the lip-sync engine copy the settings when the page starts.
+            reload();
           } else {
             ui.toast.show(result.error ?? t('session.importRejected'), 'error');
           }
