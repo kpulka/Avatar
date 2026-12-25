@@ -51,15 +51,15 @@ Every TypeScript module under `src/` belongs to one layer. The dependency direct
 | `app-contracts` | `src/app/` contract modules: `app-types`, `events`, `ui-mode`, `copy`, `safe-url`, `store/*` | `types`, `audio`, `lipsync` |
 | `features` | `src/features/`: one controller per concern | `types`, `core`, `scene`, `prod`, `realism`, `avatar`, `audio`, `lipsync`, `app-contracts` |
 | `ui` | `src/ui/`: user layer, studio shell and panels, shared widgets | `types`, `scene`, `lipsync`, `app-contracts` |
-| `app-root` | `src/app/container.ts`: the composition root | `types`, `core`, `scene`, `prod`, `realism`, `avatar`, `audio`, `lipsync`, `app-contracts`, `features`, `ui` |
+| `app-root` | `src/app/container.ts`: the composition root, and its parts `scope`, `presentation-mode`, `avatar-messages`, `frame-loop` | `types`, `core`, `scene`, `prod`, `realism`, `avatar`, `audio`, `lipsync`, `app-contracts`, `features`, `ui` |
 | `entry` | `src/main.ts` | `app-root`, `ui` |
 <!-- layer-table:end -->
 
 Three structural facts make the table work:
 
-- **`app/` is two roles, classified per module.** `features/` and `ui/` import only the contract modules of `app/`; `container.ts` imports `features/` and `ui/` back. A directory-level rule would call that a cycle. So the gate classifies every file under `app/` in `tests/layering-rules.ts#MODULE_RULES`: `container.ts` is importable by `main.ts` only (`importableBy`), and a new file under `app/` fails the gate until it is classified.
+- **`app/` is two roles, classified per module.** `features/` and `ui/` import only the contract modules of `app/`; `container.ts` imports `features/` and `ui/` back. A directory-level rule would call that a cycle. So the gate classifies every file under `app/` in `tests/layering-rules.ts#MODULE_RULES`: `container.ts` is importable by `main.ts` only (`importableBy`), its parts by the composition root only, and a new file under `app/` fails the gate until it is classified.
 - **`ui/` never imports `features/`.** Panels receive an `AppServices` object by injection (`src/ui/studio/panel-registry.ts#PanelContext`), so presentation stays testable with plain fakes. The gate asserts zero edges, and one edge crosses sideways on purpose: `src/ui/studio/panels/scene-panel.ts` imports `src/scene/skin-shader.ts`, so the subsurface-scattering toggle reaches that module's state directly rather than through a service.
-- **Shared animation constants live in `realism/`.** `ANIM_DEFAULTS` and `clamp01` (`src/realism/anim-config.ts`) and the allocation probe (`src/realism/alloc-probe.ts`) are used by `realism/`, `lipsync/` and the container. In `lipsync/` they would make `realism/` import a higher layer.
+- **Shared animation constants live in `realism/`.** `ANIM_DEFAULTS` and `clamp01` (`src/realism/anim-config.ts`) and the allocation probe (`src/realism/alloc-probe.ts`) are used by `realism/`, `lipsync/` and the frame loop. In `lipsync/` they would make `realism/` import a higher layer.
 
 **No exception.** An edge that breaks the table on purpose would need an entry with a reason in `tests/layering-rules.ts#EXCEPTIONS`. The list is empty, and the gate fails on an entry that matches no edge. So `src/lipsync/a2f-backend.ts`, the HTTP client of the Audio2Face server, stands next to the parser that it uses (`src/lipsync/a2f-parser.ts`), and `face-controller.ts` may import `audio-engine.ts`, but not the other way round.
 
@@ -74,37 +74,42 @@ What `tests/layering.test.ts` asserts, beyond the allow-table: only `src/feature
 3. the settings store and the UI mode;
 4. the event bus and the shared UI (toast, loader indicator, modal);
 5. the controllers: scene, animation, the speech output, the samples of the Studio, conversation (with the voice provider, the microphone and the tools of the agent), telemetry, last-turn buffer, compare, scene presets;
-6. the studio panels, the user-layer panels and the studio shell.
+6. the studio panels, the user-layer panels and the studio shell;
+7. the window listeners, the presentation mode (`src/app/presentation-mode.ts#createPresentationMode`) and the frame loop (`src/app/frame-loop.ts#createFrameLoop`).
+
+What the visitor and an embedding page hear about the avatar is in `src/app/avatar-messages.ts#createAvatarMessages`.
 
 It returns an `src/app/container.ts#AppHandle` with the services, the store and the functions `start()` and `dispose()`.
 
 - `start()` applies the persisted input device and scene preset (a stored theme brings its scene along), shows the loader, loads the default avatar (`public/models/avatar.glb` ships in the repository, so the app renders something real with zero setup), looks for the clip of the demo, and starts the frame loop. An embedding parent page is told after the first `avatar:loaded`. When the file cannot be loaded, the page says so, hides the dock and offers another try. The shaders of a loaded avatar are compiled before it is put on the stage, so that the first frame does not stand still; until then the page says "Almost ready…". A load that was started earlier never replaces a later one that is already shown (`src/features/scene-controller.ts#SceneController`).
-- The frame loop runs three updates in a fixed order: face animation, then the scene (which renders), then scene-preset tweening. Face morphs go first so that the render inside the scene update draws this frame's pose. Every 500 ms it feeds the frame rate to telemetry and to `src/core/adaptive-resolution.ts#AdaptiveResolution`, which adapts the pixel ratio.
-- `dispose()` is idempotent and releases, in this order:
+- The frame loop runs its updates in a fixed order: face animation, then the captions, then the scene (which renders), then scene-preset tweening. Face morphs go first so that the render inside the scene update draws this frame's pose. Every 500 ms it feeds the frame rate to telemetry and to `src/core/adaptive-resolution.ts#AdaptiveResolution`, which adapts the pixel ratio.
+- `dispose()` is idempotent. It ends the `src/app/scope.ts#Scope` of the application: the opposite order of `createApp`, so what was built later can still use what was there before. An error of one part is reported and does not keep the others. The order that results:
 
 | Step | What is released |
 |---|---|
-| Session | `src/features/conversation-controller.ts#ConversationController.dispose` ends the call (WSS closed, microphone stopped; nothing of it gets through any more), then lets go of the microphone and of the embed bridge. Then `src/features/speech-output.ts#SpeechOutput.cancel` stops whatever sounds |
 | Frame loop | the pending animation frame |
-| Window listeners | `pointermove`, `resize`, `keydown` |
-| Subscriptions | the container's own handlers on the bus and on the settings store, the UI-mode keyboard shortcut |
+| Presentation mode and window listeners | its button, its class on `body`, `keydown`, `resize`, `pointermove` |
+| Panels | `shell.destroy()` unmounts every panel, also those of the user layer, and removes the studio element; then the user layer |
+| Subscriptions of the stage | the container's handlers for the scene, the theme and the microphone |
+| Controllers around the call | scene presets, compare, last-turn buffer, telemetry |
+| Session | `src/features/conversation-controller.ts#ConversationController.dispose` ends the call (WSS closed, microphone stopped; nothing of it gets through any more), then lets go of the microphone and of the embed bridge |
+| Sound | the captions, then `src/features/speech-output.ts#SpeechOutput.cancel` stops whatever sounds |
+| Face and stage | the animation controller, then the scene controller (a load that ends from now on is thrown away) |
+| Shared UI | the messages about the avatar with their classes on `body`, modal, loader indicator, toast, vignette |
+| Settings | the handler for theme and volume, the UI-mode keyboard shortcut |
 | Embed bridge | `src/prod/embed-bridge.ts#EmbedBridge.dispose` removes the `message` listener from `window` |
 | Audio | `src/audio/audio-engine.ts#AudioEngine.dispose` closes the audio context that the engine has created |
-| Page | the vignette, the user layer, the button of the presentation mode and the classes on `body` for that mode and for the avatar |
-| Panels | `shell.destroy()` unmounts every panel, also those of the user layer, and removes the studio element |
-| Controllers | compare, last-turn buffer, scene presets, animation, telemetry |
-| Shared UI | toast, loader indicator, modal |
-| Rendering | the scene controller (a load that ends from now on is thrown away), the environment map, then the renderer. While shaders still compile, the renderer goes after them (`src/core/renderer.ts#AppRenderer.dispose`) |
+| Rendering | the environment map, the orbit controls (`src/core/camera.ts#AppCamera.controls`, with their listeners on the canvas and the document), then the renderer. While shaders still compile, the renderer goes after them (`src/core/renderer.ts#AppRenderer.dispose`) |
 
-**The lifecycle rule.** Every subscription created anywhere in `app/` must be collected and released in `dispose()`; controllers keep their own `Unsub[]` and release it in their `dispose()`, and panels release theirs in their handle's `destroy()`. The rule is a test, not a habit: `tests/container.test.ts` records `bus.handlerCount()` after `start()` (it must be above zero, so the check cannot pass on an empty bus), calls `dispose()`, and asserts the bus is empty and that the session, renderer and audio context were each released exactly once, including on a second `dispose()`. `src/app/events.ts#TypedEventBus.handlerCount` exists for that test and is marked test and debug only.
+A test keeps the order where it matters: the call before the sound, the sound before the audio engine, the controllers before the renderer.
+
+**The lifecycle rule.** Whoever creates something in the composition root registers its end with the `Scope` in the same line (`use`, `listen` or `add`); controllers keep their own `Unsub[]` and release it in their `dispose()`, and panels release theirs in their handle's `destroy()`. The rule is a test, not a habit: `tests/container.test.ts` records `bus.handlerCount()` after `start()` (it must be above zero, so the check cannot pass on an empty bus), calls `dispose()`, and asserts the bus is empty and that the session, renderer and audio context were each released exactly once, including on a second `dispose()`. Another test counts the listeners on the window, the document and the canvas: after `dispose()` there are as many as before the start. `src/app/events.ts#TypedEventBus.handlerCount` exists for that test and is marked test and debug only.
 
 **Settings.** One table, `src/app/store/settings-schema.ts#SETTINGS`, holds the group, the default and the check of each setting. The types come from it, so a wrong name or type does not compile. The stored entry holds only values that differ from the defaults, and values of locked keys (`src/app/store/settings-schema.ts#changedSettings`). Only `src/app/store/migrate.ts#migrateLegacy` reads the keys of v1.0, and only while there is no present entry; nothing writes them. An import reloads the page (`src/app/store/settings-store.ts#SettingsStore.importProfile`).
 
 A lock freezes a value: `src/app/store/settings-store.ts#SettingsStore.setUser` and `src/app/store/settings-store.ts#SettingsStore.setStudio` then return false, and the caller changes nothing either. The scene has one more rule. Without a choice by hand the theme brings its scene (`src/app/store/settings-schema.ts#seenScene`); `src/app/store/settings-store.ts#SettingsStore.chooseScene` stores the scene together with "chosen by hand", or goes back to the theme. The stage follows the store, and there is no other way to change it. A lock of the background makes the scene that is seen at that moment the chosen one. A locked `uiMode` keeps visitors in the user layer; only the address `?studio=1` opens the Studio then (`src/app/ui-mode.ts#createUiMode`). The same holds in a frame of another page, where also no control offers the Studio.
 
 **In a frame.** `src/app/app-types.ts#AppServices.isFramed` says that the page stands in a frame. Then only the address names the agent (`src/audio/agent-config.ts#resolveAgentId`, which also says where an id comes from), the visitor has no field for an own one, the field in the Studio is read-only, and no call is recorded. Outside a frame the address comes before the settings; then both fields say so and are read-only (`src/app/app-types.ts#ConversationService.getAgent`). The guide for customers is `docs/8-embedding.md`; its page is `public/embed-example.html`.
-
-**Known gaps (not covered by that guarantee).** These stay after `dispose()`: the orbit controls (`src/core/camera.ts#AppCamera.controls`) with their listeners on the canvas. They are harmless for a page that lives as long as its tab.
 
 ## 4. Communication: events up, commands down
 
@@ -132,9 +137,9 @@ The event surface is small and closed: the keys of `src/app/app-types.ts#AppEven
 | `answer:unheard` | `void` | `conversation-controller.ts` | `answer-emotions.ts` |
 | `a2f:stats` | `A2fStatsEvent` (`app-types.ts`) | `studio-samples.ts` | `telemetry-controller.ts`, `a2f-panel.ts` |
 | `toast` | `{ message, type }` | `animation-controller.ts`, `compare-controller.ts`, `demo-player.ts`, `studio-samples.ts` | `container.ts` |
-| `avatar:loaded` | `AvatarLoadedEvent` (`app-types.ts`) | `scene-controller.ts` | `container.ts`, `animation-controller.ts`, `scene-panel.ts`, `conversation-dock.ts`, `welcome.ts` |
-| `avatar:progress` | `{ fraction }` | `scene-controller.ts` | `container.ts` |
-| `avatar:error` | `{ message }` | `scene-controller.ts` | `container.ts` |
+| `avatar:loaded` | `AvatarLoadedEvent` (`app-types.ts`) | `scene-controller.ts` | `avatar-messages.ts`, `container.ts`, `animation-controller.ts`, `scene-panel.ts`, `conversation-dock.ts`, `welcome.ts` |
+| `avatar:progress` | `{ fraction }` | `scene-controller.ts` | `avatar-messages.ts` |
+| `avatar:error` | `{ message }` | `scene-controller.ts` | `avatar-messages.ts` |
 | `animation:source` | `AnimationMode` (`types/avatar.ts`) | `animation-controller.ts` | `animation-panel.ts`, `compare-panel.ts` |
 | `scene:preset` | `string` (preset id) | `scene-preset-controller.ts` | `container.ts`, `scene-preset-controller.ts` |
 | `compare:state` | `string` | `compare-controller.ts` | `compare-panel.ts` |
@@ -211,7 +216,7 @@ What falls short: a language for the phoneme path also extends `src/lipsync/g2p/
 
 **A bus event.**
 1. Add the entry and a payload type to `src/app/app-types.ts#AppEvents`.
-2. Emit it from the owning controller; subscribe where needed and keep the returned `Unsub` (controllers: their `subscriptions` array and `dispose()`; panels: `destroy()`; the container: its `dispose()`).
+2. Emit it from the owning controller; subscribe where needed and keep the returned `Unsub` (controllers: their `subscriptions` array and `dispose()`; panels: `destroy()`; the composition root: `scope.add`).
 3. Add the catalog row in section 4 above: `tests/architecture-doc.test.ts` fails until the catalog and the code agree. The leak guard, `tests/container.test.ts`, fails if the subscription is never released.
 
 **A voice provider.**
@@ -258,4 +263,3 @@ A Content-Security-Policy `<meta>` is injected at build time only, so the dev se
 - **Neural lip-sync (NVIDIA Audio2Face).** The client half exists and is tested: an HTTP client (`src/lipsync/a2f-backend.ts`), a frames parser, the `frames` track, and the A/B comparison. No Audio2Face inference service is wired end to end, so the status in the README is "experimental"; the local proof of concept (`a2f/`) is Phase 9, and a Cloud Run deployment is Phase 10, which waits on it. Both are open in `.planning/ROADMAP.md`.
 - **There is no public deployment.** The app runs from a clone or from the build that CI uploads.
 - **Deliberately not abstracted:** one avatar rig (MetaPerson GLB with ARKit-52 blendshapes), one voice provider behind one interface (section 6), English speech with Polish phonetic support, desktop browsers first. The seams exist where those decisions would reverse; the code does not pay for flexibility it does not use.
-- **Deferred structural fixes** that are recorded, not hidden: the known gaps of `dispose()` (section 3).

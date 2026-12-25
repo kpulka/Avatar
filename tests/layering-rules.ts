@@ -63,6 +63,11 @@ export const MODULE_RULES: Readonly<Record<string, { layer: Layer; importableBy?
   'app/store/migrate.ts': { layer: 'app-contracts' },
   // the composition root: nothing imports it except main.ts
   'app/container.ts': { layer: 'app-root', importableBy: ['entry'] },
+  // its parts: only the root itself uses them
+  'app/scope.ts': { layer: 'app-root', importableBy: ['app-root'] },
+  'app/presentation-mode.ts': { layer: 'app-root', importableBy: ['app-root'] },
+  'app/avatar-messages.ts': { layer: 'app-root', importableBy: ['app-root'] },
+  'app/frame-loop.ts': { layer: 'app-root', importableBy: ['app-root'] },
 };
 
 /** Which layers a layer may import (measured on the tree, 14-02; the gate freezes today's shape). */

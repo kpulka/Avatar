@@ -41,15 +41,6 @@ vi.mock('../src/core/renderer', () => ({
     }
   },
 }));
-vi.mock('../src/core/camera', () => ({
-  AppCamera: class {
-    instance = { position: { set: vi.fn(), x: 0, y: 0, z: 1.22 }, aspect: 1, updateProjectionMatrix: vi.fn() };
-    controls = { target: { set: vi.fn() }, update: vi.fn() };
-    update = vi.fn();
-    onResize = vi.fn();
-    setFraming = vi.fn();
-  },
-}));
 vi.mock('../src/core/scene', () => ({
   AppScene: class {
     instance = { add: vi.fn() };
@@ -701,6 +692,74 @@ describe('createApp (container smoke, jsdom)', () => {
     expect(mic.stop).toHaveBeenCalledTimes(1);
     expect(renderer.dispose).toHaveBeenCalledTimes(1);
     expect(audio.ctx.close).toHaveBeenCalledTimes(1);
+  });
+
+  it('dispose() takes every listener off the window, the document and the canvas (F11)', async () => {
+    const canvas = setupDom();
+    document.body.append(canvas); // the orbit controls listen on the document of the canvas
+    const targets = [window, document, canvas];
+    const spies = targets.map((target) => ({
+      added: vi.spyOn(target, 'addEventListener'),
+      removed: vi.spyOn(target, 'removeEventListener'),
+    }));
+    /** Listeners that are there now. As in the browser, one is known by its type, its function and its phase. */
+    const count = (): number[] =>
+      spies.map(({ added, removed }) => {
+        type Call = { args: unknown[]; order: number; isAdded: boolean };
+        const read = (spy: { mock: { calls: unknown[][]; invocationCallOrder: number[] } }, isAdded: boolean): Call[] =>
+          spy.mock.calls.map((args, i) => ({ args, order: defined(spy.mock.invocationCallOrder[i]), isAdded }));
+        const present: unknown[][] = [];
+        for (const { args, isAdded } of [...read(added, true), ...read(removed, false)].sort((a, b) => a.order - b.order)) {
+          const [type, handler, options] = args;
+          const isCapture =
+            typeof options === 'object' && options !== null ? Boolean((options as AddEventListenerOptions).capture) : options === true;
+          const at = present.findIndex((known) => known[0] === type && known[1] === handler && known[2] === isCapture);
+          if (isAdded && at < 0) present.push([type, handler, isCapture]);
+          if (!isAdded && at >= 0) present.splice(at, 1);
+        }
+        return present.length;
+      });
+    try {
+      const app = createApp(canvas);
+      app.start();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      await app.services.conversation.start();
+      for (const listeners of count()) expect(listeners).toBeGreaterThan(0);
+      expect(defined(created.buses[0]).handlerCount()).toBeGreaterThan(0);
+      app.dispose();
+      expect(count()).toEqual([0, 0, 0]);
+      expect(defined(created.buses[0]).handlerCount()).toBe(0);
+    } finally {
+      for (const { added, removed } of spies) {
+        added.mockRestore();
+        removed.mockRestore();
+      }
+    }
+  });
+
+  it('dispose() ends the call, then the sound, then the engine; the controllers go before the renderer', async () => {
+    const app = createApp(setupDom());
+    app.start();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const ended: string[] = [];
+    await app.services.conversation.start();
+    defined(created.callSignals[0], 'the call').addEventListener('abort', () => ended.push('call'));
+    const audio = defined(created.audioEngines[0]) as unknown as Record<string, ReturnType<typeof vi.fn>>;
+    app.services.samples.phrase('en');
+    vi.mocked(defined(audio.hardStop)).mockImplementation(() => ended.push('sound'));
+    vi.mocked(defined(audio.dispose)).mockImplementation(() => ended.push('engine'));
+    defined(created.renderers[0]).dispose.mockImplementation(() => ended.push('renderer'));
+    for (const name of ['animation', 'scene', 'compare', 'telemetry'] as const) {
+      vi.spyOn(app.services[name] as unknown as { dispose(): void }, 'dispose').mockImplementation(() => void ended.push(name));
+    }
+    app.dispose();
+    const at = (name: string): number => {
+      expect(ended.filter((entry) => entry === name)).toHaveLength(1);
+      return ended.indexOf(name);
+    };
+    expect(at('call')).toBeLessThan(at('sound'));
+    expect(at('sound')).toBeLessThan(at('engine'));
+    for (const name of ['animation', 'scene', 'compare', 'telemetry']) expect(at(name)).toBeLessThan(at('renderer'));
   });
 
   it('without an avatar on the stage no call begins', async () => {
