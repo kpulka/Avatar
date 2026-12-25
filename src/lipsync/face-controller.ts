@@ -1,13 +1,9 @@
 import { FaceDriver, CharAlignment, FramesClip, AnimationMode, EyeLookWeights, GazeProvider } from '../types/avatar';
 import { AudioEngine } from '../audio/audio-engine';
 import { FramesTrack } from './frames-track';
-import { VisemeScheduler, isSpeechShape } from './viseme-scheduler';
-import { mapCharToShapes, charTokenFor, charPathSpan, CharContext, POLISH_CHAR_CONTEXT } from './viseme-mappings';
-import { LipSyncEngine, DEFAULT_LIP_SYNC_ENGINE } from './lipsync-engine';
-import { charsLookPolish } from './g2p/language';
-import { ensureG2pLoaded, isG2pReady, g2pAvailable } from './g2p/g2p-en';
-import { mergeCharAlignmentToPhonemes } from './g2p/phoneme-merge';
-import { mapPhonemeToShapes } from './g2p/phoneme-visemes';
+import { VisemeTrack, isEnergyFallback, CharMapper } from './viseme-track';
+import { isSpeechShape } from './viseme-scheduler';
+import type { LipSyncEngine } from './lipsync-engine';
 import { loadVisemeOverrides, defaultVisemeShapes, VisemeOverrideMap } from './viseme-overrides';
 import { ProceduralBlink } from './procedural-blink';
 import { EmotionLayer, EmotionType } from '../realism/emotion-layer';
@@ -18,7 +14,7 @@ import { allocProbe } from '../realism/alloc-probe';
 
 export type FaceState = 'IDLE' | 'SPEAKING' | 'RELAXING';
 
-const { relax, fallback, viseme, emotion, manual, common, gaze: gazeConfig } = ANIM_DEFAULTS;
+const { relax, emotion, manual, common, gaze: gazeConfig } = ANIM_DEFAULTS;
 
 /** The eyeLook* morphs owned by the gaze provider (fixed key order, no per-frame Object.entries). */
 const EYE_LOOK_SHAPES: ReadonlyArray<keyof EyeLookWeights> = [
@@ -65,7 +61,7 @@ export class FaceController {
   private readonly engine: AudioEngine;
   private readonly audibleClock: () => number;
   private readonly nowMs: () => number;
-  private readonly scheduler: VisemeScheduler;
+  private readonly letters: VisemeTrack;
   private readonly blinker: ProceduralBlink;
   private readonly emotionLayer: EmotionLayer;
 
@@ -87,19 +83,6 @@ export class FaceController {
   private blinkProvider: (() => { left: number; right: number }) | null = null;
   // Procedural eye-look morph weights (data only — this class stays the single morph writer)
   private gazeProvider: GazeProvider | null = null;
-  // Speech-owned shapes (jaw/mouth/tongue/cheek/nose) — the only shapes the viseme scheduler may drive
-  private readonly speechShapeList: string[];
-
-  // Character-to-shape mapping function
-  private charMapper: (chars: string[], index: number, context?: CharContext) => Map<string, number> = mapCharToShapes;
-
-  // Lip-sync engine: 'phoneme-en' / 'phoneme-pl' = G2P layer per language, 'char' = character table (fallback)
-  private lipSyncEngine: LipSyncEngine = DEFAULT_LIP_SYNC_ENGINE;
-
-  // Per-VISEME blendshape pose overrides (Viseme Editor, localStorage) —
-  // they take precedence over the default mapping tables.
-  private readonly visemeOverrides: Map<string, Map<string, number>> = new Map();
-
   constructor(driver: FaceDriver, engine: AudioEngine, options: FaceControllerOptions = {}) {
     this.driver = driver;
     this.engine = engine;
@@ -110,16 +93,10 @@ export class FaceController {
       allocProbe.enabled = true;
       allocProbe.reset();
     }
-    this.scheduler = new VisemeScheduler();
-    this.speechShapeList = driver.listAvailableShapes().filter(isSpeechShape);
+    this.letters = new VisemeTrack(driver.listAvailableShapes());
     this.blinker = new ProceduralBlink();
     this.emotionLayer = new EmotionLayer();
     this.blinkProvider = () => this.blinker.update(this.nowMs() / 1000);
-
-    // EN phoneme layer (docs/3 v1.1): lazy, dynamic load of the CMUdict lexicon.
-    // For the first ~1-2 s of a session FaceController runs on the char path; once loaded
-    // it switches to phonemes on its own (isG2pReady).
-    ensureG2pLoaded().catch((err) => console.warn('[FaceController] G2P unavailable — staying on the char path:', err));
 
     // Viseme overrides from the Editor (if saved in localStorage)
     this.applyVisemeOverridesRecord(loadVisemeOverrides());
@@ -127,10 +104,7 @@ export class FaceController {
 
   /** Replaces the whole viseme override map (called when saving from the Editor). */
   public applyVisemeOverridesRecord(record: VisemeOverrideMap): void {
-    this.visemeOverrides.clear();
-    for (const [key, shapes] of Object.entries(record)) {
-      this.visemeOverrides.set(key, new Map(Object.entries(shapes)));
-    }
+    this.letters.setOverrides(record);
   }
 
   /** Current animation mode: 'viseme' (LIVE) | 'frames' (absolute A2F frames). */
@@ -166,7 +140,7 @@ export class FaceController {
   private switchModeAtBoundary(mode: AnimationMode): void {
     this.animationMode = mode;
     this.pendingMode = null;
-    this.scheduler.clear();
+    this.letters.clear();
     this.frames.reset();
     if (this.state === 'IDLE') {
       // Nothing to preserve; only a leftover dev pose (previewViseme / sliders) needs wiping.
@@ -204,7 +178,7 @@ export class FaceController {
     }
 
     // One source at a time: drop any visemes left over from the previous track.
-    this.scheduler.clear();
+    this.letters.clear();
     if (this.state === 'RELAXING' || this.state === 'IDLE') {
       this.state = 'SPEAKING';
       this.clearManualOverrideMap();
@@ -223,16 +197,6 @@ export class FaceController {
   }
 
   /**
-   * Effective shapes for a viseme: the override (if any) or the default table.
-   * For the character-path 'C' with no context the hard variant is used (preview).
-   */
-  public resolveVisemeShapes(key: string): Map<string, number> | null {
-    const override = this.visemeOverrides.get(key);
-    if (override) return new Map(override);
-    return defaultVisemeShapes(key);
-  }
-
-  /**
    * Static mouth-pose preview for any viseme (Viseme Editor).
    * Applies poses on the model while the agent is not speaking; speech (onAudioChunk) clears the preview.
    */
@@ -240,21 +204,20 @@ export class FaceController {
     if (this.state === 'SPEAKING') return;
     this.resetFaceToNeutral();
     if (!key) return;
-    const shapes = this.resolveVisemeShapes(key);
+    const shapes = this.letters.resolveVisemeShapes(key);
     if (!shapes) return;
     for (const [shape, value] of shapes.entries()) {
       this.setManualOverride(shape, value);
     }
   }
 
-  public setCharMapper(mapper: (chars: string[], index: number, context?: CharContext) => Map<string, number>): void {
-    this.charMapper = mapper;
+  public setCharMapper(mapper: CharMapper): void {
+    this.letters.setCharMapper(mapper);
   }
 
   /** Selects the lip-sync engine: 'phoneme-en' / 'phoneme-pl' (G2P per language) or 'char' (character table). */
   public setLipSyncEngine(engine: LipSyncEngine): void {
-    this.lipSyncEngine = engine;
-    this.scheduler.clear();
+    this.letters.setLipSyncEngine(engine);
   }
 
   public setBlinkProvider(provider: () => { left: number; right: number }): void {
@@ -299,108 +262,21 @@ export class FaceController {
       return;
     }
 
-    if (this.state === 'RELAXING' || this.state === 'IDLE') {
+    // A chunk without letters forgets the test poses also in the middle of the speech.
+    if (this.state !== 'SPEAKING' || isEnergyFallback(alignment)) {
       this.state = 'SPEAKING';
       this.clearManualOverrideMap();
     }
 
-    // Acoustic fallback (LIPS-07): the RMS-energy alignment drives ONLY the jaw
-    // (jawOpen ∝ energy, no false vowels). The per-character loop is skipped.
-    if (alignment.source === 'energy-fallback' && alignment.energies) {
-      const profile = this.scheduler.getCalibrationProfile();
-      const syncOffsetSec = profile.syncOffsetMs / 1000;
-      for (let i = 0; i < alignment.chars.length; i++) {
-        const energy = alignment.energies[i] ?? 0;
-        if (energy <= fallback.skipEnergyBelow) continue; // silence → no viseme (natural decay)
-        const startMs = alignment.char_start_times_ms[i] ?? 0;
-        const durationMs = alignment.char_durations_ms[i] ?? 70;
-        this.scheduler.enqueue({
-          epoch,
-          char: '#energy',
-          shapes: new Map([['jawOpen', Math.min(fallback.jawCap, energy * fallback.jawScale)]]),
-          startTimeSec: chunkStartTimeSec + startMs / 1000 + syncOffsetSec,
-          durationSec: Math.max(fallback.minDurationSec, durationMs / 1000),
-        });
-      }
-      this.state = 'SPEAKING';
-      this.clearManualOverrideMap();
-      return; // do NOT run the per-character loop for the fallback
-    }
-
-    // Phoneme layer (LIPS-05, 17-04): character alignment -> phonemes (EN: CMUdict G2P, PL: rules) -> visemes.
-    // Silent letters produce no movement; word timings come from the ElevenLabs alignment. The Polish engine
-    // needs no lexicon, so it does not wait for the English dictionary.
-    const polishEngine = this.lipSyncEngine === 'phoneme-pl';
-    if (
-      (this.lipSyncEngine === 'phoneme-en' || polishEngine) &&
-      (polishEngine || (g2pAvailable() && isG2pReady())) &&
-      (alignment.source === undefined || alignment.source === 'elevenlabs')
-    ) {
-      const spans = mergeCharAlignmentToPhonemes(alignment, { defaultLanguage: polishEngine ? 'pl' : 'en' });
-      if (spans.length > 0) {
-        const profile = this.scheduler.getCalibrationProfile();
-        const syncOffsetSec = profile.syncOffsetMs / 1000;
-        for (const span of spans) {
-          // An override from the Viseme Editor takes precedence over the default phoneme table.
-          const override = this.visemeOverrides.get(span.phoneme);
-          const shapes = override ? new Map(override) : mapPhonemeToShapes(span.phoneme);
-          if (!shapes || shapes.size === 0) continue; // no pose -> no viseme
-          this.scheduler.enqueue({
-            epoch,
-            char: span.phoneme,
-            shapes,
-            startTimeSec: chunkStartTimeSec + span.startMs / 1000 + syncOffsetSec,
-            durationSec: Math.max(viseme.minDurationSec, span.durationMs / 1000),
-          });
-        }
-        return; // the phoneme queue replaces the per-character loop
-      }
-      // No spans (e.g. non-letter text only) -> fall through to the per-character loop
-    }
-
-    // Character path language context (17-04): the Polish engine, or a chunk with Polish evidence,
-    // switches the "ch" digraph to the Polish velar fricative. One scan per chunk, no allocation.
-    const charContext = this.lipSyncEngine === 'phoneme-pl' || charsLookPolish(alignment.chars) ? POLISH_CHAR_CONTEXT : undefined;
-
-    // Schedule visemes on the audio timeline
-    for (let i = 0; i < alignment.chars.length; i++) {
-      const char = alignment.chars[i] ?? ''; // i < alignment.chars.length
-      const startMs = alignment.char_start_times_ms[i] ?? 0;
-      // A consonant digraph (th, sh, ch ...) is ONE viseme: it spans both letters and the second
-      // letter is skipped, so it never fires a phantom pulse of its own.
-      const span = charPathSpan(alignment.chars, i);
-      const durationMs = (alignment.char_durations_ms[i] ?? 50) + (span === 2 ? (alignment.char_durations_ms[i + 1] ?? 0) : 0);
-
-      // An override from the Viseme Editor (character path) takes precedence over the character table.
-      let shapes: Map<string, number>;
-      const token = charTokenFor(alignment.chars, i);
-      const tokenOverride = token ? this.visemeOverrides.get(token) : undefined;
-      if (tokenOverride) {
-        shapes = new Map(tokenOverride);
-      } else {
-        shapes = this.charMapper(alignment.chars, i, charContext);
-      }
-
-      const profile = this.scheduler.getCalibrationProfile();
-      const syncOffsetSec = profile.syncOffsetMs / 1000;
-
-      this.scheduler.enqueue({
-        epoch,
-        char,
-        shapes,
-        startTimeSec: chunkStartTimeSec + startMs / 1000 + syncOffsetSec,
-        durationSec: Math.max(viseme.minDurationSec, durationMs / 1000),
-      });
-      i += span - 1; // skip the second letter of a digraph
-    }
+    this.letters.enqueue(alignment, chunkStartTimeSec, epoch);
   }
 
   public setCalibrationProfile(profile: Partial<CalibrationProfile>): void {
-    this.scheduler.setCalibrationProfile(profile);
+    this.letters.setCalibrationProfile(profile);
   }
 
   public getCalibrationProfile(): CalibrationProfile {
-    return this.scheduler.getCalibrationProfile();
+    return this.letters.getCalibrationProfile();
   }
 
   /**
@@ -423,7 +299,7 @@ export class FaceController {
     const shapes = defaultVisemeShapes(phonemeKey);
     if (!shapes) return;
     for (const [shape, value] of shapes.entries()) {
-      this.setManualOverride(shape, value * this.scheduler.scaleForShape(shape));
+      this.setManualOverride(shape, value * this.letters.scaleForShape(shape));
     }
   }
 
@@ -431,7 +307,7 @@ export class FaceController {
    * Called immediately on interruption (barge-in from the server or the UI)
    */
   public onInterruption(): void {
-    this.scheduler.clear();
+    this.letters.clear();
     this.frames.dropFrames();
     // A deferred mode change is applied right at the interruption (turn boundary).
     if (this.commitPendingMode()) {
@@ -531,9 +407,7 @@ export class FaceController {
           break;
         }
 
-        // The scheduler only sees the speech subset, so its foundation rule (no contribution ->
-        // decay to 0) can never zero eye/brow regions owned by gaze or emotion.
-        const updatedWeights = this.scheduler.update(nowSec, dt, this.engine.getEpoch(), this.speechShapeList);
+        const updatedWeights = this.letters.update(nowSec, dt, this.engine.getEpoch());
 
         const activeMouthClose = updatedWeights.get('mouthClose') ?? 0;
 
@@ -565,7 +439,7 @@ export class FaceController {
         }
 
         // If the viseme queue has run out and the last sound has been heard -> transition to relaxation
-        if (this.scheduler.getQueueLength() === 0 && !this.engine.hasPendingAudio(nowSec)) {
+        if (this.letters.length === 0 && !this.engine.hasPendingAudio(nowSec)) {
           if (this.commitPendingMode()) break;
           this.state = 'RELAXING';
           this.relaxStartedAt = this.nowMs();
@@ -604,7 +478,7 @@ export class FaceController {
 
         if (progress >= 1 || maxWeight < relax.finishEpsilon) {
           this.state = 'IDLE';
-          this.scheduler.resetAll();
+          this.letters.reset();
           // Clean up the frames track after relaxation finishes — its eyes must not
           // disable blinking in IDLE or hold on to a consumed buffer.
           this.frames.reset();
@@ -680,7 +554,7 @@ export class FaceController {
 
   /** Pending visemes in the scheduler (viseme track). */
   public getVisemeQueueLength(): number {
-    return this.scheduler.getQueueLength();
+    return this.letters.length;
   }
 
   public getCurrentWeight(shape: string): number {
@@ -693,10 +567,6 @@ export class FaceController {
 
   /** Exports the current viseme overrides (for the Editor / saving). */
   public getVisemeOverridesRecord(): VisemeOverrideMap {
-    const record: VisemeOverrideMap = {};
-    for (const [key, shapes] of this.visemeOverrides.entries()) {
-      record[key] = Object.fromEntries(shapes.entries());
-    }
-    return record;
+    return this.letters.getOverrides();
   }
 }
