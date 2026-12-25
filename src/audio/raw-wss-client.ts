@@ -174,7 +174,7 @@ export class RawWssClient {
         this.callbacks.onEnded?.(isTimeUp ? 'time-limit' : 'agent');
         return;
       }
-      const fatal = event.code === 1008 || (event.code >= 4000 && event.code < 5000);
+      const fatal = event.code === 1008 || (event.code >= 3000 && event.code < 5000); // 3000: the login or the domain is missing
       if (fatal) {
         const context = this.hasSocketError ? ' WebSocket connection error.' : '';
         this.fail('rejected', `The voice agent rejected the connection (code ${event.code}, ${kindOfReason(event.reason)}).${context}`);

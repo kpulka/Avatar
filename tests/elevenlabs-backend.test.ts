@@ -253,6 +253,7 @@ describe('ElevenLabsBackend', () => {
   it.each([
     [1000, 'agent'],
     [1008, 'rejected'],
+    [3000, 'rejected'], // the real code for "requires authorization" and "domain is not authorized"
     [4001, 'rejected'],
   ])('close code %i after the greeting: %s', (code, reason) => {
     const { events, socket } = connect();

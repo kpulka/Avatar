@@ -32,7 +32,7 @@ What the page needs from these settings (sound formats, client events, limits, t
 wss://api.elevenlabs.io/v1/convai/conversation?agent_id={agent_id}
 ```
 
-* **Public agent (PoC)**: an `agent_id` in the URL is enough — zero secrets in the browser.
+* **Public agent (PoC)**: an `agent_id` in the URL is enough — zero secrets in the browser. **Everybody who knows the id can talk to the agent and use its tools.** So a public agent gets no tool that reads or changes private data (mail, calendar, notes, webhooks to your own computer). An assistant with such tools needs `enable_auth` and never belongs into this page.
 * **Private agent (MVP)**: the client fetches a signed URL from **our backend**:
   ```
   GET https://api.elevenlabs.io/v1/convai/conversation/get-signed-url?agent_id={agent_id}
@@ -143,7 +143,7 @@ A reconnect is a new conversation, and the owner of the agent pays for it. `RawW
 | 1000 after the metadata of this connection | the agent has ended the call: no reconnect, the microphone is released, the last sentence is heard to its end |
 | any code after the metadata, when the close message names the longest duration ("time limit", "max duration") | the same, and the page says that the time limit was reached. The words are an assumption: nobody has recorded the real message. With other words and code 1000 the page only says that the conversation has ended |
 | any code, when the close message names used up credits or calls ("quota", "credits", "daily call limit") | the error `no-calls-left`, no reconnect: the next attempt would be refused too |
-| 1008 and 4000–4999 | the agent has rejected the connection: the error `rejected`, no reconnect |
+| 1008 and 3000–4999 | the agent has rejected the connection: the error `rejected`, no reconnect. Seen on 2026-12-25: 3000 "This agent requires authorization to access." and 3000 "Access denied. Your domain is not authorized to connect to this agent." |
 | everything else, also 1000 before the metadata | reconnect after 1, 2, 4, 8 and 16 s, then the error `unreachable` |
 
 The five attempts are given back only after a connection that was live for at least 10 s. The metadata alone gives nothing back; otherwise a server that greets and drops would be called forever. A new call by the visitor always starts with all five attempts and with the microphone on.
