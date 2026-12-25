@@ -100,7 +100,8 @@ function configureTextures(root, renderer) {
 }
 ```
 
-* **Compression**: prefer GLB with KTX2/Basis textures (VRAM ↓ 4–8× vs PNG). `KTX2Loader.detectSupport(renderer)` — see [docs/1](1-architecture-and-3d-models.md).
+* **Compression**: ship plain GLB files with JPEG, PNG or WebP textures. The app has no decoder for KTX2, Draco or meshopt, so convert such a file first — see [docs/1](1-architecture-and-3d-models.md).
+* **First frame**: the app compiles the shaders of an avatar with `renderer.compileAsync(avatar, camera, scene)` before the avatar is put on the stage. Materials, lights and environment must be final by then, otherwise the first frame compiles again.
 * **Skin normal maps**: an excessive normalScale = "plastic". With 2K textures start from 0.8.
 
 ---
@@ -113,7 +114,7 @@ function configureTextures(root, renderer) {
 | Shadows | 1 source, 1024² map, `PCFSoft` | the face needs one soft shadow |
 | Postprocessing | PoC: none; MVP: max SSAO | every pass = a copy of the buffer |
 | Materials | 1 material per body part, no `transmission` | transmission requires a separate render pass |
-| Textures | KTX2, max 2K | VRAM and loading time |
+| Textures | JPEG, PNG or WebP, max 2K | VRAM and loading time |
 | `frustumCulled = false` | head meshes only | see [docs/1](1-architecture-and-3d-models.md) — morph targets vs bounding sphere |
 
 ---

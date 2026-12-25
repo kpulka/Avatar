@@ -82,7 +82,8 @@ export class SceneController implements SceneService {
         if (run < this.shown) return;
         this.deps.events.emit('avatar:progress', { fraction: Math.min(1, loadedBytes / DEFAULT_AVATAR.sizeBytes) });
       })
-      .then((avatar) => {
+      .then(async (avatar) => {
+        await this.prepare(run, avatar);
         if (this.show(run, avatar, DEFAULT_AVATAR.name)) {
           console.debug('[Avatar] Successfully loaded the rigged MetaPerson avatar.glb model');
         }
@@ -99,12 +100,15 @@ export class SceneController implements SceneService {
   public async loadFile(file: File): Promise<void> {
     const run = ++this.started;
     const loaded = await this.deps.loader.load(file);
+    await this.prepare(run, loaded);
     this.show(run, loaded, file.name);
   }
 
   public loadDemo(): void {
     const run = ++this.started;
-    this.show(run, createTestAvatar(), 'Demo ARKit Avatar (52 shapes)');
+    const avatar = createTestAvatar();
+    enhanceAvatarMaterials(avatar.root, this.deps.renderer.instance);
+    this.show(run, avatar, 'Demo ARKit Avatar (52 shapes)'); // at once: its few small shaders need no wait
   }
 
   /** The application is closing: the avatar is released, and a load that ends from now on is thrown away unreported. */
@@ -115,6 +119,22 @@ export class SceneController implements SceneService {
     this.faceDriver = null;
     this.parts = { torso: undefined, leftEye: undefined, rightEye: undefined };
     this.avatarInfo = null;
+  }
+
+  /**
+   * Compiles the shaders before the avatar is on the stage. Otherwise the first frame would do it, and the page would
+   * stand still for seconds. The materials must be the final ones, or that frame compiles a second time.
+   * An avatar that turns out to be too late is released by `show()`, not here: three still reads its materials.
+   */
+  private async prepare(run: number, avatar: LoadedAvatar): Promise<void> {
+    if (run < this.shown) return;
+    const { renderer, camera, scene } = this.deps;
+    enhanceAvatarMaterials(avatar.root, renderer.instance);
+    try {
+      await renderer.instance.compileAsync(avatar.root, camera.instance, scene.instance);
+    } catch (error) {
+      console.warn('[Avatar] The shaders could not be compiled in advance, the first frame does it:', error);
+    }
   }
 
   /** Puts a loaded avatar on the stage, unless one that was started later is already there. */
@@ -133,7 +153,6 @@ export class SceneController implements SceneService {
     this.faceDriver = avatar.faceDriver;
     this.parts = findAvatarParts(avatar.root);
     this.deps.headMicro.reset();
-    enhanceAvatarMaterials(avatar.root, this.deps.renderer.instance);
     this.deps.scene.setAvatar(avatar.root);
 
     // Automatic framing of the portrait camera on the model's face.
