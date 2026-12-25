@@ -68,6 +68,10 @@ export class LastTurnBuffer {
         this.text = text;
       }),
       this.events.on('transcript:user', () => this.clear()),
+      // A demo gives an answer of its own; two in a row must not become one.
+      this.events.on('demo:state', (state) => {
+        if (state === 'loading') this.clear();
+      }),
       this.events.on('voice:state', (state) => {
         if (state !== 'speaking') this.complete = true;
       }),

@@ -37,6 +37,7 @@ export interface UiModeController {
   getMode(): UiMode;
   set(mode: UiMode): void;
   toggle(): void;
+  onChange(listener: (mode: UiMode) => void): Unsub;
   apply(): void;
   attachShortcut(target: KeyboardTarget): Unsub;
 }
@@ -56,6 +57,8 @@ export function createUiMode(store: SettingsStore, env: UiModeEnv): UiModeContro
   // Locked: only ?studio=1 opens the Studio. That is also the way back to the lock itself.
   let mode: UiMode = fromUrl ? 'studio' : isLocked() ? 'user' : store.getEffective<UiMode>('uiMode');
 
+  const listeners = new Set<(mode: UiMode) => void>();
+
   const apply = (): void => {
     env.body.setAttribute('data-mode', mode);
   };
@@ -72,6 +75,7 @@ export function createUiMode(store: SettingsStore, env: UiModeEnv): UiModeContro
     mode = next;
     if (!isLocked()) store.setUser('uiMode', next);
     apply();
+    for (const listener of [...listeners]) listener(next);
   };
 
   apply();
@@ -80,6 +84,10 @@ export function createUiMode(store: SettingsStore, env: UiModeEnv): UiModeContro
     getMode: () => mode,
     set,
     toggle: () => set(mode === 'user' ? 'studio' : 'user'),
+    onChange: (listener) => {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
     apply,
     attachShortcut: (target: KeyboardTarget): Unsub => {
       const handler = (event: KeyboardEventLike): void => {

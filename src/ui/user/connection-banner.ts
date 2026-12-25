@@ -1,13 +1,13 @@
 /**
- * ConnectionBanner (Phase 15-05, UIX-05): inline recovery surface for `voice:error`.
+ * ConnectionBanner: the only place that shows why a conversation could not start or has stopped (`voice:error`).
  *
- * Shown when a conversation cannot start or breaks off. The event carries a code, the sentence comes
- * from `copy.ts`. Offers "Try again" and hides itself as soon as a new attempt begins.
+ * The event carries a code, the sentence comes from `copy.ts`. It offers a new try and hides itself as soon as one begins.
  */
 import { PanelContext, PanelDefinition, PanelHandle } from '../studio/panel-registry';
 import { el } from '../shared/dom';
 import { t, type CopySlot } from '../../app/copy';
-import type { VoiceErrorCode } from '../../types/voice';
+import { placeFocus } from '../shared/focus';
+import type { SessionPhase, VoiceErrorCode } from '../../types/voice';
 
 const REASON: Record<VoiceErrorCode, CopySlot> = {
   'mic-denied': 'errors.mic.denied',
@@ -25,29 +25,39 @@ export function createConnectionBanner(): PanelDefinition {
     mount(ctx: PanelContext): PanelHandle {
       const { events, services, container } = ctx;
       const message = el('p', { className: 'conn-error-body' });
-      const retry = el('button', { className: 'btn btn-small btn-primary', type: 'button', text: t('panel.retry') });
+      const title = el('strong', { className: 'conn-error-title' });
+      const retry = el('button', { className: 'btn btn-small btn-primary', type: 'button' });
       const root = el('div', { className: 'conn-error hidden', role: 'alert' }, [
-        el('div', { className: 'conn-error-text' }, [
-          el('strong', { className: 'conn-error-title', text: t('errors.connection.title') }),
-          message,
-        ]),
+        el('div', { className: 'conn-error-text' }, [title, message]),
         retry,
       ]);
       container.append(root);
 
-      const hide = (): void => root.classList.add('hidden');
+      const hide = (): void => {
+        const hadFocus = root.contains(document.activeElement); // the browser moves the focus later
+        root.classList.add('hidden');
+        if (hadFocus) placeFocus();
+      };
 
       retry.addEventListener('click', () => {
         hide();
         void services.conversation.start();
       });
 
+      /** The last phase of the call that this error ends. */
+      let lastPhase: SessionPhase = 'off';
       const unsubError = events.on('voice:error', (code) => {
+        const wasRunning = lastPhase === 'live' || lastPhase === 'reconnecting';
+        lastPhase = 'off';
+        title.textContent = wasRunning ? t('errors.connection.stoppedTitle') : t('errors.connection.title');
+        retry.textContent = wasRunning ? t('errors.connection.startAgain') : t('panel.retry');
         message.textContent = t(REASON[code]);
         root.classList.remove('hidden');
       });
       const unsubState = events.on('voice:session', ({ phase }) => {
-        if (phase !== 'off') hide();
+        if (phase === 'off') return; // it comes before the error, in the same task
+        lastPhase = phase;
+        hide();
       });
 
       return {

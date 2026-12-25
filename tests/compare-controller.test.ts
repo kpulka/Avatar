@@ -149,6 +149,17 @@ describe('LastTurnBuffer: where a turn ends', () => {
     expect(marks()).toEqual([2, 3]);
   });
 
+  it('two demos in a row leave one: the state may not change between them', () => {
+    const { events, chunk, marks } = setup();
+    chunk(1);
+    events.emit('demo:state', 'loading');
+    expect(marks()).toEqual([]);
+    chunk(2);
+    events.emit('demo:state', 'playing');
+    events.emit('demo:state', 'off');
+    expect(marks()).toEqual([2]);
+  });
+
   it('text of the visitor empties it', () => {
     const { events, buffer, chunk } = setup();
     chunk(1);
@@ -340,6 +351,17 @@ describe('CompareController', () => {
     expect(harness.results).toHaveLength(0);
     expect(harness.toasts).toEqual([expect.objectContaining({ type: 'error' })]);
     expect(harness.controller.canCompare()).toBe(true); // it can be tried again
+  });
+
+  it('the toast names the address that does not answer, and the technical message goes to the console', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const error = new Error('ECONNREFUSED');
+    const harness = makeHarness({ predict: () => Promise.reject(error) });
+    await runToEnd(harness);
+    expect(harness.toasts[0]?.message).toContain('http://127.0.0.1:8000');
+    expect(harness.toasts[0]?.message).not.toContain('ECONNREFUSED');
+    expect(warn).toHaveBeenCalledWith('[CompareController] /predict failed:', error);
+    warn.mockRestore();
   });
 
   it('empty last turn ends in error with a toast', async () => {

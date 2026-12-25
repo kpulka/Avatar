@@ -214,7 +214,7 @@ describe('createApp (container smoke, jsdom)', () => {
     created.embedBridges.length = 0;
   });
 
-  it('assembles the app and registers 6 panels in the shell', () => {
+  it('assembles the app and registers 7 panels in the shell', () => {
     const app = createApp(setupDom());
 
     expect(app.services.conversation).toBeDefined();
@@ -223,8 +223,20 @@ describe('createApp (container smoke, jsdom)', () => {
     expect(app.services.scene).toBeDefined();
 
     expect(document.querySelector('.studio-shell')).not.toBeNull();
-    expect(document.querySelectorAll('.studio-tab')).toHaveLength(4);
+    expect(document.querySelectorAll('.studio-tab')).toHaveLength(5);
     expect(document.querySelectorAll('.studio-left-toggle')).toHaveLength(2);
+  });
+
+  it('the user layer has no comparison panel and asks no server at start', async () => {
+    const request = vi.fn((_address: string) => Promise.reject(new TypeError('network')));
+    vi.stubGlobal('fetch', request);
+    const app = createApp(setupDom());
+    app.start();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(document.querySelector('.user-layer .panel-compare, .user-layer .user-algo')).toBeNull();
+    expect(request.mock.calls.filter(([address]) => address.endsWith('/status'))).toEqual([]);
+    app.dispose();
+    vi.unstubAllGlobals();
   });
 
   it('start() does not throw; avatar loading ends with data in the Scene panel', async () => {

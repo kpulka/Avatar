@@ -59,6 +59,10 @@ export interface AppEvents {
   'voice:state': VoiceState;
   /** Comes after `voice:session` with `off`, in the same task. */
   'voice:error': VoiceErrorCode;
+  /** Loudness of the microphone, 0 to 1, about 10 per second while the visitor can speak. One 0 when that ends. */
+  'mic:level': number;
+  /** The recorded demo. The first `off` says that a clip exists; without a clip the event never comes. */
+  'demo:state': 'off' | 'loading' | 'playing';
   'transcript:user': string;
   'transcript:agent': string;
   'audio:chunk': AudioChunkEvent;
@@ -92,6 +96,11 @@ export interface ConversationService {
   toggleMute(): void;
   /** Stops what the avatar says now and leaves the call open. */
   skip(): void;
+  /** An agent id is known: from the address, the settings or the build. Without one, `start()` only reports `rejected`. */
+  hasAgent(): boolean;
+  /** Speaks the recorded clip. Call it directly in the click. Does nothing without a clip and during a conversation. */
+  playDemo(): Promise<void>;
+  stopDemo(): void;
   setInputDevice(deviceId: string | null): void;
   listInputDevices(): Promise<Array<{ id: string; label: string }>>;
 }
@@ -150,6 +159,8 @@ export interface UiModeService {
   getMode(): 'user' | 'studio';
   set(mode: 'user' | 'studio'): void;
   toggle(): void;
+  /** Reports every change, also while the settings store stays silent because `uiMode` is locked. */
+  onChange(listener: (mode: 'user' | 'studio') => void): () => void;
 }
 
 export interface AppServices {

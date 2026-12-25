@@ -78,7 +78,7 @@ What `tests/layering.test.ts` asserts, beyond the allow-table: only `src/feature
 
 It returns an `src/app/container.ts#AppHandle` with the services, the store and the functions `start()` and `dispose()`.
 
-- `start()` applies the persisted input device and scene preset (a stored theme brings its scene along), shows the loader, loads the default avatar (`public/models/avatar.glb` ships in the repository, so the app renders something real with zero setup) and starts the frame loop. An embedding parent page is told after the first `avatar:loaded`. When the file cannot be loaded, the page says so, hides the dock and offers another try. A load that was started earlier never replaces a later one (`src/features/scene-controller.ts#SceneController`).
+- `start()` applies the persisted input device and scene preset (a stored theme brings its scene along), shows the loader, loads the default avatar (`public/models/avatar.glb` ships in the repository, so the app renders something real with zero setup), looks for the clip of the demo, and starts the frame loop. An embedding parent page is told after the first `avatar:loaded`. When the file cannot be loaded, the page says so, hides the dock and offers another try. A load that was started earlier never replaces a later one (`src/features/scene-controller.ts#SceneController`).
 - The frame loop runs three updates in a fixed order: face animation, then the scene (which renders), then scene-preset tweening. Face morphs go first so that the render inside the scene update draws this frame's pose. Every 500 ms it feeds the frame rate to telemetry and to `src/core/adaptive-resolution.ts#AdaptiveResolution`, which adapts the pixel ratio.
 - `dispose()` is idempotent and releases, in this order:
 
@@ -114,26 +114,30 @@ The event surface is small and closed: the keys of `src/app/app-types.ts#AppEven
 <!-- event-catalog:start -->
 | Event | Payload | Producers | Consumers |
 |---|---|---|---|
-| `voice:session` | `SessionState` (`types/voice.ts`) | `conversation-controller.ts` | `animation-controller.ts`, `last-turn-buffer.ts`, `connection-banner.ts`, `conversation-dock.ts`, `status-pill.ts` |
+| `voice:session` | `SessionState` (`types/voice.ts`) | `conversation-controller.ts` | `animation-controller.ts`, `last-turn-buffer.ts`, `connection-banner.ts`, `conversation-dock.ts`, `state-chip.ts`, `status-pill.ts` |
 | `voice:state` | `VoiceState` (`app-types.ts`) | `conversation-controller.ts` | `last-turn-buffer.ts` |
-| `voice:error` | `VoiceErrorCode` (`types/voice.ts`) | `conversation-controller.ts` | `connection-banner.ts` |
+| `voice:error` | `VoiceErrorCode` (`types/voice.ts`) | `conversation-controller.ts` | `connection-banner.ts`, `state-chip.ts` |
+| `mic:level` | `number`, 0 to 1 | `conversation-controller.ts` | `state-chip.ts` |
+| `demo:state` | `'off'`, `'loading'` or `'playing'` | `demo-player.ts` | `last-turn-buffer.ts`, `conversation-dock.ts`, `state-chip.ts` |
 | `transcript:user` | `string` | `conversation-controller.ts`, `studio-samples.ts` | `animation-controller.ts`, `compare-controller.ts`, `last-turn-buffer.ts`, `telemetry-controller.ts`, `captions.ts` |
-| `transcript:agent` | `string` | `conversation-controller.ts`, `studio-samples.ts` | `animation-controller.ts`, `last-turn-buffer.ts`, `captions.ts` |
+| `transcript:agent` | `string` | `conversation-controller.ts`, `demo-player.ts`, `studio-samples.ts` | `animation-controller.ts`, `last-turn-buffer.ts`, `captions.ts` |
 | `audio:chunk` | `AudioChunkEvent` (`app-types.ts`) | `speech-output.ts` | `last-turn-buffer.ts`, `telemetry-controller.ts`, `status-pill.ts` |
 | `speech:interruption` | `CutReason` (`app-types.ts`) | `speech-output.ts` | `telemetry-controller.ts`, `captions.ts` |
 | `a2f:stats` | `A2fStatsEvent` (`app-types.ts`) | `studio-samples.ts` | `telemetry-controller.ts`, `a2f-panel.ts` |
-| `toast` | `{ message, type }` | `animation-controller.ts`, `compare-controller.ts`, `studio-samples.ts` | `container.ts` |
+| `toast` | `{ message, type }` | `animation-controller.ts`, `compare-controller.ts`, `demo-player.ts`, `studio-samples.ts` | `container.ts` |
 | `avatar:loaded` | `AvatarLoadedEvent` (`app-types.ts`) | `scene-controller.ts` | `container.ts`, `animation-controller.ts`, `scene-panel.ts` |
 | `avatar:progress` | `{ fraction }` | `scene-controller.ts` | `container.ts` |
 | `avatar:error` | `{ message }` | `scene-controller.ts` | `container.ts` |
-| `animation:source` | `AnimationMode` (`types/avatar.ts`) | `animation-controller.ts` | `animation-panel.ts`, `algorithm-switcher.ts` |
+| `animation:source` | `AnimationMode` (`types/avatar.ts`) | `animation-controller.ts` | `animation-panel.ts`, `compare-panel.ts` |
 | `scene:preset` | `string` (preset id) | `scene-preset-controller.ts` | `container.ts`, `scene-preset-controller.ts` |
-| `compare:state` | `string` | `compare-controller.ts` | `algorithm-switcher.ts` |
-| `compare:result` | `CompareResultEvent` (`app-types.ts`) | `compare-controller.ts` | `algorithm-switcher.ts` |
-| `compare:cancelled` | `void` | `compare-controller.ts` | `algorithm-switcher.ts` |
+| `compare:state` | `string` | `compare-controller.ts` | `compare-panel.ts` |
+| `compare:result` | `CompareResultEvent` (`app-types.ts`) | `compare-controller.ts` | `compare-panel.ts` |
+| `compare:cancelled` | `void` | `compare-controller.ts` | `compare-panel.ts` |
 <!-- event-catalog:end -->
 
-Three events describe the conversation. `voice:session` is the whole truth for the page: the phase of the call, whose turn it is and whether the microphone is off. It comes only when one of them changes. `voice:state` is its short form with four values for embedding pages; it also says `speaking` for a sample phrase without a call. When a call fails, `voice:session` with `off` comes first and `voice:error` with a code follows in the same task; `src/app/copy.ts` holds the sentence for each code.
+Three events describe the conversation. `voice:session` is the whole truth for the page: the phase of the call, whose turn it is and whether the microphone is off. It comes only when one of them changes. `voice:state` is its short form with four values for embedding pages; it also says `speaking` for a sample phrase without a call. When a call fails, `voice:session` with `off` comes first and `voice:error` with a code follows in the same task; `src/app/copy.ts` holds the sentence for each code. The visitor reads the state in one place, the chip above the dock (`src/ui/user/state-chip.ts#chipView`), and an error in one place, the banner; toasts are for everything that is not a conversation. `mic:level` moves the bar in the chip while the visitor can speak (`src/audio/mic-level.ts#MicMeter`).
+
+`demo:state` describes the recorded demo (`src/features/demo-player.ts#DemoPlayer`). `ConversationController` owns the player, because a conversation ends the demo. The first `off` comes when the clip has been found (`src/audio/demo-clip.ts#loadDemoScript`); without a clip the event never comes, and the page offers no demo.
 
 Two events describe the sound. `speech:interruption` means that queued sound was cut before it had been heard; it comes once per cut and never when everything was heard. `audio:chunk` comes for sound with letters, but not for a replay by Compare.
 
@@ -158,7 +162,7 @@ How one agent utterance reaches the face: `RawWssClient` delivers an audio event
 - **Single writer of face morphs.** `FaceController` is the only module that applies facial weights: every `applyWeight` call outside of the driver comes from it (`src/types/avatar.ts#FaceDriver.applyWeight`). The viseme scheduler, A2F frames, the emotion layer and the blink and gaze providers hand it values. The rule is per region, not global: eyeball bones belong to `GazeSaccades` and head and chest bones to `HeadMicroMovements`, as the region table at the top of `src/lipsync/animation-sources.ts` lays out.
 - **Clocks, one per concern.** Speech, frames and the end of an answer (`src/audio/audio-engine.ts#AudioEngine.hasPendingAudio` with the heard time) use the audible audio clock; the 150 ms ease back to neutral (`relax.durationMs` in `src/realism/anim-config.ts#ANIM_DEFAULTS`) and blinking use the wall clock, because neither may stand still while the audio context is suspended, as it is before the first click; damping uses the frame `dt`, so it is frame-rate independent. The comment above the class `FaceController` spells the contract out.
 - **One epoch, owned by the audio engine.** `src/audio/audio-engine.ts#AudioEngine.hardStop` increments the epoch and stops every scheduled node. Every chunk and frame carries the epoch it was produced under and is dropped on mismatch: in `AudioEngine.playChunk`, in `FaceController.onAudioChunk` and in `FaceController.feedFrames`. `FaceController` keeps no epoch of its own; it asks the engine. The epoch drops what was produced before `hardStop()`, no more: audio of the interrupted answer that arrives from the server later is new to the client. `VoiceSession` drops it, by the rules in `docs/2-elevenlabs-wss-integration.md`. When the agent hangs up (close code 1000), the call is over; the reconnect attempts come back only after 10 s live, because every reconnect is a new paid conversation (`src/audio/raw-wss-client.ts#RawWssClient`).
-- **Barge-in path.** An interruption from the server and the Interrupt button (`src/features/conversation-controller.ts#ConversationController.skip`) both end in `src/features/speech-output.ts#SpeechOutput.cancel`: `hardStop()`, then `src/lipsync/face-controller.ts#FaceController.onInterruption`, which clears the viseme queue and starts RELAXING, then, if sound was cut, the bus event `speech:interruption` with its reason (`src/app/app-types.ts#CutReason`). The server cuts only the live answer, the button cuts whatever sounds; during an answer `src/features/voice-session.ts#VoiceSession.skip` also drops the rest of it. Handling is idempotent: an interruption in IDLE stays IDLE, in RELAXING it re-anchors the timer.
+- **Barge-in path.** An interruption from the server and the Skip button (`src/features/conversation-controller.ts#ConversationController.skip`) both end in `src/features/speech-output.ts#SpeechOutput.cancel`: `hardStop()`, then `src/lipsync/face-controller.ts#FaceController.onInterruption`, which clears the viseme queue and starts RELAXING, then, if sound was cut, the bus event `speech:interruption` with its reason (`src/app/app-types.ts#CutReason`). The server cuts only the live answer, the button cuts whatever sounds; during an answer `src/features/voice-session.ts#VoiceSession.skip` also drops the rest of it. Handling is idempotent: an interruption in IDLE stays IDLE, in RELAXING it re-anchors the timer.
 - **Two tracks, one state machine.** `viseme` mode (scheduler plus coarticulation) and `frames` mode (absolute values from Audio2Face output, parsed by `src/lipsync/a2f-parser.ts`) share the IDLE, SPEAKING, RELAXING state machine (`src/lipsync/face-controller.ts#FaceState`), the epoch check and the rig safety clamps. The data chooses the track: `SpeechOutput` switches the face to `viseme` for a chunk with letters and to `frames` for a clip, and nobody has to restore a mode afterwards. Live answers come with letters, so they are always visemes; a batch neural pass would break time-to-first-byte.
 
 ## 6. Extension seams: how to add things
@@ -171,7 +175,7 @@ Each recipe lists the files to touch. If a change needs more than this, that is 
 3. Put its strings in `src/app/copy.ts`; release every subscription in `destroy()`; if it needs a new command, add it to the matching service interface in `src/app/app-types.ts` and the controller behind it.
 
 **An animation source** (the direction for body gestures or a second neural track).
-1. Add an `AnimationSourceSpec` (`{ id, label, short, available, apply }`) in `src/lipsync/animation-sources.ts#createDefaultAnimationSources`. `short` is an open string, so a new badge needs no edit to a union. The user-layer segmented switcher renders whatever the registry lists (`src/ui/user/algorithm-switcher.ts`).
+1. Add an `AnimationSourceSpec` (`{ id, label, short, available, apply }`) in `src/lipsync/animation-sources.ts#createDefaultAnimationSources`. `short` is an open string, so a new badge needs no edit to a union. The switch in the Studio panel "Compare" shows whatever the registry lists (`src/ui/studio/panels/compare-panel.ts`).
 2. If the source drives the face, register a runtime adapter with `src/lipsync/face-controller.ts#FaceController.registerTrackSource`, where the adapter is a `src/types/avatar.ts#FaceTrackSource`. Its `kind` is an `AnimationMode` (`'viseme' | 'frames'`, same file), which is genuinely closed: a source with a new payload kind extends that union and adds a track in `FaceController`.
 3. If its data comes with sound, play both through a claim of `SpeechOutput` (section 5). A new kind of data extends `src/features/speech-output.ts#Mouth`, and `SpeechOutput` picks the track for it, never `FaceController`. A source feeds a region owner and never writes a region itself; a new region needs its own owner (the region table in `src/lipsync/animation-sources.ts`).
 

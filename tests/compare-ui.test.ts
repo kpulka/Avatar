@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createAlgorithmSwitcher } from '../src/ui/user/algorithm-switcher';
+import { createComparePanel } from '../src/ui/studio/panels/compare-panel';
 import { CompareResultEvent } from '../src/app/app-types';
 import { CompareController } from '../src/features/compare-controller';
 import { LastTurnBuffer } from '../src/features/last-turn-buffer';
@@ -20,7 +20,7 @@ function result(overrides: Partial<CompareResultEvent> = {}): CompareResultEvent
 
 function mount(options: Parameters<typeof createUiFixture>[0] = {}): UiFixture {
   const fixture = createUiFixture(options);
-  createAlgorithmSwitcher().mount(fixture.ctx);
+  createComparePanel().mount(fixture.ctx);
   return fixture;
 }
 
@@ -38,14 +38,14 @@ describe('compare UI (15-05)', () => {
 
   it('compare is disabled with the empty-state copy when there is no turn to compare', () => {
     const fixture = mount({ canCompare: false });
-    expect(q<HTMLButtonElement>(fixture, '.user-algo .btn-small:not(.compare-cancel):not(.compare-reveal)').disabled).toBe(true);
+    expect(q<HTMLButtonElement>(fixture, '.panel-compare .btn-small:not(.compare-cancel):not(.compare-reveal)').disabled).toBe(true);
     expect(q(fixture, '.algo-status').textContent).toContain('Nothing to compare');
   });
 
   it('clicking Compare runs the service with the blind flag', () => {
     const fixture = mount();
     q<HTMLInputElement>(fixture, 'input[type="checkbox"]').checked = true;
-    q<HTMLButtonElement>(fixture, '.user-algo .btn-small').click();
+    q<HTMLButtonElement>(fixture, '.panel-compare .btn-small').click();
     expect(fixture.spies.compareRun).toHaveBeenCalledWith({ blind: true });
   });
 
@@ -173,7 +173,7 @@ describe('compare UI (15-05)', () => {
       random: () => random,
       predict: async () => ({ parsed: { clip: CLIP } as never, predictMs: 5 }),
     });
-    createAlgorithmSwitcher().mount(fixture.ctx);
+    createComparePanel().mount(fixture.ctx);
 
     const running = fixture.ctx.services.compare.run({ blind: true });
     await vi.advanceTimersByTimeAsync(1000);
@@ -233,7 +233,7 @@ describe('compare UI at rest (20-04)', () => {
 
   it('destroy leaves no timer behind', () => {
     const fixture = createUiFixture();
-    const handle = createAlgorithmSwitcher().mount(fixture.ctx);
+    const handle = createComparePanel().mount(fixture.ctx);
     expect(vi.getTimerCount()).toBeGreaterThan(0);
     handle.destroy();
     expect(vi.getTimerCount()).toBe(0);
@@ -241,9 +241,36 @@ describe('compare UI at rest (20-04)', () => {
 
   it('destroy ends a comparison: nobody could cancel it any more', () => {
     const fixture = createUiFixture();
-    const handle = createAlgorithmSwitcher().mount(fixture.ctx);
+    const handle = createComparePanel().mount(fixture.ctx);
     expect(fixture.spies.compareCancel).not.toHaveBeenCalled();
     handle.destroy();
     expect(fixture.spies.compareCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaving the Studio ends a comparison: the panel is only hidden', () => {
+    const fixture = createUiFixture({ uiMode: 'studio' });
+    const handle = createComparePanel().mount(fixture.ctx);
+    fixture.ctx.services.uiMode.set('user');
+    expect(fixture.spies.compareCancel).toHaveBeenCalledTimes(1);
+    fixture.ctx.services.uiMode.set('studio');
+    expect(fixture.spies.compareCancel).toHaveBeenCalledTimes(1);
+    handle.destroy();
+    fixture.ctx.services.uiMode.set('user');
+    expect(fixture.spies.compareCancel).toHaveBeenCalledTimes(2); // the one of destroy()
+  });
+
+  it.each(['predicting', 'done'])('a late answer of an old check does not switch A2F off after "%s"', async (state) => {
+    let fail = (_error: Error): void => undefined;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise((_resolve, reject) => (fail = reject)))
+    );
+    const fixture = mount();
+    const a2f = defined([...fixture.host.querySelectorAll<HTMLButtonElement>('.segment-btn')].find((b) => b.textContent === 'A2F'));
+    fixture.events.emit('compare:state', 'error');
+    fixture.events.emit('compare:state', state);
+    fail(new TypeError('network'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(a2f.disabled).toBe(false);
   });
 });

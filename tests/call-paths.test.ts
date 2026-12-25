@@ -117,6 +117,7 @@ function makeApp() {
     events,
     say: () => undefined,
     hasAvatar: () => true,
+    hasAgent: () => true,
   });
   const seen: { state: string; session: SessionState; errors: VoiceErrorCode[]; cuts: string[] } = {
     state: 'idle',

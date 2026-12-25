@@ -1,14 +1,13 @@
 /**
- * AlgorithmSwitcher (Phase 11, 11-06; compare UX rebuilt in Phase 15-05): LIVE|A2F segment from the
- * source registry + "Compare A/B" with track chips, a cancel affordance and a blind-safe reveal.
- * Empty state: no utterance to compare (UI-SPEC Copywriting Contract).
+ * Compare panel of the Studio: the switch LIVE | A2F from the source registry and "Compare A/B" with track chips,
+ * a cancel button and a blind mode that hides the order until it is asked for.
  *
  * Everything rides on the existing `compare:state/result/cancelled` events and `CompareService`.
  */
-import { PanelContext, PanelDefinition, PanelHandle } from '../studio/panel-registry';
-import { el } from '../shared/dom';
-import { CompareResultEvent } from '../../app/app-types';
-import { t } from '../../app/copy';
+import { PanelContext, PanelDefinition, PanelHandle } from '../panel-registry';
+import { el } from '../../shared/dom';
+import { CompareResultEvent } from '../../../app/app-types';
+import { t } from '../../../app/copy';
 
 /** Compare states in which a run is in flight (cancel is offered). */
 const RUNNING_STATES = new Set(['ready', 'predicting', 'playing-a', 'playing-b']);
@@ -17,16 +16,15 @@ const A2F_PROBE_TIMEOUT_MS = 1500;
 
 const COMPARE_RECHECK_MS = 500;
 
-export function createAlgorithmSwitcher(): PanelDefinition {
+export function createComparePanel(): PanelDefinition {
   return {
-    id: 'algorithm-switcher',
-    title: t('panel.title.algorithm'),
-    icon: '',
-    visibleIn: 'user',
+    id: 'compare',
+    title: t('panel.title.compare'),
+    icon: '⚖️',
+    visibleIn: 'studio',
+    region: 'right',
     mount(ctx: PanelContext): PanelHandle {
       const { events, services, container, ui, store } = ctx;
-      const root = el('div', { className: 'user-algo' });
-      let destroyed = false;
 
       // --- Source segment (from the registry — F10 adds a2f-cloud without changes here)
       const segment = el('div', { className: 'algo-segment', attrs: { role: 'group', 'aria-label': t('algo.segmentAria') } });
@@ -73,6 +71,8 @@ export function createAlgorithmSwitcher(): PanelDefinition {
           window.clearTimeout(timer);
         }
       };
+      /** Number of the latest news about the server. A check that ends after newer news means nothing. */
+      let news = 0;
       const setA2fAvailable = (available: boolean): void => {
         for (const [id, button] of a2fButtons) {
           const unavailable = !available && !button.classList.contains('active');
@@ -179,7 +179,11 @@ export function createAlgorithmSwitcher(): PanelDefinition {
       const recheck = window.setInterval(refreshCompare, COMPARE_RECHECK_MS);
 
       const unsubSource = events.on('animation:source', () => refreshSegment());
+      const unsubMode = services.uiMode.onChange((mode) => {
+        if (mode === 'user') services.compare.cancel(); // leaving the Studio only hides this panel
+      });
       const unsubState = events.on('compare:state', (state) => {
+        const current = ++news;
         const running = RUNNING_STATES.has(state);
         cancelButton.classList.toggle('hidden', !running);
         tracks.classList.toggle('hidden', !running && !lastResult);
@@ -201,7 +205,7 @@ export function createAlgorithmSwitcher(): PanelDefinition {
           if (state === 'error') {
             statusLine.textContent = ''; // the toast has said what happened
             void probeA2fAlive().then((alive) => {
-              if (!destroyed) setA2fAvailable(alive);
+              if (current === news) setA2fAvailable(alive);
             });
           }
           refreshCompare();
@@ -233,19 +237,22 @@ export function createAlgorithmSwitcher(): PanelDefinition {
       });
 
       const compareRow = el('div', { className: 'compare-actions' }, [compareButton, cancelButton, revealButton]);
-      root.append(segment, compareRow, tracks, blindRow, statusLine);
+      const root = el('div', { className: 'panel panel-compare' }, [
+        el('section', { className: 'drawer-section' }, [segment, compareRow, tracks, blindRow, statusLine]),
+      ]);
       container.append(root);
       refreshCompare();
 
       return {
         destroy(): void {
-          destroyed = true;
-          services.compare.cancel(); // without this panel nobody could
+          news++;
           window.clearInterval(recheck);
           unsubSource();
+          unsubMode();
           unsubState();
           unsubResult();
           unsubCancelled();
+          services.compare.cancel(); // without this panel nobody could
           root.remove();
         },
       };

@@ -1,13 +1,16 @@
 /**
  * ConversationController: puts `VoiceSession` into the app. It translates the session into bus events and into
  * messages for an embedding page, and it opens the microphone. It decides nothing about the conversation itself.
+ * It also owns the recorded demo, because a conversation ends the demo and a demo never begins during a conversation.
  */
 import { micErrorCode, type MicCapture } from '../audio/mic-capture';
+import { MicMeter } from '../audio/mic-level';
 import type { EmbedBridge } from '../prod/embed-bridge';
 import type { TypedEventBus } from '../app/events';
 import type { AppEvents, ConversationService, VoiceState } from '../app/app-types';
-import type { ClientTool, VoiceBackend } from '../types/voice';
+import type { ClientTool, SessionState, VoiceBackend, VoiceErrorCode } from '../types/voice';
 import type { SpeechOutput } from './speech-output';
+import { DemoPlayer } from './demo-player';
 import { VoiceSession } from './voice-session';
 
 export interface ConversationControllerDeps {
@@ -21,11 +24,20 @@ export interface ConversationControllerDeps {
   say: (text: string) => void;
   /** False while no avatar stands on the stage: still loading, or the file is missing. */
   hasAvatar: () => boolean;
+  /** An agent id is known. */
+  hasAgent: () => boolean;
 }
+
+/** The microphone always records at this rate (`VoiceBackend.sendMic`). */
+const MIC_RATE = 16_000;
 
 export class ConversationController implements ConversationService {
   private readonly session: VoiceSession;
+  private readonly demo: DemoPlayer;
   private voiceState: VoiceState = 'idle';
+  private readonly meter = new MicMeter();
+  /** The visitor can speak now, so the level of the microphone is shown. */
+  private isHearing = false;
 
   constructor(private readonly deps: ConversationControllerDeps) {
     const { backend, mic, output, tools, embedBridge, events } = deps;
@@ -35,23 +47,25 @@ export class ConversationController implements ConversationService {
       tools,
       openMic: (onPcm, signal) => {
         signal.addEventListener('abort', () => mic.stop(), { once: true });
-        return mic.start(onPcm);
+        return mic.start((pcm) => {
+          onPcm(pcm);
+          this.measure(pcm);
+        });
       },
       muteMic: (muted) => mic.setMuted(muted),
       onState: (state) => {
         events.emit('voice:session', state);
+        this.setHearing(state);
         this.publishVoiceState();
       },
-      onError: (code) => {
-        events.emit('voice:error', code);
-        embedBridge.notifyError(code);
-      },
+      onError: (code) => this.report(code),
       onText: (role, text, corrected) => {
         if (role === 'user') events.emit('transcript:user', text);
         else if (!corrected) events.emit('transcript:agent', text); // a correction is only for the embedding page
         embedBridge.notifyTranscript(role, text);
       },
     });
+    this.demo = new DemoPlayer({ output, events, isFree: () => this.session.getState().phase === 'off' });
     mic.onLost = (error) => this.session.fail(micErrorCode(error));
     embedBridge.setCallbacks({
       onConnect: () => void this.start(),
@@ -62,11 +76,20 @@ export class ConversationController implements ConversationService {
   }
 
   public start(): Promise<void> {
+    this.stopDemo();
     if (!this.deps.hasAvatar()) {
       console.warn('[Conversation] Not started: there is no avatar on the stage.');
       return Promise.resolve();
     }
+    if (this.session.getState().phase === 'off' && !this.hasAgent()) {
+      this.report('rejected');
+      return Promise.resolve();
+    }
     return this.session.start();
+  }
+
+  public hasAgent(): boolean {
+    return this.deps.hasAgent();
   }
 
   public stop(): Promise<void> {
@@ -86,6 +109,19 @@ export class ConversationController implements ConversationService {
     }
   }
 
+  /** Finds out whether a recorded clip exists. */
+  public prepareDemo(): Promise<void> {
+    return this.demo.prepare();
+  }
+
+  public playDemo(): Promise<void> {
+    return this.demo.play();
+  }
+
+  public stopDemo(): void {
+    this.demo.stop();
+  }
+
   public setInputDevice(deviceId: string | null): void {
     this.deps.mic.setDeviceId(deviceId);
   }
@@ -100,9 +136,29 @@ export class ConversationController implements ConversationService {
   }
 
   public dispose(): void {
+    this.stopDemo();
     this.session.stop();
     this.deps.mic.onLost = () => undefined;
     this.deps.embedBridge.setCallbacks({ onConnect: undefined, onDisconnect: undefined, onInterrupt: undefined, onSay: undefined });
+  }
+
+  private report(code: VoiceErrorCode): void {
+    this.deps.events.emit('voice:error', code);
+    this.deps.embedBridge.notifyError(code);
+  }
+
+  private setHearing({ phase, turn, muted }: Readonly<SessionState>): void {
+    const isHearing = phase === 'live' && turn === 'user' && !muted;
+    if (isHearing === this.isHearing) return;
+    this.isHearing = isHearing;
+    if (isHearing) return;
+    this.meter.reset();
+    this.deps.events.emit('mic:level', 0);
+  }
+
+  private measure(pcm: Int16Array): void {
+    const level = this.isHearing ? this.meter.push(pcm, MIC_RATE) : null;
+    if (level !== null) this.deps.events.emit('mic:level', level);
   }
 
   /** `voice:state` has four values and stays as it is for pages that embed the avatar. */

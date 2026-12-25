@@ -3,10 +3,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { PanelDefinition, PanelRegistry } from '../src/ui/studio/panel-registry';
 import { createStudioShell } from '../src/ui/studio/studio-shell';
 import { createCaptions } from '../src/ui/user/captions';
-import { createStatusPill } from '../src/ui/user/status-pill';
+import { createStateChip } from '../src/ui/user/state-chip';
 import { createConversationDock } from '../src/ui/user/conversation-dock';
 import { createUserSettings } from '../src/ui/user/user-settings';
-import { createAlgorithmSwitcher } from '../src/ui/user/algorithm-switcher';
+import { createComparePanel } from '../src/ui/studio/panels/compare-panel';
 import { createScenePanel } from '../src/ui/studio/panels/scene-panel';
 import { createSessionPanel } from '../src/ui/studio/panels/session-panel';
 import { createA2fPanel } from '../src/ui/studio/panels/a2f-panel';
@@ -111,16 +111,16 @@ describe('live regions', () => {
     expect(region.getAttribute('aria-label')).toBeTruthy();
   });
 
-  it('status pill label is role=status and the decorative dot is aria-hidden', () => {
+  it('the state of the call is role=status and the decorative dot is aria-hidden', () => {
     const fixture = createUiFixture();
-    createStatusPill().mount(fixture.ctx);
-    expect(fixture.host.querySelector('.status-pill')?.getAttribute('role')).toBe('status');
-    expect(fixture.host.querySelector('.pulse-dot')?.getAttribute('aria-hidden')).toBe('true');
+    createStateChip().mount(fixture.ctx);
+    expect(fixture.host.querySelector('.chip-label')?.getAttribute('role')).toBe('status');
+    expect(fixture.host.querySelector('.chip-dot')?.getAttribute('aria-hidden')).toBe('true');
   });
 
   it('algorithm status line is a polite status region', () => {
     const fixture = createUiFixture();
-    createAlgorithmSwitcher().mount(fixture.ctx);
+    createComparePanel().mount(fixture.ctx);
     const line = fixture.host.querySelector('.algo-status') as HTMLElement;
     expect(line.getAttribute('role')).toBe('status');
     expect(line.getAttribute('aria-live')).toBe('polite');
@@ -220,15 +220,32 @@ describe('SVG icons', () => {
     const fixture = createUiFixture();
     createConversationDock().mount(fixture.ctx);
     const buttons = [...fixture.host.querySelectorAll<HTMLButtonElement>('.dock-btn')];
-    expect(buttons).toHaveLength(3);
+    expect(buttons).toHaveLength(4);
     for (const button of buttons) {
       expect(button.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
       expect(button.querySelector('.btn-label')?.textContent).toBeTruthy();
       expect(button.getAttribute('aria-label')).toBeTruthy();
     }
-    const before = defined(buttons[1]).querySelector('svg')?.getAttribute('class');
+    const mute = defined(buttons.find((button) => button.classList.contains('btn-mute')));
+    const before = mute.querySelector('svg')?.getAttribute('class');
     fixture.events.emit('voice:session', session({ muted: true }));
-    expect(defined(buttons[1]).querySelector('svg')?.getAttribute('class')).not.toBe(before);
+    expect(mute.querySelector('svg')?.getAttribute('class')).not.toBe(before);
+  });
+
+  it('every state of every dock button: the accessible name begins with the visible text', () => {
+    const fixture = createUiFixture();
+    createConversationDock().mount(fixture.ctx);
+    for (const change of [
+      () => fixture.events.emit('demo:state', 'off'),
+      () => fixture.events.emit('demo:state', 'playing'),
+      () => fixture.events.emit('voice:session', session()),
+      () => fixture.events.emit('voice:session', session({ muted: true })),
+    ]) {
+      change();
+      for (const button of fixture.host.querySelectorAll('.dock-btn')) {
+        expect(button.getAttribute('aria-label')).toMatch(new RegExp(`^${button.querySelector('.btn-label')?.textContent}`));
+      }
+    }
   });
 
   it('settings gear is an svg icon button with an accessible name', () => {

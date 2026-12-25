@@ -49,10 +49,11 @@ import { createInspectorPanel } from '../ui/studio/panels/inspector-panel';
 import { createA2fPanel } from '../ui/studio/panels/a2f-panel';
 import { createSessionPanel } from '../ui/studio/panels/session-panel';
 import { createScenePanel } from '../ui/studio/panels/scene-panel';
+import { createComparePanel } from '../ui/studio/panels/compare-panel';
 import { createConversationDock } from '../ui/user/conversation-dock';
 import { createStatusPill } from '../ui/user/status-pill';
+import { createStateChip } from '../ui/user/state-chip';
 import { createCaptions } from '../ui/user/captions';
-import { createAlgorithmSwitcher } from '../ui/user/algorithm-switcher';
 import { createUserSettings } from '../ui/user/user-settings';
 
 export interface AppHandle {
@@ -162,8 +163,9 @@ export function createApp(canvas: HTMLCanvasElement): AppHandle {
     getA2fUrl: () => store.getEffective<string>('a2fUrl'),
     decode: (file) => audioEngine.ctx.decodeAudioData(file),
   });
+  const getAgentId = (): string => resolveAgentId(store.getEffective<string>('agentId')).id;
   const conversationController = new ConversationController({
-    backend: new ElevenLabsBackend(() => resolveAgentId(store.getEffective<string>('agentId')).id),
+    backend: new ElevenLabsBackend(getAgentId),
     mic: new MicCapture(audioEngine.ctx),
     output: speechOutput,
     tools: [setEmotionTool((emotion) => animationController.setEmotion(emotion))],
@@ -171,6 +173,7 @@ export function createApp(canvas: HTMLCanvasElement): AppHandle {
     events,
     say: (text) => void samples.say(text),
     hasAvatar: () => sceneController.getAvatarInfo() !== null,
+    hasAgent: () => getAgentId() !== '',
   });
   const telemetryController = new TelemetryController(telemetryManager, events);
 
@@ -251,6 +254,7 @@ export function createApp(canvas: HTMLCanvasElement): AppHandle {
   registry.register(createA2fPanel());
   registry.register(createSessionPanel());
   registry.register(createScenePanel());
+  registry.register(createComparePanel());
 
   const contextFactory = (panelContainer: HTMLElement): PanelContext => ({
     store,
@@ -264,10 +268,10 @@ export function createApp(canvas: HTMLCanvasElement): AppHandle {
   const userHost = el('div', { className: 'user-layer' });
   hostRoot.append(userHost);
   registry.register(createStatusPill());
+  registry.register(createStateChip());
   registry.register(createConversationDock());
   registry.register(createCaptions());
   registry.register(createConnectionBanner());
-  registry.register(createAlgorithmSwitcher());
   registry.register(createUserSettings());
   for (const panel of registry.list('user')) {
     registry.mount(panel.id, contextFactory(userHost));
@@ -276,16 +280,12 @@ export function createApp(canvas: HTMLCanvasElement): AppHandle {
   const shell = createStudioShell({ registry, contextFactory, host: hostRoot });
 
   // The studio opens automatically in studio mode (refreshed at start) and follows later mode switches
-  // (Ctrl+Shift+D, Settings toggle). Subscribing here keeps ui-mode.ts untouched.
+  // (Ctrl+Shift+D, Settings toggle).
   if (uiMode.getMode() === 'studio') {
     shell.open();
   }
-  let shellMode = uiMode.getMode();
-  const unsubUiModeShell = store.subscribe(() => {
-    const next = uiMode.getMode();
-    if (next === shellMode) return;
-    shellMode = next;
-    if (next === 'studio') shell.open();
+  const unsubUiModeShell = uiMode.onChange((mode) => {
+    if (mode === 'studio') shell.open();
     else shell.close();
   });
 
@@ -377,6 +377,7 @@ export function createApp(canvas: HTMLCanvasElement): AppHandle {
       // The stored theme brings its scene along, as switching the theme does; a scene chosen by hand stays.
       scenePresetController.onThemeChange(store.getEffective<'dark' | 'light'>('theme'));
       loadAvatar();
+      void conversationController.prepareDemo();
       rafId = requestAnimationFrame(animate);
       console.debug('Avatar application initialized successfully.');
     },

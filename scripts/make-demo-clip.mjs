@@ -1,33 +1,90 @@
-// Run from the repository root with ELEVENLABS_API_KEY set in the environment.
-import { mkdir, writeFile } from 'node:fs/promises';
+// Makes the clip of "Play demo": public/demo/demo-hello.wav and demo-hello.json. To replace the clip, run one of the
+// two ways in the root of the repository and commit the two files. The sound is stored as it was recorded.
+//
+// 1. With the ElevenLabs API. Costs credits. Needs ELEVENLABS_API_KEY; ELEVENLABS_VOICE_ID and ELEVENLABS_MODEL_ID
+//    are optional.
+//      node scripts/make-demo-clip.mjs
+// 2. From a finished fal.ai job with timestamps and output_format pcm_24000. Needs no key and no network.
+//      node scripts/make-demo-clip.mjs --result result.json --pcm sound.pcm
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { parseArgs } from 'node:util';
 
-const TEXT = "Hi! I'm a real-time 3D avatar. My lips, my eyes and my expressions are driven live in your browser, perfectly in sync with my voice. Press Start, and maybe we can talk.";
-const KEY = process.env.ELEVENLABS_API_KEY;
-const VOICE = process.env.ELEVENLABS_VOICE_ID || 'JBFqnCBsd6RMkjVDRZzb';
+const TEXT = "Hello! I'm a digital person, and I live in your browser. My lips follow every sound of my voice. In a real conversation, you can interrupt me at any time, and I will stop and listen.";
 const RATE = 24000;
 
-if (!KEY) {
-  console.error('Set ELEVENLABS_API_KEY');
-  process.exit(1);
-}
+/** An error whose text may be shown. All others may contain details of the request. */
+class ClipError extends Error {}
 
 try {
-  const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(VOICE)}/with-timestamps?output_format=pcm_${RATE}`, {
-    method: 'POST',
-    headers: { 'xi-api-key': KEY, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text: TEXT, model_id: 'eleven_multilingual_v2' }),
-  });
-  if (!res.ok) throw new Error(`ElevenLabs request failed (HTTP ${res.status})`);
+  const { result, pcm: pcmFile } = readArguments();
+  const { text, pcm, alignment } = result ? await fromFal(result, pcmFile) : await fromElevenLabs();
+  const metadata = { text, sampleRate: RATE, alignment: toMilliseconds(alignment) };
+  if (!pcm.length || pcm.length % 2 || pcm.length > 0xffffffff - 36) throw new ClipError('Invalid PCM audio');
 
+  await mkdir('public/demo', { recursive: true });
+  await writeFile('public/demo/demo-hello.wav', Buffer.concat([wavHeader(pcm.length, RATE), pcm]));
+  await writeFile('public/demo/demo-hello.json', JSON.stringify(metadata));
+  console.log('Created public/demo/demo-hello.wav and demo-hello.json');
+} catch (error) {
+  console.error(error instanceof ClipError ? error.message : 'Could not generate the demo clip.');
+  process.exitCode = 1;
+}
+
+function readArguments() {
+  const usage = 'Usage: node scripts/make-demo-clip.mjs [--result <file.json> --pcm <file.pcm>]';
+  let values;
+  try {
+    ({ values } = parseArgs({ options: { result: { type: 'string' }, pcm: { type: 'string' } } }));
+  } catch {
+    throw new ClipError(usage);
+  }
+  if (Boolean(values.result) !== Boolean(values.pcm)) throw new ClipError(usage);
+  return values;
+}
+
+async function fromElevenLabs() {
+  const key = process.env.ELEVENLABS_API_KEY;
+  if (!key) throw new ClipError('Set ELEVENLABS_API_KEY');
+  const voice = process.env.ELEVENLABS_VOICE_ID || 'JBFqnCBsd6RMkjVDRZzb';
+  const model = process.env.ELEVENLABS_MODEL_ID || 'eleven_multilingual_v2';
+  const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voice)}/with-timestamps?output_format=pcm_${RATE}`, {
+    method: 'POST',
+    headers: { 'xi-api-key': key, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text: TEXT, model_id: model }),
+  });
+  if (!res.ok) throw new ClipError(`ElevenLabs request failed (HTTP ${res.status})`);
   const { audio_base64: audio, alignment } = await res.json();
   if (typeof audio !== 'string' || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(audio)) {
-    throw new Error('Invalid audio returned by ElevenLabs');
+    throw new ClipError('Invalid audio returned by ElevenLabs');
   }
-  const pcm = Buffer.from(audio, 'base64');
-  if (!pcm.length || pcm.length % 2 || pcm.length > 0xffffffff - 36) {
-    throw new Error('Invalid PCM audio returned by ElevenLabs');
-  }
+  return { text: TEXT, pcm: Buffer.from(audio, 'base64'), alignment };
+}
 
+async function fromFal(resultFile, pcmFile) {
+  const pcm = await readFile(pcmFile).catch(() => {
+    throw new ClipError(`Cannot read ${pcmFile}`);
+  });
+  if (['ID3', 'RIFF'].some((start) => pcm.toString('latin1', 0, start.length) === start) || pcm[0] === 0xff) {
+    throw new ClipError('Ask fal.ai for output_format pcm_24000');
+  }
+  let result;
+  try {
+    result = JSON.parse(await readFile(resultFile, 'utf8'));
+  } catch {
+    throw new ClipError(`Cannot read ${resultFile} as JSON`);
+  }
+  const parts = [result?.timestamps ?? []].flat();
+  const join = (name) => parts.flatMap((part) => part?.[name] ?? []);
+  const alignment = {
+    characters: join('characters'),
+    character_start_times_seconds: join('character_start_times_seconds'),
+    character_end_times_seconds: join('character_end_times_seconds'),
+  };
+  return { text: alignment.characters.join(''), pcm, alignment };
+}
+
+/** Checks the times of the letters and gives them the form that the app reads. */
+function toMilliseconds(alignment) {
   const chars = alignment?.characters;
   const startSeconds = alignment?.character_start_times_seconds;
   const endSeconds = alignment?.character_end_times_seconds;
@@ -36,22 +93,11 @@ try {
       || chars.some((c) => typeof c !== 'string' || !c.length)
       || startSeconds.some((s, i) => !Number.isFinite(s) || s < 0 || (i > 0 && s < startSeconds[i - 1]))
       || endSeconds.some((e, i) => !Number.isFinite(e) || e < startSeconds[i])) {
-    throw new Error('Invalid character alignment returned by ElevenLabs');
+    throw new ClipError('Invalid character alignment');
   }
   const starts = startSeconds.map((s) => Math.round(s * 1000));
   const durations = endSeconds.map((e, i) => Math.max(0, Math.round(e * 1000) - starts[i]));
-  const metadata = { text: TEXT, sampleRate: RATE, alignment: { chars, char_start_times_ms: starts, char_durations_ms: durations, source: 'elevenlabs' } };
-
-  await mkdir('public/demo', { recursive: true });
-  await writeFile('public/demo/demo-hello.wav', Buffer.concat([wavHeader(pcm.length, RATE), pcm]));
-  await writeFile('public/demo/demo-hello.json', JSON.stringify(metadata, null, 2));
-  console.log('Created public/demo/demo-hello.wav and demo-hello.json');
-} catch (error) {
-  // Do not print fetch errors or response bodies: they may contain request details.
-  const safeMessages = new Set(['Invalid audio returned by ElevenLabs', 'Invalid PCM audio returned by ElevenLabs', 'Invalid character alignment returned by ElevenLabs']);
-  console.error(safeMessages.has(error?.message) || /^ElevenLabs request failed \(HTTP \d+\)$/.test(error?.message || '')
-    ? error.message : 'Could not generate the demo clip.');
-  process.exitCode = 1;
+  return { chars, char_start_times_ms: starts, char_durations_ms: durations, source: 'elevenlabs' };
 }
 
 function wavHeader(dataLen, rate) {

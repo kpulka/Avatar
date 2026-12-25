@@ -40,6 +40,7 @@ const SHAPES = {
     ],
     ['line', { x1: '22', x2: '2', y1: '2', y2: '22' }],
   ],
+  play: [['path', { d: 'M7 4l13 8-13 8z' }]],
   stop: [['rect', { width: '14', height: '14', x: '5', y: '5', rx: '2' }]],
   settings: [
     [
