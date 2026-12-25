@@ -52,7 +52,7 @@ Scope (each point has its own chapter in the docs):
 6. **UI/UX** — mute, audio input/output selection, status indicator (`listening/speaking`), transcription.
 7. **Robustness** — reconnect with backoff, telemetry (TTFB, drift, FPS), handling of missing WebGL/microphone.
 
-Points 1 and 5 are not built. Their state is in `.planning/REQUIREMENTS.md` (ROB-03, ROB-04 and ROB-05).
+Point 1 is not built. For point 5 the page has the tool `set_emotion`; it still has to be registered in the agent ([docs/2](2-elevenlabs-wss-integration.md#set_emotion)). Their state is in `.planning/REQUIREMENTS.md` (ROB-03, ROB-04 and ROB-05).
 
 **MVP acceptance criteria:**
 - [ ] Full Polish flow: question → answer with correct digraph lip-sync.
@@ -89,7 +89,7 @@ Points 1 and 5 are not built. Their state is in `.planning/REQUIREMENTS.md` (ROB
 
 ## 🧭 Engineering principles
 
-1. **Interfaces before implementations** — `SpeechBackend`, `FaceDriver`, `AvatarLoader` ([docs/1](1-architecture-and-3d-models.md)): the only way to keep technological flexibility.
+1. **Interfaces before implementations** — `VoiceBackend`, `FaceDriver`, `AvatarLoader` ([docs/1](1-architecture-and-3d-models.md)): the only way to keep technological flexibility.
 2. **One owner of morph targets** (`FaceController`) — no writing to `morphTargetInfluences` from other modules.
 3. **One time axis** — audio and visemes are scheduled exclusively on `AudioContext.currentTime`.
 4. **Fail fast on load** — a model/agent without the required keys/parameters = a clear error, not silent degradation.

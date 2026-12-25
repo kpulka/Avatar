@@ -163,7 +163,7 @@ utterance is in progress                        │
         │ (detection on the ElevenAgents        │
         │  side — server VAD/turn-taking)       │
         ▼                                       ▼
-{ "type": "interruption",                  ConversationController.interrupt()
+{ "type": "interruption",                  ConversationController.skip()
   "interruption_event":                         │
     { "event_id": 12 } }                        │
         │                                       │
@@ -202,7 +202,7 @@ hardStop() {
 
 ### What `agent_response_correction` does (and does not do)
 
-After an interruption ElevenLabs sends `agent_response_correction` with the text the agent actually got to say. On the client it travels as the `transcript:agent` event, so a correction updates the **captions** (and re-runs the emotion text analysis); it never touches audio or visemes. Those are already invalidated by the epoch bump at the interruption: chunks and visemes of the old epoch are ignored, so a late correction cannot resurrect or re-time anything.
+After an interruption ElevenLabs sends `agent_response_correction` with the text the agent actually got to say. It goes only to an embedding page, as one more `avatar:transcript` of the agent. The page itself gets no event for it: the captions and the emotion stay as they are. It never touches audio or visemes either. Those are already invalidated by the epoch bump at the interruption: chunks and visemes of the old epoch are ignored, so a late correction cannot resurrect or re-time anything.
 
 ### Transition rules (hardened in Phase 16)
 
@@ -248,10 +248,10 @@ All tuning constants live in `src/realism/anim-config.ts` ([docs/3](3-lip-sync-a
 
 The epoch invalidates everything that was **scheduled before** the interruption: sound, visemes and frames that carry the old number are ignored. It cannot recognise a chunk that **arrives after** it. Such a chunk gets the new epoch like every other one, so the old answer would simply go on.
 
-That decision is made on arrival, in `ElevenAgentsSpeechBackend`, before anything is scheduled:
+That decision is made on arrival, in `VoiceSession`, before anything is scheduled:
 
 * **Interruption by the server**: its `event_id` is the first valid one. Audio with a lower id is dropped.
-* **"Interrupt" button**: the rest of the answer is dropped until its end is seen (`is_final`, `agent_response_complete`, the next `user_transcript`, an interruption by the server), or until no chunk has come for 2 s.
+* **"Interrupt" button**: the rest of the answer is dropped, and the same happens when a sample phrase or a comparison cuts an answer, until its end is seen (`is_final`, `agent_response_complete`, the next `user_transcript`, an interruption by the server), or until no chunk has come for 2 s.
 
 The complete table is in [docs/2](2-elevenlabs-wss-integration.md#which-audio-is-dropped). When both ways are possible, an old word that is still heard is better than a new answer that is lost.
 
@@ -272,4 +272,4 @@ Without ElevenAgents we have to do the following ourselves:
 - [ ] PCM chunks 44.1 kHz mono 16-bit (`agent_output_audio_format` read from the metadata).
 - [x] 80 ms prebuffer before the first chunk of a queue, no gap between the chunks after it (`tests/audio-engine.test.ts`).
 - [ ] All `AudioBufferSourceNode`s cleaned up in `onended` (no leaks in a 10-minute conversation).
-- [x] Interruption: audio stop < 50 ms, face neutral < 300 ms, zero "trapped" chunks — verified by automated tests: `hardStop()` stops and disconnects every node synchronously (`tests/barge-in-pipeline.test.ts`), the face reaches `IDLE` at the 150 ms relax duration on the injected wall clock (`tests/face-controller-clock.test.ts`), stale-epoch chunks are dropped (`tests/race-condition-epoch.test.ts`), and so is audio of the old answer that arrives late (`tests/speech-backend.test.ts`). Real-device latency (output device buffers) and the "interrupt 10× at random moments" feel check remain a manual UAT item.
+- [x] Interruption: audio stop < 50 ms, face neutral < 300 ms, zero "trapped" chunks — verified by automated tests: `hardStop()` stops and disconnects every node synchronously (`tests/barge-in-pipeline.test.ts`), the face reaches `IDLE` at the 150 ms relax duration on the injected wall clock (`tests/face-controller-clock.test.ts`), stale-epoch chunks are dropped (`tests/race-condition-epoch.test.ts`), and so is audio of the old answer that arrives late (`tests/voice-session.test.ts`). Real-device latency (output device buffers) and the "interrupt 10× at random moments" feel check remain a manual UAT item.

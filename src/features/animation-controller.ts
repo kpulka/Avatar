@@ -14,6 +14,7 @@ import { TypedEventBus, Unsub } from '../app/events';
 import { AnimationService, AppEvents } from '../app/app-types';
 import { t } from '../app/copy';
 import { AnimationMode, FaceDriver, GazeProvider } from '../types/avatar';
+import type { EmotionType } from '../realism/emotion-layer';
 import { SettingsStore } from '../app/store/settings-store';
 
 export interface AnimationControllerDeps {
@@ -34,6 +35,8 @@ export class AnimationController implements AnimationService {
   private faceController: FaceController | null = null;
   private gazeProvider: GazeProvider | null = null;
   private animMode: AnimationMode;
+  /** The agent has chosen the expression, so the words of its answer do not change it. */
+  private emotionFromAgent = false;
   private calibration: CalibrationProfile;
   private readonly subscriptions: Unsub[] = [];
 
@@ -46,7 +49,15 @@ export class AnimationController implements AnimationService {
 
     this.subscriptions.push(
       this.events.on('avatar:loaded', (payload) => this.attachFaceController(payload.faceDriver)),
-      this.events.on('transcript:agent', (text) => this.faceController?.analyzeAndApplyEmotion(text))
+      this.events.on('transcript:agent', (text) => {
+        if (!this.emotionFromAgent) this.faceController?.analyzeAndApplyEmotion(text);
+      }),
+      this.events.on('transcript:user', () => {
+        this.emotionFromAgent = false;
+      }),
+      this.events.on('voice:session', ({ phase }) => {
+        if (phase === 'off') this.emotionFromAgent = false;
+      })
     );
   }
 
@@ -145,6 +156,12 @@ export class AnimationController implements AnimationService {
   public applyVisemeOverrides(record: VisemeOverrideMap): void {
     this.store.setStudio('visemeOverrides', record);
     this.faceController?.applyVisemeOverridesRecord(record);
+  }
+
+  /** The expression that the agent asks for. It stays until the visitor has spoken again or the call is over. */
+  public setEmotion(emotion: EmotionType): void {
+    this.emotionFromAgent = true;
+    this.faceController?.setEmotion(emotion);
   }
 
   public analyzeAndApplyEmotion(text: string): void {

@@ -34,6 +34,9 @@ export class LastTurnBuffer {
   private sampleRate = 0;
   private text = '';
   private durationSec = 0;
+  private epoch = 0;
+  /** The turn is over. It stays until the next chunk begins a new one, so Compare also works during a call. */
+  private complete = false;
   private readonly subscriptions: Unsub[] = [];
 
   constructor(deps: LastTurnBufferDeps) {
@@ -43,6 +46,8 @@ export class LastTurnBuffer {
     this.subscriptions.push(
       this.events.on('audio:chunk', (chunk) => {
         if (!chunk.bytes.length || chunk.sampleRate <= 0) return;
+        // After a cut the sound has another epoch: this chunk belongs to somebody else.
+        if (this.complete || chunk.epoch !== this.epoch) this.clear();
         // A turn has one rate. Another one means other audio (a sample phrase after an answer): the replay would get the wrong pitch.
         if (this.chunks.length > 0 && chunk.sampleRate !== this.sampleRate) this.clear();
         const chunkSec = chunk.bytes.byteLength / 2 / chunk.sampleRate;
@@ -56,6 +61,7 @@ export class LastTurnBuffer {
           startTime: chunk.startTime,
         });
         this.sampleRate = chunk.sampleRate;
+        this.epoch = chunk.epoch;
         this.durationSec += chunkSec;
       }),
       this.events.on('transcript:agent', (text) => {
@@ -63,7 +69,11 @@ export class LastTurnBuffer {
       }),
       this.events.on('transcript:user', () => this.clear()),
       this.events.on('voice:state', (state) => {
-        if (state === 'listening') this.clear();
+        if (state !== 'speaking') this.complete = true;
+      }),
+      // What comes after a lost connection is a new answer, also while the old one is still heard.
+      this.events.on('voice:session', ({ phase }) => {
+        if (phase === 'reconnecting') this.complete = true;
       })
     );
   }
@@ -105,6 +115,7 @@ export class LastTurnBuffer {
   public clear(): void {
     this.chunks = [];
     this.durationSec = 0;
+    this.complete = false;
   }
 
   public dispose(): void {

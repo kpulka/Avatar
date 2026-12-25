@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi, type Mock } from 'vitest';
-import { buildAudioConstraints, MicCapture } from '../src/audio/mic-capture';
-import { int16ToBase64 } from '../src/audio/pcm-resampler';
+import { buildAudioConstraints, micErrorCode, MicCapture } from '../src/audio/mic-capture';
 import { defined } from './helpers/defined';
 
 describe('MicCapture — device selection (F11)', () => {
@@ -181,7 +180,7 @@ function setup() {
     onChunk.mockClear();
     const chunk = new Int16Array([1, -2, 3]);
     for (const { port } of worklets) port.onmessage?.({ data: { generation: 0, chunk } });
-    expect(onChunk.mock.calls).toEqual([[int16ToBase64(chunk)]]);
+    expect(onChunk.mock.calls).toEqual([[chunk]]);
   };
   return {
     capture,
@@ -204,13 +203,23 @@ type Setup = ReturnType<typeof setup>;
 
 // ---------------------------------------------------------------- the tests
 
+describe('micErrorCode', () => {
+  it.each([
+    ['NotAllowedError', 'mic-denied'],
+    ['SecurityError', 'mic-denied'],
+    ['NotFoundError', 'mic-missing'],
+    ['NotReadableError', 'mic-missing'],
+  ])('%s: %s', (name, code) => expect(micErrorCode(named(name))).toBe(code));
+  it('something that is not an error: mic-missing', () => expect(micErrorCode(null)).toBe('mic-missing'));
+});
+
 describe('MicCapture — capture', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
 
-  it('hands the chunks of the worklet on as base64, and after stop() nothing', async () => {
+  it('hands the chunks of the worklet on as they are, and after stop() nothing', async () => {
     const s = setup();
     const onChunk = vi.fn();
     await s.capture.start(onChunk);

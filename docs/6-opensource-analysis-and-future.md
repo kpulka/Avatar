@@ -23,20 +23,17 @@ Instead of inventing our own metadata channel, we use two native mechanisms:
 
 ### Variant 1: client tools (recommended for the MVP)
 
-The agent calls a client-side tool (`client_tool_call`) when it "feels" an emotion. We register a tool such as `set_emotion` with the parameters `emotion` and `intensity` in the agent's configuration; in the prompt we instruct the agent to call it before utterances with a clear emotional charge:
+The agent calls a client-side tool (`client_tool_call`) when it "feels" an emotion. The page has the tool `set_emotion` with the parameter `emotion` (`neutral`, `happy`, `surprised` or `focused`; [docs/2](2-elevenlabs-wss-integration.md#set_emotion)). It has to be registered in the agent's configuration; in the prompt we instruct the agent to call it before utterances with a clear emotional charge:
 
 ```jsonc
 // The client receives:
 { "type": "client_tool_call",
   "client_tool_call": { "tool_name": "set_emotion",
     "tool_call_id": "call_123",
-    "parameters": { "emotion": "thoughtful", "intensity": 0.7 } } }
+    "parameters": { "emotion": "happy" } } }
 
-// FaceController: emotional baseline of the blendshapes, on which the speech visemes are layered:
-//   thoughtful → browInnerUp 0.5 · eyeSquint* 0.2
-//   happy      → mouthSmile* 0.4 · cheekSquint* 0.3
-//   surprised  → browOuterUp* 0.6 · eyeWide* 0.4 · jawOpen floor +0.15
-// We respond: { "type": "client_tool_result", "tool_call_id": "call_123", "result": "ok" }
+// The emotion layer holds the expression, the speech visemes lie on top (weights: src/realism/emotion-layer.ts).
+// We respond: { "type": "client_tool_result", "tool_call_id": "call_123", "result": "ok", "is_error": false }
 ```
 
 ### Variant 2: `agent_response_metadata` (custom LLM)
@@ -83,7 +80,7 @@ Elements that carry the avatar across the "uncanny valley" — in order of ROI:
 
 | Direction | What changes | Cost/risk |
 | :--- | :--- | :--- |
-| Own brain (Mode B, [docs/2](2-elevenlabs-wss-integration.md)) | `SpeechBackend`: ElevenAgents → TTS WSS + own LLM + VAD | high (turn-taking!), gain: full control |
+| Own brain (Mode B, [docs/2](2-elevenlabs-wss-integration.md)) | `VoiceBackend`: ElevenAgents → TTS WSS + own LLM + VAD | high (turn-taking!), gain: full control |
 | Premium renderer (MetaHuman/Pixel Streaming) | `FaceDriver` → a driver on the Unreal side | high (GPU per stream), gain: photorealism |
 | Video avatar (HeyGen LiveAvatar) | `AvatarLoader` → video stream; lip-sync unnecessary | medium (cost/min), gain: realism without a 3D engine |
 | Acoustic lip-sync | viseme scheduler: alignment source → visemes source | low, gain: any language |

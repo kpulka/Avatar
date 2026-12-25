@@ -17,6 +17,8 @@ export function createConversationDock(): PanelDefinition {
       const { events, services, container } = ctx;
       const root = el('div', { className: 'user-dock' });
 
+      let running = false;
+
       const iconSlot = (name: IconName): HTMLElement => el('span', { className: 'btn-icon' }, [icon(name)]);
       const setIcon = (button: HTMLElement, name: IconName): void => {
         button.querySelector('.btn-icon')?.replaceChildren(icon(name));
@@ -27,7 +29,8 @@ export function createConversationDock(): PanelDefinition {
         el('span', { className: 'btn-label', text: t('dock.start') }),
       ]);
       primary.addEventListener('click', () => {
-        void services.conversation.toggle();
+        if (running) void services.conversation.stop();
+        else void services.conversation.start();
       });
 
       const mute = el(
@@ -53,7 +56,7 @@ export function createConversationDock(): PanelDefinition {
         },
         [iconSlot('stop'), el('span', { className: 'btn-label', text: t('dock.interrupt') })]
       );
-      interrupt.addEventListener('click', () => services.conversation.interrupt());
+      interrupt.addEventListener('click', () => services.conversation.skip());
 
       // S12: nothing to mute or interrupt before a session exists.
       mute.disabled = true;
@@ -62,8 +65,8 @@ export function createConversationDock(): PanelDefinition {
       root.append(primary, mute, interrupt);
       container.append(root);
 
-      const unsubState = events.on('voice:state', (state) => {
-        const running = state !== 'idle';
+      const unsub = events.on('voice:session', ({ phase, muted }) => {
+        running = phase !== 'off';
         primary.className = `dock-btn btn-call${running ? ' active' : ''}`;
         primary.setAttribute('aria-label', running ? t('dock.end') : t('dock.start'));
         primary.title = running ? t('dock.end') : t('dock.start'); // tooltip for the icon-only collapse (<=1152px)
@@ -71,9 +74,6 @@ export function createConversationDock(): PanelDefinition {
         setIcon(primary, running ? 'phoneOff' : 'phone');
         mute.disabled = !running;
         interrupt.disabled = !running;
-      });
-
-      const unsubMuted = events.on('voice:muted', (muted) => {
         mute.setAttribute('aria-label', muted ? t('dock.unmuteAria') : t('dock.muteAria'));
         mute.title = muted ? t('dock.unmuteAria') : t('dock.muteAria');
         mute.querySelector('.btn-label')!.textContent = muted ? t('dock.unmute') : t('dock.mute');
@@ -83,8 +83,7 @@ export function createConversationDock(): PanelDefinition {
 
       return {
         destroy(): void {
-          unsubState();
-          unsubMuted();
+          unsub();
           root.remove();
         },
       };

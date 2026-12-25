@@ -1,6 +1,12 @@
 import type { MicChunk, MuteState } from './mic-worklet';
 import workletUrl from './mic-worklet?worker&url';
-import { int16ToBase64 } from './pcm-resampler';
+import type { VoiceErrorCode } from '../types/voice';
+
+/** Why the microphone could not be opened, as the visitor has to hear it. */
+export function micErrorCode(error: unknown): VoiceErrorCode {
+  const name = (error as { name?: string } | null)?.name;
+  return name === 'NotAllowedError' || name === 'SecurityError' ? 'mic-denied' : 'mic-missing';
+}
 
 /** Builds getUserMedia constraints with an optional device choice (F11). */
 export function buildAudioConstraints(deviceId: string | null): MediaTrackConstraints {
@@ -26,7 +32,7 @@ function giveBack(undo: Array<() => void>): void {
 }
 
 export class MicCapture {
-  /** Called when the microphone is gone and no other one could be opened. Plan 21-02 connects it. */
+  /** Called when the microphone is gone and no other one could be opened. */
   public onLost: (error: unknown) => void = () => undefined;
 
   private audioCtx: AudioContext | null = null;
@@ -92,13 +98,13 @@ export class MicCapture {
    * Opens the microphone, unmuted. A start that stop() or a newer start() overtakes ends without an error and gives back what
    * it has opened; so does a start that fails.
    */
-  public async start(onChunk: (base64Chunk: string) => void): Promise<void> {
+  public async start(onPcm: (pcm: Int16Array) => void): Promise<void> {
     if (this.undo) return;
     this.mute = { ...this.mute, muted: false }; // the number goes on, so a new worklet is told it
-    await this.open(onChunk);
+    await this.open(onPcm);
   }
 
-  private async open(onChunk: (base64Chunk: string) => void): Promise<void> {
+  private async open(onPcm: (pcm: Int16Array) => void): Promise<void> {
     if (this.undo) return;
     const run = ++this.run;
     const undo: Array<() => void> = [];
@@ -133,7 +139,7 @@ export class MicCapture {
 
       node.port.onmessage = (event: MessageEvent<MicChunk>) => {
         // A chunk of another time can still be on its way, or wait in the queue of a busy page.
-        if (event.data.generation === this.mute.generation) onChunk(int16ToBase64(event.data.chunk));
+        if (event.data.generation === this.mute.generation) onPcm(event.data.chunk);
       };
       source.connect(node);
       node.connect(silent);
@@ -142,7 +148,7 @@ export class MicCapture {
       // Both events can arrive after stop() or after a newer start. Then they mean nothing.
       const isLive = (): boolean => this.undo === undo;
       stream.getAudioTracks()[0]?.addEventListener('ended', () => {
-        if (isLive()) void this.recover(onChunk);
+        if (isLive()) void this.recover(onPcm);
       });
       node.onprocessorerror = () => {
         if (!isLive()) return;
@@ -197,10 +203,10 @@ export class MicCapture {
   }
 
   /** The browser took the microphone away (never after our own stop): one new start with what is connected now. */
-  private async recover(onChunk: (base64Chunk: string) => void): Promise<void> {
+  private async recover(onPcm: (pcm: Int16Array) => void): Promise<void> {
     this.stop();
     try {
-      await this.open(onChunk);
+      await this.open(onPcm);
     } catch (error) {
       this.onLost(error);
     }

@@ -42,7 +42,7 @@ Requires **Node.js 20.19 or newer** (ESLint 10 sets that floor; CI runs Node 22)
 
 | Area | Status | Evidence |
 |---|---|---|
-| Voice loop: mic → ElevenLabs agent → speech | ✅ | `tests/raw-wss-client.test.ts`, `tests/speech-backend.test.ts`. A live round trip needs a reachable agent and is not part of the automated suite. |
+| Voice loop: mic → ElevenLabs agent → speech | ✅ | `tests/voice-session.test.ts`, `tests/elevenlabs-backend.test.ts`, `tests/call-paths.test.ts`. A live round trip needs a reachable agent and is not part of the automated suite. |
 | English lip-sync (CMUdict phonemes → ARKit visemes) | ✅ | `tests/g2p-en.test.ts`, `tests/viseme-mappings.test.ts` |
 | Polish lip-sync (digraphs sz, cz, rz, dz; nasal vowels) | ✅ | `tests/g2p-pl.test.ts`, `tests/viseme-mappings.test.ts` |
 | Barge-in (epoch-tagged audio, stale chunks dropped) | ✅ | `tests/barge-in-pipeline.test.ts`, `tests/race-condition-epoch.test.ts` |

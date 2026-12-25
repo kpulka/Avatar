@@ -66,8 +66,8 @@ wss://api.elevenlabs.io/v1/convai/conversation?agent_id={agent_id}
 // 4. Context without interrupting the agent (optional, a message of its own; the app does not send it yet)
 { "type": "contextual_update", "text": "User switched to pricing tab" }
 
-// 5. Client tool result (see docs/6 — emotions). The app has no tool yet, so every call gets this answer
-{ "type": "client_tool_result", "tool_call_id": "...", "result": "Unknown tool: set_emotion", "is_error": true }
+// 5. Client tool result (see "set_emotion" below). An unknown tool or wrong arguments: is_error true, and the reason as result
+{ "type": "client_tool_result", "tool_call_id": "...", "result": "ok", "is_error": false }
 ```
 
 ### Protocol — server → client (events we care about)
@@ -78,10 +78,10 @@ wss://api.elevenlabs.io/v1/convai/conversation?agent_id={agent_id}
 | `audio` | `event_id`, `audio_base_64` (may be missing in the last chunk), `is_final` (last chunk of this answer) + **`alignment`**: `chars[]`, `char_start_times_ms[]`, `char_durations_ms[]` | **core**: playback + viseme scheduler |
 | `interruption` | `event_id`: audio with a lower id belongs to the interrupted answer. There is no reason in it | stop audio, face relaxation, cancel the queue ([docs/4](4-audio-and-barge-in.md)), drop late audio ([below](#which-audio-is-dropped)) |
 | `agent_response_complete` | nothing. Optional event, must be switched on in the agent | the whole answer has been sent |
-| `agent_response_correction` | shortened text after an interruption | update the transcript in the UI |
+| `agent_response_correction` | shortened text after an interruption | goes only to an embedding page ([docs/4](4-audio-and-barge-in.md#what-agent_response_correction-does-and-does-not-do)) |
 | `user_transcript` / `agent_response` | transcripts | UI/subtitles, TTFB telemetry |
-| `vad_score` | 0–1 | "user is speaking" indicator in the UI |
-| `client_tool_call` | `tool_name`, `tool_call_id`, `parameters`, `expects_response` | the agent waits for the result, so an unknown tool gets an error as its answer (nothing when `expects_response` is `false`); later emotions/procedures ([docs/6](6-opensource-analysis-and-future.md)) |
+| `vad_score` | 0–1 | not used: whose turn it is follows from the sound and the texts |
+| `client_tool_call` | `tool_name`, `tool_call_id`, `parameters`, `expects_response` | the tool runs and the agent gets its result; an unknown tool gets an error as its answer, because the agent waits (nothing when `expects_response` is `false`). A result that comes after a reconnect is thrown away. [`set_emotion`](#set_emotion) is the only tool so far |
 | `ping` | `event_id`, `ping_ms` (the delay that the server has measured, not a wish to wait) | reply with `pong` at once (keeps the WSS alive) |
 
 ```jsonc
@@ -102,11 +102,12 @@ wss://api.elevenlabs.io/v1/convai/conversation?agent_id={agent_id}
 
 ### Client: minimal handling skeleton
 
-The complete version is `src/audio/raw-wss-client.ts` (socket) and `src/audio/speech-backend.ts` (what the messages do).
+The complete version is `src/audio/raw-wss-client.ts` (socket), `src/audio/elevenlabs-backend.ts` (messages and formats) and `src/features/voice-session.ts` (what the messages do).
 
 ```javascript
 const ws = new WebSocket(`wss://api.elevenlabs.io/v1/convai/conversation?agent_id=${agentId}`);
 let firstValidEventId = 0; // audio with a lower id belongs to an interrupted answer
+let playback = speechOutput.claim('live'); // in the click: browsers allow sound only then
 
 ws.onopen = () => ws.send(JSON.stringify({ type: 'conversation_initiation_client_data' }));
 // + start the microphone: mic → 16 kHz → base64 → { user_audio_chunk }
@@ -117,20 +118,18 @@ ws.onmessage = (e) => {
     case 'audio': {
       const { audio_base_64, event_id, alignment } = msg.audio_event;
       if (event_id < firstValidEventId || !audio_base_64) break;
-      const epoch = audioEngine.getEpoch(); // an interruption makes it a new one — see docs/4
-      const start = audioEngine.playChunk(base64ToPcmBytes(audio_base_64), sampleRate, epoch); // docs/4
-      faceController.onAudioChunk(alignment, start, epoch); // docs/3+4
+      if (!playback.active) playback = speechOutput.claim('live'); // after an interruption, or when somebody else has spoken
+      playback.play(base64ToPcmBytes(audio_base_64), sampleRate, { alignment }); // sound and mouth on one clock, docs/3+4
       break;
     }
     case 'interruption':
       firstValidEventId = Math.max(firstValidEventId, msg.interruption_event.event_id);
-      audioEngine.hardStop();
-      faceController.onInterruption(); // docs/4
+      playback.cancel('user_interrupted'); // stops the sound and eases the face back, docs/4
       break;
     case 'ping':
       ws.send(JSON.stringify({ type: 'pong', event_id: msg.ping_event.event_id }));
       break;
-    // client_tool_call → always an answer; user_transcript, agent_response, vad_score → UI
+    // client_tool_call → always an answer; user_transcript, agent_response → UI
   }
 };
 ```
@@ -142,14 +141,28 @@ A reconnect is a new conversation, and the owner of the agent pays for it. `RawW
 | Close code | Then |
 | :--- | :--- |
 | 1000 after the metadata of this connection | the agent has ended the call: no reconnect, the microphone is released, the last sentence is heard to its end |
-| 1008 and 4000–4999 | the agent has rejected the connection: one error, no reconnect |
-| everything else, also 1000 before the metadata | reconnect after 1, 2, 4, 8 and 16 s, then one error |
+| 1008 and 4000–4999 | the agent has rejected the connection: the error `rejected`, no reconnect |
+| everything else, also 1000 before the metadata | reconnect after 1, 2, 4, 8 and 16 s, then the error `unreachable` |
 
 The five attempts are given back only after a connection that was live for at least 10 s. The metadata alone gives nothing back; otherwise a server that greets and drops would be called forever. A new call by the visitor always starts with all five attempts and with the microphone on.
 
+While the connection is lost, sound that has arrived is heard to its end, the mute stays, and the microphone sends nothing before the new greeting.
+
+### Limits and the end of an answer
+
+`VoiceSession` (`src/features/voice-session.ts`) does not wait for ever. Both limits end the call with the error `unreachable`:
+
+| Wait | Limit |
+| :--- | :--- |
+| for the microphone, while the browser asks the visitor | none, "End conversation" is the way out |
+| from the open microphone to the metadata, also when the first connection is tried again | 8 s |
+| from a lost connection to the metadata of the new one | 35 s: the five pauses take 31 s |
+
+An answer is over when everything was **heard** (not only sent to the sound card) and its end was seen: `is_final` or `agent_response_complete`. Not every agent sends one of them, so 300 ms without a chunk after the last sound count as the end too.
+
 ### Which audio is dropped
 
-After an interruption chunks of the old answer can still arrive. `ElevenAgentsSpeechBackend` decides for each chunk whether it may be heard. The server marks its own interruptions with an event id. It does not know about the "Interrupt" button and goes on sending, so after the button the client drops the rest of the answer until it sees its end (a *skip*). It never compares ids for a skip, because the protocol does not say which ids belong to one answer.
+After an interruption chunks of the old answer can still arrive. `VoiceSession` decides for each chunk whether it may be heard. The server marks its own interruptions with an event id. It does not know about the "Interrupt" button and goes on sending, so after the button the client drops the rest of the answer until it sees its end (a *skip*). It never compares ids for a skip, because the protocol does not say which ids belong to one answer.
 
 | Event | Effect |
 | :--- | :--- |
@@ -158,11 +171,24 @@ After an interruption chunks of the old answer can still arrive. `ElevenAgentsSp
 | `audio` during a skip | dropped. `is_final` ends the skip, so do 2 s without a chunk |
 | other `audio` | played |
 | `audio` without samples | never played; only its `is_final` counts |
+| somebody else speaks (a sample, a comparison) | like the "Interrupt" button |
 | `interruption` | the sound stops, its id becomes the lowest valid one, a skip ends |
 | `agent_response_complete`, `user_transcript` | a skip ends |
 | `agent_response` | nothing: the text of a skipped answer can arrive late |
 | the "Interrupt" button | the sound stops. A skip begins when the end of the answer was not seen yet; otherwise the next answer plays at once |
 | the end of the call | a skip ends |
+
+### set_emotion
+
+The agent can choose the expression of the avatar with the client tool `set_emotion` (`src/features/client-tools.ts`).
+
+| | |
+| :--- | :--- |
+| Argument | `emotion`: `neutral`, `happy`, `surprised` or `focused` |
+| Answer | `ok`; for anything else an error that lists the four values |
+| Effect | the expression stays while the agent speaks. The words of the answer do not change it until the visitor has spoken again or the call is over |
+
+**The owner of the agent has to register it** in the ElevenLabs dashboard: a tool of the type "client" with this name, this argument and "wait for response", and one sentence in the prompt that says when to use it. Without that the agent never calls it, and the expression follows the words as before.
 
 ---
 

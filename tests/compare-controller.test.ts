@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TypedEventBus } from '../src/app/events';
 import { AppEvents, CompareResultEvent } from '../src/app/app-types';
 import { CharAlignment } from '../src/types/avatar';
+import type { SessionPhase } from '../src/types/voice';
 import { LastTurnBuffer } from '../src/features/last-turn-buffer';
 import { CompareController, rmsDiff } from '../src/features/compare-controller';
 import { createDefaultAnimationSources } from '../src/lipsync/animation-sources';
@@ -101,6 +102,57 @@ describe('LastTurnBuffer sample rate', () => {
     expect(turn.chunks).toHaveLength(1);
     expect(turn.sampleRate).toBe(44100);
     expect(buffer.getDurationSec()).toBe(1);
+  });
+});
+
+describe('LastTurnBuffer: where a turn ends', () => {
+  function setup() {
+    const events = new TypedEventBus<AppEvents>();
+    const buffer = new LastTurnBuffer({ events });
+    const chunk = (mark: number, epoch = 0): void =>
+      events.emit('audio:chunk', { bytes: sound(20, mark), alignment: ALIGNMENT, epoch, startTime: 0, sampleRate: RATE });
+    const session = (phase: SessionPhase): void => events.emit('voice:session', { phase, turn: 'agent', muted: false });
+    return { events, buffer, chunk, session, marks: () => buffer.getLastTurn()?.chunks.map(({ bytes }) => bytes[0]) ?? [] };
+  }
+
+  it('is kept while the agent listens, and the next answer replaces it', () => {
+    const { events, chunk, marks } = setup();
+    chunk(1);
+    events.emit('voice:state', 'speaking');
+    chunk(2);
+    events.emit('voice:state', 'listening');
+    expect(marks()).toEqual([1, 2]);
+    chunk(3);
+    events.emit('voice:state', 'speaking');
+    chunk(4);
+    expect(marks()).toEqual([3, 4]);
+  });
+
+  it('two samples during a call leave one: the second has another epoch, the state does not change', () => {
+    const { events, chunk, marks } = setup();
+    events.emit('voice:state', 'listening');
+    chunk(1, 4);
+    chunk(2, 5);
+    chunk(3, 5);
+    expect(marks()).toEqual([2, 3]);
+  });
+
+  it('a lost connection ends it, also while its sound is still heard', () => {
+    const { chunk, session, marks } = setup();
+    chunk(1);
+    session('reconnecting');
+    expect(marks()).toEqual([1]);
+    session('live');
+    chunk(2);
+    chunk(3);
+    expect(marks()).toEqual([2, 3]);
+  });
+
+  it('text of the visitor empties it', () => {
+    const { events, buffer, chunk } = setup();
+    chunk(1);
+    events.emit('transcript:user', 'Next');
+    expect(buffer.hasTurn()).toBe(false);
   });
 });
 

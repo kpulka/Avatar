@@ -31,7 +31,7 @@ This document explains how the code is put together, the rules that keep it that
 
 The server does the AI; the client does the timing. Everything that matters for lip-sync is a scheduling problem, so the client keeps one time axis: audio is scheduled gaplessly on the `AudioContext` timeline (`src/audio/audio-engine.ts#AudioEngine.playChunk`), and `FaceController` reads that timeline through an audible clock that compensates the output latency (`src/audio/audible-clock.ts#getAudibleTime`). That shared axis is what keeps the mouth on the voice without drift.
 
-The microphone path is the reverse direction: an audio worklet (`src/audio/mic-worklet.ts`) filters the microphone and cuts it into chunks of 25 ms at 16 kHz, `src/audio/mic-capture.ts#MicCapture` turns them into base64, and `RawWssClient` sends them as `user_audio_chunk` messages (`src/audio/raw-wss-client.ts#RawWssClient.sendUserAudio`). A mute reaches the worklet (`src/audio/mic-capture.ts#MicCapture.setMuted`): while muted it records nothing, and `MicCapture` drops chunks that were cut before the latest change. The raw socket is a deliberate choice over the vendor SDK: the SDK plays audio itself, so there would be no shared time axis (reasoning in `docs/2-elevenlabs-wss-integration.md`).
+The microphone path is the reverse direction: an audio worklet (`src/audio/mic-worklet.ts`) filters the microphone and cuts it into chunks of 25 ms at 16 kHz, `src/audio/mic-capture.ts#MicCapture` hands them to the session, and `src/audio/elevenlabs-backend.ts#ElevenLabsBackend.sendMic` turns them into base64 and sends them as `user_audio_chunk` messages (`src/audio/raw-wss-client.ts#RawWssClient.sendUserAudio`). A mute reaches the worklet (`src/audio/mic-capture.ts#MicCapture.setMuted`): while muted it records nothing, and `MicCapture` drops chunks that were cut before the latest change. The raw socket is a deliberate choice over the vendor SDK: the SDK plays audio itself, so there would be no shared time axis (reasoning in `docs/2-elevenlabs-wss-integration.md`).
 
 ## 2. Layers and the rules between them
 
@@ -40,13 +40,13 @@ Every TypeScript module under `src/` belongs to one layer. The dependency direct
 <!-- layer-table:start -->
 | Layer | Contents | May import |
 |---|---|---|
-| `types` | `src/types/`: shared contracts for avatar, audio and wire messages | nothing |
+| `types` | `src/types/`: shared contracts for avatar, audio, wire messages and the voice provider (`src/types/voice.ts`) | nothing |
 | `core` | `src/core/`: renderer, camera, scene, adaptive resolution, three.js disposal | nothing |
 | `scene` | `src/scene/`: lighting, environment, materials, skin shader | nothing |
 | `prod` | `src/prod/`: embed bridge (postMessage), telemetry | nothing |
 | `realism` | `src/realism/`: gaze saccades, head micro-movements, emotion layer, shared animation constants (`anim-config`, `alloc-probe`) | `types` |
 | `avatar` | `src/avatar/`: description of the shipped avatar (`src/avatar/avatars.ts`: address, size, moving parts), GLB loader, ARKit driver, shape normalizer, procedural test avatar | `types` |
-| `audio` | `src/audio/`: WSS client, mic capture, audio engine, speech backend | `types` |
+| `audio` | `src/audio/`: mic capture, audio engine, the voice provider ElevenLabs and its WSS client | `types` |
 | `lipsync` | `src/lipsync/` (including `g2p/`): face controller, viseme scheduler, phoneme layer, A2F client and parser | `types`, `avatar`, `audio`, `realism` |
 | `app-contracts` | `src/app/` contract modules: `app-types`, `events`, `ui-mode`, `copy`, `store/*` | `types`, `audio`, `lipsync` |
 | `features` | `src/features/`: one controller per concern | `types`, `core`, `scene`, `prod`, `realism`, `avatar`, `audio`, `lipsync`, `app-contracts` |
@@ -71,9 +71,9 @@ What `tests/layering.test.ts` asserts, beyond the allow-table: only `src/feature
 
 1. renderer, camera, scene, lights, environment and the avatar loader;
 2. the audio engine and the embed bridge;
-3. the settings store, the speech backend and the UI mode;
+3. the settings store and the UI mode;
 4. the event bus and the shared UI (toast, loader indicator, modal);
-5. the controllers: scene, animation, the speech output, the samples of the Studio, conversation, telemetry, last-turn buffer, compare, scene presets;
+5. the controllers: scene, animation, the speech output, the samples of the Studio, conversation (with the voice provider, the microphone and the tools of the agent), telemetry, last-turn buffer, compare, scene presets;
 6. the studio panels, the user-layer panels and the studio shell.
 
 It returns an `src/app/container.ts#AppHandle` with the services, the store and the functions `start()` and `dispose()`.
@@ -84,7 +84,7 @@ It returns an `src/app/container.ts#AppHandle` with the services, the store and 
 
 | Step | What is released |
 |---|---|
-| Session | `src/features/conversation-controller.ts#ConversationController.dispose` stops the speech backend (WSS closed, microphone stopped), then detaches its callbacks from the backend and from the embed bridge. Then `src/features/speech-output.ts#SpeechOutput.cancel` stops whatever sounds |
+| Session | `src/features/conversation-controller.ts#ConversationController.dispose` ends the call (WSS closed, microphone stopped; nothing of it gets through any more), then lets go of the microphone and of the embed bridge. Then `src/features/speech-output.ts#SpeechOutput.cancel` stops whatever sounds |
 | Frame loop | the pending animation frame |
 | Window listeners | `pointermove`, `resize`, `keydown` |
 | Subscriptions | the container's own handlers on the bus and on the settings store, the UI-mode keyboard shortcut, the legacy bridge |
@@ -114,15 +114,15 @@ The event surface is small and closed: the keys of `src/app/app-types.ts#AppEven
 <!-- event-catalog:start -->
 | Event | Payload | Producers | Consumers |
 |---|---|---|---|
-| `voice:state` | `VoiceState` (`app-types.ts`) | `conversation-controller.ts` | `last-turn-buffer.ts`, `algorithm-switcher.ts`, `connection-banner.ts`, `conversation-dock.ts`, `status-pill.ts` |
-| `voice:error` | `string` | `conversation-controller.ts` | `connection-banner.ts` |
-| `voice:muted` | `boolean` | `conversation-controller.ts` | `conversation-dock.ts` |
-| `transcript:user` | `string` | `conversation-controller.ts`, `studio-samples.ts` | `compare-controller.ts`, `last-turn-buffer.ts`, `telemetry-controller.ts`, `captions.ts` |
+| `voice:session` | `SessionState` (`types/voice.ts`) | `conversation-controller.ts` | `animation-controller.ts`, `last-turn-buffer.ts`, `connection-banner.ts`, `conversation-dock.ts`, `status-pill.ts` |
+| `voice:state` | `VoiceState` (`app-types.ts`) | `conversation-controller.ts` | `last-turn-buffer.ts` |
+| `voice:error` | `VoiceErrorCode` (`types/voice.ts`) | `conversation-controller.ts` | `connection-banner.ts` |
+| `transcript:user` | `string` | `conversation-controller.ts`, `studio-samples.ts` | `animation-controller.ts`, `compare-controller.ts`, `last-turn-buffer.ts`, `telemetry-controller.ts`, `captions.ts` |
 | `transcript:agent` | `string` | `conversation-controller.ts`, `studio-samples.ts` | `animation-controller.ts`, `last-turn-buffer.ts`, `captions.ts` |
 | `audio:chunk` | `AudioChunkEvent` (`app-types.ts`) | `speech-output.ts` | `last-turn-buffer.ts`, `telemetry-controller.ts`, `status-pill.ts` |
 | `speech:interruption` | `CutReason` (`app-types.ts`) | `speech-output.ts` | `telemetry-controller.ts`, `captions.ts` |
 | `a2f:stats` | `A2fStatsEvent` (`app-types.ts`) | `studio-samples.ts` | `telemetry-controller.ts`, `a2f-panel.ts` |
-| `toast` | `{ message, type }` | `animation-controller.ts`, `compare-controller.ts`, `conversation-controller.ts`, `studio-samples.ts` | `container.ts` |
+| `toast` | `{ message, type }` | `animation-controller.ts`, `compare-controller.ts`, `studio-samples.ts` | `container.ts` |
 | `avatar:loaded` | `AvatarLoadedEvent` (`app-types.ts`) | `scene-controller.ts` | `container.ts`, `animation-controller.ts`, `scene-panel.ts` |
 | `avatar:progress` | `{ fraction }` | `scene-controller.ts` | `container.ts` |
 | `avatar:error` | `{ message }` | `scene-controller.ts` | `container.ts` |
@@ -133,22 +133,32 @@ The event surface is small and closed: the keys of `src/app/app-types.ts#AppEven
 | `compare:cancelled` | `void` | `compare-controller.ts` | `algorithm-switcher.ts` |
 <!-- event-catalog:end -->
 
+Three events describe the conversation. `voice:session` is the whole truth for the page: the phase of the call, whose turn it is and whether the microphone is off. It comes only when one of them changes. `voice:state` is its short form with four values for embedding pages; it also says `speaking` for a sample phrase without a call. When a call fails, `voice:session` with `off` comes first and `voice:error` with a code follows in the same task; `src/app/copy.ts` holds the sentence for each code.
+
 Two events describe the sound. `speech:interruption` means that queued sound was cut before it had been heard; it comes once per cut and never when everything was heard. `audio:chunk` comes for sound with letters, but not for a replay by Compare.
 
-Every producer and consumer lives under `src/app`, `src/features` or `src/ui` (the `ui` consumers are in `ui/user/` and `ui/studio/panels/`). Not on this bus: the messages of the embed bridge to a parent window, such as `avatar:ready`, `avatar:state_change` and `avatar:transcript`. They go out by `postMessage` (`src/prod/embed-bridge.ts#EmbedBridge.emit`) and are a separate protocol.
+Every producer and consumer lives under `src/app`, `src/features` or `src/ui` (the `ui` consumers are in `ui/user/` and `ui/studio/panels/`). Not on this bus: the messages of the embed bridge to a parent window. They go out by `postMessage` (`src/prod/embed-bridge.ts#EmbedBridge.emit`) and are a separate protocol:
+
+| Message | Payload | When |
+|---|---|---|
+| `avatar:ready` | `{ config }` | the first avatar stands on the stage. Before that `avatar:connect` does nothing |
+| `avatar:state_change` | `{ state }`, a `VoiceState` | with `voice:state` |
+| `avatar:transcript` | `{ speaker, text }` | text of the visitor and of the agent. A correction after an interruption comes as one more text of the agent; the page itself does not get it (`transcript:agent`) |
+| `avatar:error` | `{ error }` | a call has failed: a code (`src/types/voice.ts#VoiceErrorCode`). The avatar could not be loaded: a sentence |
 
 ## 5. The face pipeline
 
 A short version; the full treatment is in [docs/4-audio-and-barge-in.md](docs/4-audio-and-barge-in.md) and [docs/3-lip-sync-and-coarticulation.md](docs/3-lip-sync-and-coarticulation.md).
 
-How one agent utterance reaches the face: `RawWssClient` delivers an audio event; `src/audio/speech-backend.ts#ElevenAgentsSpeechBackend` decides whether it may still be heard, normalizes the alignment and hands the chunk over (`onAudioChunk`); `src/features/conversation-controller.ts#ConversationController` plays it on its claim of `src/features/speech-output.ts#SpeechOutput`, which schedules the sound (`AudioEngine.playChunk`), gives the letters with the same start time and epoch to `src/lipsync/face-controller.ts#FaceController.onAudioChunk`, and then emits `audio:chunk` for everybody who only watches. On the way stage directions such as "[laughs]" become blanks (`src/audio/alignment-normalize.ts#blankAudioTags`), and written numbers become words, so that the mouth can form them (`src/lipsync/g2p/number-words.ts#readNumber`).
+How one agent utterance reaches the face: `RawWssClient` delivers an audio event; `src/audio/elevenlabs-backend.ts#ElevenLabsBackend` decodes it and normalizes the alignment; `src/features/voice-session.ts#VoiceSession` decides whether it may still be heard and plays it on its claim of `src/features/speech-output.ts#SpeechOutput`, which schedules the sound (`AudioEngine.playChunk`), gives the letters with the same start time and epoch to `src/lipsync/face-controller.ts#FaceController.onAudioChunk`, and then emits `audio:chunk` for everybody who only watches. On the way stage directions such as "[laughs]" become blanks (`src/audio/alignment-normalize.ts#blankAudioTags`), and written numbers become words, so that the mouth can form them (`src/lipsync/g2p/number-words.ts#readNumber`).
 
+- **One owner of the conversation.** Only `VoiceSession` writes the state of a call (`src/types/voice.ts#SessionState`). One `AbortController` belongs to each call: aborting it releases the microphone and the connection, and nothing of an old call reaches a new one. The agent has 8 s to greet, a reconnect has 35 s; the question for the microphone has no limit. An answer is over when it was heard and its end was seen, or 300 ms passed without a chunk. `VoiceSession` knows no provider, no DOM and no bus, so `tests/voice-session.test.ts` runs whole conversations. `ConversationController` only translates: into bus events, into messages for an embedding page, and it opens the microphone.
 - **One owner of the sound.** Only `SpeechOutput` starts and stops sound. Whoever wants to speak calls `src/features/speech-output.ts#SpeechOutput.claim` with its name (`src/features/speech-output.ts#SpeechOwner`: a live answer, the demo, a comparison, a sample of the Studio). A new claim ends the old one; there is no queue and no priority. The old owner is told (`cancelled`), and its `Playback` plays nothing any more. `claim()` also unlocks the audio context, so it is called in the click, before the first `await`. The claim of the live answers stays open over several answers.
-- **The end is the heard end.** `drained` comes when the last sample has reached the ear (`src/audio/audible-clock.ts#createAudibleClock`), which with wireless headphones is up to 300 ms after the audio clock. Compare waits for it before the second track, and samples report "idle" with it (`src/features/conversation-controller.ts#ConversationController.onSounding`).
+- **The end is the heard end.** `drained` comes when the last sample has reached the ear (`src/audio/audible-clock.ts#createAudibleClock`), which with wireless headphones is up to 300 ms after the audio clock. Compare waits for it before the second track, and samples without a call report "idle" with it (`src/features/conversation-controller.ts#ConversationController.onSounding`).
 - **Single writer of face morphs.** `FaceController` is the only module that applies facial weights: every `applyWeight` call outside of the driver comes from it (`src/types/avatar.ts#FaceDriver.applyWeight`). The viseme scheduler, A2F frames, the emotion layer and the blink and gaze providers hand it values. The rule is per region, not global: eyeball bones belong to `GazeSaccades` and head and chest bones to `HeadMicroMovements`, as the region table at the top of `src/lipsync/animation-sources.ts` lays out.
 - **Clocks, one per concern.** Speech, frames and the end of an answer (`src/audio/audio-engine.ts#AudioEngine.hasPendingAudio` with the heard time) use the audible audio clock; the 150 ms ease back to neutral (`relax.durationMs` in `src/realism/anim-config.ts#ANIM_DEFAULTS`) and blinking use the wall clock, because neither may stand still while the audio context is suspended, as it is before the first click; damping uses the frame `dt`, so it is frame-rate independent. The comment above the class `FaceController` spells the contract out.
-- **One epoch, owned by the audio engine.** `src/audio/audio-engine.ts#AudioEngine.hardStop` increments the epoch and stops every scheduled node. Every chunk and frame carries the epoch it was produced under and is dropped on mismatch: in `AudioEngine.playChunk`, in `FaceController.onAudioChunk` and in `FaceController.feedFrames`. `FaceController` keeps no epoch of its own; it asks the engine. The epoch drops what was produced before `hardStop()`, no more: audio of the interrupted answer that arrives from the server later is new to the client. The speech backend drops it, by the rules in `docs/2-elevenlabs-wss-integration.md`. When the agent hangs up (close code 1000), the call is over; the reconnect attempts come back only after 10 s live, because every reconnect is a new paid conversation (`src/audio/raw-wss-client.ts#RawWssClient`).
-- **Barge-in path.** An interruption from the server and the Interrupt button (`src/features/conversation-controller.ts#ConversationController.interrupt`) both end in `src/features/speech-output.ts#SpeechOutput.cancel`: `hardStop()`, then `src/lipsync/face-controller.ts#FaceController.onInterruption`, which clears the viseme queue and starts RELAXING, then, if sound was cut, the bus event `speech:interruption` with its reason (`src/app/app-types.ts#CutReason`). The server cuts only the live answer, the button cuts whatever sounds; during a call it also tells the backend to drop the rest of the answer (`src/audio/speech-backend.ts#ElevenAgentsSpeechBackend.triggerInterruption`). Handling is idempotent: an interruption in IDLE stays IDLE, in RELAXING it re-anchors the timer.
+- **One epoch, owned by the audio engine.** `src/audio/audio-engine.ts#AudioEngine.hardStop` increments the epoch and stops every scheduled node. Every chunk and frame carries the epoch it was produced under and is dropped on mismatch: in `AudioEngine.playChunk`, in `FaceController.onAudioChunk` and in `FaceController.feedFrames`. `FaceController` keeps no epoch of its own; it asks the engine. The epoch drops what was produced before `hardStop()`, no more: audio of the interrupted answer that arrives from the server later is new to the client. `VoiceSession` drops it, by the rules in `docs/2-elevenlabs-wss-integration.md`. When the agent hangs up (close code 1000), the call is over; the reconnect attempts come back only after 10 s live, because every reconnect is a new paid conversation (`src/audio/raw-wss-client.ts#RawWssClient`).
+- **Barge-in path.** An interruption from the server and the Interrupt button (`src/features/conversation-controller.ts#ConversationController.skip`) both end in `src/features/speech-output.ts#SpeechOutput.cancel`: `hardStop()`, then `src/lipsync/face-controller.ts#FaceController.onInterruption`, which clears the viseme queue and starts RELAXING, then, if sound was cut, the bus event `speech:interruption` with its reason (`src/app/app-types.ts#CutReason`). The server cuts only the live answer, the button cuts whatever sounds; during an answer `src/features/voice-session.ts#VoiceSession.skip` also drops the rest of it. Handling is idempotent: an interruption in IDLE stays IDLE, in RELAXING it re-anchors the timer.
 - **Two tracks, one state machine.** `viseme` mode (scheduler plus coarticulation) and `frames` mode (absolute values from Audio2Face output, parsed by `src/lipsync/a2f-parser.ts`) share the IDLE, SPEAKING, RELAXING state machine (`src/lipsync/face-controller.ts#FaceState`), the epoch check and the rig safety clamps. The data chooses the track: `SpeechOutput` switches the face to `viseme` for a chunk with letters and to `frames` for a clip, and nobody has to restore a mode afterwards. Live answers come with letters, so they are always visemes; a batch neural pass would break time-to-first-byte.
 
 ## 6. Extension seams: how to add things
@@ -175,7 +185,14 @@ Each recipe lists the files to touch. If a change needs more than this, that is 
 2. Emit it from the owning controller; subscribe where needed and keep the returned `Unsub` (controllers: their `subscriptions` array and `dispose()`; panels: `destroy()`; the container: its `dispose()`).
 3. Add the catalog row in section 4 above: `tests/architecture-doc.test.ts` fails until the catalog and the code agree. The leak guard, `tests/container.test.ts`, fails if the subscription is never released.
 
-**A speech backend.** The contract is `src/types/avatar.ts#SpeechBackend`, implemented by `ElevenAgentsSpeechBackend` (`src/audio/speech-backend.ts`), which wires `RawWssClient` and `MicCapture`. It does not play sound itself. The seam is real for the audio side and partial for the controller side. To add one: implement the contract and its callbacks (hand every chunk to `onAudioChunk`, which returns its start time, report an interruption, and drop audio of the interrupted answer that arrives later, so the rules of section 5 keep holding); construct it in `src/app/container.ts#createApp`; and widen `ConversationController`, which is typed against the concrete class (`src/features/conversation-controller.ts#ConversationControllerDeps.speechBackend`) and also calls members the interface does not declare, such as `setMuted`, `getIsMuted`, `getIsRunning` and `triggerInterruption`.
+**A voice provider.**
+1. Write one file in `src/audio/` that implements `src/types/voice.ts#VoiceBackend`: `connect(events, signal)`, `sendMic`, `sendToolResult`. It reports facts (`src/types/voice.ts#VoiceBackendEvents`) and closes the connection when the signal aborts. It plays nothing, does not know whose turn it is and has no text for the visitor. The microphone always sends 16 kHz mono; another rate is converted in this file. `src/audio/elevenlabs-backend.ts` is the example.
+2. Construct it in `src/app/container.ts#createApp`, one line.
+
+**An agent tool** (something the agent can do in the page).
+1. Add a function that returns a `src/types/voice.ts#ClientTool` to `src/features/client-tools.ts`, like `src/features/client-tools.ts#setEmotionTool`. `run` checks its arguments and returns the answer for the agent, or throws with a reason for the agent.
+2. Add it to the list `tools` in `src/app/container.ts#createApp`.
+3. The owner registers a client tool with the same name and arguments in the ElevenLabs dashboard; without that the agent never calls it.
 
 ## 7. Quality gates
 
@@ -209,5 +226,5 @@ A Content-Security-Policy `<meta>` is injected at build time only, so the dev se
 
 - **Neural lip-sync (NVIDIA Audio2Face).** The client half exists and is tested: an HTTP client (`src/lipsync/a2f-backend.ts`), a frames parser, the `frames` track, and the A/B comparison. No Audio2Face inference service is wired end to end, so the status in the README is "experimental"; the local proof of concept (`a2f/`) is Phase 9, and a Cloud Run deployment is Phase 10, which waits on it. Both are open in `.planning/ROADMAP.md`.
 - **There is no public deployment.** The app runs from a clone or from the build that CI uploads.
-- **Deliberately not abstracted:** one avatar rig (MetaPerson GLB with ARKit-52 blendshapes), one speech vendor behind a partial seam (section 6), English speech with Polish phonetic support, desktop browsers first. The seams exist where those decisions would reverse; the code does not pay for flexibility it does not use.
+- **Deliberately not abstracted:** one avatar rig (MetaPerson GLB with ARKit-52 blendshapes), one voice provider behind one interface (section 6), English speech with Polish phonetic support, desktop browsers first. The seams exist where those decisions would reverse; the code does not pay for flexibility it does not use.
 - **Deferred structural fixes** that are recorded, not hidden: the known gaps of `dispose()` (section 3), and removing the legacy localStorage mirror once nothing reads the old keys (`src/app/store/legacy-bridge.ts`, which carries its own REMOVE WHEN block).
