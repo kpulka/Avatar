@@ -283,6 +283,7 @@ describe('createApp (container smoke, jsdom)', () => {
         bytes: new Uint8Array(2 * 16000),
         sampleRate: 16000,
         startTime: 0,
+        owner: 'live',
         epoch: 0,
         alignment: {
           source: 'elevenlabs',
