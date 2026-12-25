@@ -7,6 +7,7 @@ import { PanelContext, PanelDefinition, PanelHandle } from '../studio/panel-regi
 import { el, uid } from '../shared/dom';
 import { icon } from '../shared/icons';
 import { t } from '../../app/copy';
+import { DEFAULT_SETTINGS } from '../../app/store/settings-schema';
 
 export function createUserSettings(): PanelDefinition {
   return {
@@ -34,6 +35,28 @@ export function createUserSettings(): PanelDefinition {
           control.disabled = true;
           control.title = t('settings.lockTooltip', { key });
         }
+      }
+
+      /** A build without an agent lets the visitor bring an own one. */
+      function agentField(): HTMLElement[] {
+        if (DEFAULT_SETTINGS.studio.agentId !== '') return [];
+        const hint = el('p', { id: uid('agent-hint'), className: 'drawer-subtitle', text: t('settings.agentIdHint') });
+        const input = el('input', {
+          id: uid('own-agent'),
+          className: 'text-input',
+          type: 'text',
+          placeholder: t('session.agentPlaceholder'),
+          attrs: { autocomplete: 'off', spellcheck: 'false', 'aria-describedby': hint.id },
+        });
+        input.value = store.getEffective<string>('agentId');
+        input.addEventListener('change', () => store.setStudio('agentId', input.value.trim()));
+        return [
+          el('div', { className: 'form-group' }, [
+            el('label', { text: t('settings.agentIdLabel'), attrs: { for: input.id } }),
+            input,
+            hint,
+          ]),
+        ];
       }
 
       function buildForm(devices: Array<{ id: string; label: string }>): HTMLElement {
@@ -115,6 +138,7 @@ export function createUserSettings(): PanelDefinition {
             el('label', { text: t('settings.presetLabel'), attrs: { for: presetSelect.id } }),
             presetSelect,
           ]),
+          ...agentField(),
           el('div', { className: 'form-group settings-studio-row' }, [
             el('label', { className: 'engine-toggle', attrs: { for: studioToggle.id } }, [
               studioToggle,

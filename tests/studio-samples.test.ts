@@ -87,7 +87,7 @@ describe('StudioSamples', () => {
     expect(s.output.owner()).toBeNull();
   });
 
-  it('phrase: transcript of both sides, then the sample voice with its letters at its real rate', () => {
+  it('phrase: only the words of the avatar, then the sample voice with its letters at its real rate', () => {
     const s = samples();
     const texts: string[] = [];
     s.events.on('transcript:user', (text) => texts.push(text));
@@ -95,10 +95,9 @@ describe('StudioSamples', () => {
     const chunks = vi.fn();
     s.events.on('audio:chunk', chunks);
     s.service.phrase('pl');
-    expect(texts).toHaveLength(2);
-    expect(texts[1]).toMatch(/^Dzie\u0144 dobry!/);
+    expect(texts).toEqual([expect.stringMatching(/^Dzie\u0144 dobry!/)]); // nothing is written as said by the visitor
     expect(chunks).toHaveBeenCalledTimes(1);
-    expect(chunks.mock.lastCall?.[0]).toMatchObject({ sampleRate: 44_100, startTime: 0, alignment: { chars: [...(texts[1] ?? '')] } });
+    expect(chunks.mock.lastCall?.[0]).toMatchObject({ sampleRate: 44_100, startTime: 0, alignment: { chars: [...(texts[0] ?? '')] } });
     expect(s.sounding).toEqual([['studio', true]]);
     vi.advanceTimersByTime(2500);
     expect(s.sounding).toEqual([

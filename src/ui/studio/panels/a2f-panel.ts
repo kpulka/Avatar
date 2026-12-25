@@ -11,7 +11,7 @@ export function createA2fPanel(): PanelDefinition {
   return {
     id: 'a2f',
     title: 'A2F',
-    icon: '🤖',
+    icon: 'chip',
     visibleIn: 'studio',
     region: 'right',
     mount(ctx: PanelContext): PanelHandle {

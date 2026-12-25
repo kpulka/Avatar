@@ -31,7 +31,7 @@ export function createVisemesPanel(): PanelDefinition {
   return {
     id: 'visemes',
     title: t('panel.title.visemes'),
-    icon: '✏️',
+    icon: 'mouth',
     visibleIn: 'studio',
     region: 'left',
     mount(ctx: PanelContext): PanelHandle {
@@ -107,7 +107,7 @@ export function createVisemesPanel(): PanelDefinition {
       const selectViseme = (ref: { key: string; label: string }): void => {
         selectedKey = ref.key;
         renderChips();
-        detailName.textContent = `${ref.key} — ${ref.label}`;
+        detailName.textContent = ref.label;
         detailState.textContent = record[ref.key] ? t('visemes.stateOverride') : t('visemes.stateDefault');
         slidersEl.replaceChildren();
 
@@ -138,7 +138,14 @@ export function createVisemesPanel(): PanelDefinition {
             ])
           );
         }
+        showChosenChip(); // the sliders take room from the list
         preview();
+      };
+
+      /** The list scrolls on its own, and it gets smaller when the sliders appear. */
+      const showChosenChip = (): void => {
+        const active = chipsEl.querySelector<HTMLElement>('.viseme-chip.active');
+        if (active) chipsEl.scrollTop = Math.max(0, active.offsetTop - chipsEl.offsetTop - 60);
       };
 
       const renderChips = (): void => {
@@ -156,6 +163,7 @@ export function createVisemesPanel(): PanelDefinition {
         if (chipsEl.childElementCount === 0) {
           chipsEl.textContent = t('visemes.noMatches');
         }
+        showChosenChip();
       };
 
       groupSelect.addEventListener('change', () => {

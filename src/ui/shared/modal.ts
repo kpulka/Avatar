@@ -82,7 +82,7 @@ export function createModal(container: HTMLElement): ModalHandle {
       });
       closeButton.addEventListener('click', close);
       dialog.setAttribute('aria-labelledby', titleId);
-      content.replaceChildren(el('div', { className: 'dialog-header' }, [el('h3', { id: titleId, text: title }), closeButton]), contentEl);
+      content.replaceChildren(el('div', { className: 'dialog-header' }, [el('h2', { id: titleId, text: title }), closeButton]), contentEl);
       if (native) {
         dialogEl.showModal();
       } else {

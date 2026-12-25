@@ -84,6 +84,7 @@ const TEXT_PAIRS: Pair[] = [
   { fg: '--danger-text', bg: 'danger-tint-on-glass' },
   { fg: '--danger-text', bg: 'danger-soft-on-glass' },
   { fg: '--danger-text', bg: 'glass' },
+  { fg: '--danger-text', bg: 'ctrl-on-glass' },
   // Text on filled accent / status surfaces.
   { fg: '--text-on-accent', bg: 'accent-strong' },
   { fg: '--text-on-accent', bg: 'accent-strong-hover' },

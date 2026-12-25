@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createUserSettings } from '../src/ui/user/user-settings';
+import { DEFAULT_SETTINGS } from '../src/app/store/settings-schema';
+import { SettingsStore } from '../src/app/store/settings-store';
+import { createMemoryStorage } from './helpers/memory-storage';
 import { createUiFixture, FixtureOptions, UiFixture } from './helpers/ui-fixtures';
 import type { AppServices, UiModeService } from '../src/app/app-types';
 import { defined } from './helpers/defined';
@@ -88,5 +91,53 @@ describe('studio discoverability (15-06)', () => {
     const checkbox = form.querySelector('.settings-studio-row input') as HTMLInputElement;
     expect(checkbox.disabled).toBe(true);
     expect(checkbox.title).toContain('uiMode');
+  });
+});
+
+describe('an own agent in Settings (a build without one)', () => {
+  const builtIn = DEFAULT_SETTINGS.studio.agentId;
+  afterEach(() => {
+    DEFAULT_SETTINGS.studio.agentId = builtIn;
+  });
+
+  const field = (form: HTMLElement): HTMLInputElement | null => form.querySelector<HTMLInputElement>('input.text-input');
+  const enter = (input: HTMLInputElement, value: string): void => {
+    input.value = value;
+    input.dispatchEvent(new Event('change'));
+  };
+
+  it('has a labelled field with a hint before the Studio row, and stores the trimmed ID', async () => {
+    DEFAULT_SETTINGS.studio.agentId = '';
+    const { fixture, form } = await openSettings();
+    const input = field(form) as HTMLInputElement;
+    expect(form.querySelector(`label[for="${input.id}"]`)?.textContent).toContain('agent ID');
+    expect(document.getElementById(input.getAttribute('aria-describedby') ?? '')?.textContent).toContain('Your account pays');
+    expect(input.closest('.form-group')?.nextElementSibling?.classList.contains('settings-studio-row')).toBe(true);
+    expect([input.autocomplete, input.getAttribute('spellcheck'), input.value]).toEqual(['off', 'false', '']);
+
+    enter(input, '  agent_own  ');
+    expect(fixture.store.getEffective('agentId')).toBe('agent_own');
+
+    form.remove();
+    fixture.modalCalls.length = 0;
+    expect(field(await clickGear(fixture))?.value).toBe('agent_own');
+  });
+
+  it('an empty field removes the agent, also after a reload', async () => {
+    DEFAULT_SETTINGS.studio.agentId = '';
+    const storage = createMemoryStorage();
+    const fixture = createUiFixture();
+    fixture.ctx.store = new SettingsStore(storage);
+    createUserSettings().mount(fixture.ctx);
+    const input = field(await clickGear(fixture)) as HTMLInputElement;
+    enter(input, 'agent_own');
+    enter(input, '   ');
+    expect(new SettingsStore(storage).getEffective('agentId')).toBe('');
+  });
+
+  it('there is no such field when the build has an agent', async () => {
+    DEFAULT_SETTINGS.studio.agentId = 'agent_of_the_build';
+    const { form } = await openSettings();
+    expect(field(form)).toBeNull();
   });
 });

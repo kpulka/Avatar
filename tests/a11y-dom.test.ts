@@ -20,7 +20,7 @@ function dummyPanel(id: string): PanelDefinition {
   return {
     id,
     title: `Panel ${id}`,
-    icon: 'P',
+    icon: 'settings',
     visibleIn: 'studio',
     region: 'right',
     mount: ({ container }) => {
@@ -99,6 +99,56 @@ describe('studio tablist (WAI-ARIA Tabs)', () => {
     expect(fixture.spies.uiModeSet).toHaveBeenCalledTimes(1);
     expect(fixture.spies.uiModeSet).toHaveBeenCalledWith('user');
     expect(shell.classList.contains('hidden')).toBe(true);
+  });
+});
+
+describe('left drawers', () => {
+  function mountLeft(): { host: HTMLElement; toggles: HTMLButtonElement[]; drawers: HTMLElement[]; shell: HTMLElement } {
+    const fixture = createUiFixture();
+    const registry = new PanelRegistry();
+    registry.register(dummyPanel('tab'));
+    for (const id of ['first', 'second']) registry.register({ ...dummyPanel(id), region: 'left' });
+    createStudioShell({ registry, contextFactory: (container) => ({ ...fixture.ctx, container }), host: fixture.host }).open();
+    return {
+      host: fixture.host,
+      toggles: [...fixture.host.querySelectorAll<HTMLButtonElement>('.studio-left-toggle')],
+      drawers: [...fixture.host.querySelectorAll<HTMLElement>('.left-drawer')],
+      shell: fixture.host.querySelector('.studio-shell') as HTMLElement,
+    };
+  }
+  const state = (drawers: HTMLElement[], toggles: HTMLButtonElement[], shell: HTMLElement) => ({
+    open: drawers.map((drawer) => !drawer.classList.contains('hidden')),
+    expanded: toggles.map((toggle) => toggle.getAttribute('aria-expanded')),
+    leftOpen: shell.classList.contains('left-open'),
+  });
+
+  it('only one is open at a time; aria-expanded and the place of the buttons follow', () => {
+    const { toggles, drawers, shell } = mountLeft();
+    expect(state(drawers, toggles, shell)).toEqual({ open: [false, false], expanded: ['false', 'false'], leftOpen: false });
+    defined(toggles[0]).click();
+    expect(state(drawers, toggles, shell)).toEqual({ open: [true, false], expanded: ['true', 'false'], leftOpen: true });
+    defined(toggles[1]).click();
+    expect(state(drawers, toggles, shell)).toEqual({ open: [false, true], expanded: ['false', 'true'], leftOpen: true });
+    defined(toggles[1]).click();
+    expect(state(drawers, toggles, shell)).toEqual({ open: [false, false], expanded: ['false', 'false'], leftOpen: false });
+  });
+
+  it('the X closes the drawer and puts the focus on its button, whose name is its visible title', () => {
+    const { toggles, drawers, shell } = mountLeft();
+    defined(toggles[1]).click();
+    (drawers[1]?.querySelector('.btn-drawer-close') as HTMLButtonElement).click();
+    expect(state(drawers, toggles, shell)).toEqual({ open: [false, false], expanded: ['false', 'false'], leftOpen: false });
+    expect(document.activeElement).toBe(toggles[1]);
+    expect(toggles[1]?.hasAttribute('aria-label')).toBe(false);
+    expect(toggles[1]?.textContent).toBe('Panel second');
+  });
+
+  it('the three drawers are sections with names of their own, and their titles are h2', () => {
+    const { host } = mountLeft();
+    const drawers = [...host.querySelectorAll('.side-drawer')];
+    expect(drawers.map((drawer) => drawer.tagName)).toEqual(['SECTION', 'SECTION', 'SECTION']);
+    expect(drawers.map((drawer) => drawer.getAttribute('aria-label')).sort()).toEqual(['Panel first', 'Panel second', 'Studio']);
+    expect(drawers.map((drawer) => drawer.querySelector('h2') !== null)).toEqual([true, true, true]);
   });
 });
 

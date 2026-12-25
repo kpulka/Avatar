@@ -69,7 +69,6 @@ export class StudioSamples implements StudioSamplesService {
   }
 
   public phrase(lang: 'pl' | 'en'): void {
-    this.deps.events.emit('transcript:user', t('animation.calibrationLabelPrefix', { lang: lang.toUpperCase() }));
     this.deps.events.emit('transcript:agent', PHRASES[lang]);
     this.say(PHRASES[lang]);
   }

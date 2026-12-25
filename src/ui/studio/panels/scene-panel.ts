@@ -11,7 +11,7 @@ export function createScenePanel(): PanelDefinition {
   return {
     id: 'scene',
     title: t('panel.title.scene'),
-    icon: '🎨',
+    icon: 'image',
     visibleIn: 'studio',
     region: 'right',
     mount(ctx: PanelContext): PanelHandle {

@@ -89,7 +89,7 @@ describe('modal contract (C-2, fallback path: jsdom has no showModal)', () => {
     const modal = createModal(host);
     modal.open('Title', document.createElement('div'));
     const dialog = host.querySelector('dialog') as HTMLDialogElement;
-    const heading = dialog.querySelector('h3') as HTMLElement;
+    const heading = dialog.querySelector('h2') as HTMLElement;
     expect(heading.id).toBeTruthy();
     expect(dialog.getAttribute('aria-labelledby')).toBe(heading.id);
     const close = dialog.querySelector('button.dialog-close') as HTMLButtonElement;

@@ -21,7 +21,7 @@ export function createComparePanel(): PanelDefinition {
   return {
     id: 'compare',
     title: t('panel.title.compare'),
-    icon: '⚖️',
+    icon: 'columns',
     visibleIn: 'studio',
     region: 'right',
     mount(ctx: PanelContext): PanelHandle {
