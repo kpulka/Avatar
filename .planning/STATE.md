@@ -8,7 +8,7 @@ status: planned
 stopped_at: "v1.3 planned (Phases 19-22, 23 plans). v1.1 owner-blocked: 11.2-03, 11.2-09, 13-03, 18-05, 18-06; partial: 13-04, 17-05, 18-03, 18-07."
 last_updated: "2026-12-25"
 last_activity: "2026-12-25"
-last_activity_desc: "Analysis (architecture, function, UI/UX, stack and cost), lead audit and plans for v1.3 in .planning/research/v1.3 and phases 19-22. Gate on the base commit: 78 files / 855 tests; browser acceptance suite: 2 of 36 probes pass."
+last_activity_desc: "Analysis (architecture, function, UI/UX, stack and cost), lead audit and plans for v1.3 in .planning/research/v1.3 and phases 19-22. Gate on the base commit: 78 files / 855 tests; browser acceptance suite: 3 of 38 probes pass."
 progress:
   total_phases: 24
   completed_phases: 10

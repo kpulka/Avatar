@@ -28,3 +28,55 @@ Reviewer: `codex2` (another model family), read-only, 2026-12-25. Decisions: lea
 | R20 | With `?studio=1` a reload opens the Studio again after X | Accepted as a documented limit, 20-06: the address is an explicit wish |
 
 Reviewer: "Would I start implementation after the blockers are fixed? Yes." The blockers were R01, R02 and R03.
+
+## Phase 22
+
+20 findings, 19 changed a plan. C1 to C6 are the additions to the interface contract in the audit, section 4.
+
+| ID | Finding | Decision |
+|---|---|---|
+| R01 | The clip script cannot make the shipped sound file again, because that file was made louder by 0.22 dB | Accepted, 22-06: the unprocessed recording is shipped, and the script reproduces it byte for byte |
+| R02 | When the agent hangs up, the captions stop although the last sentence is still heard | Accepted, C1 and C5: captions cut their text only when sound was really cut |
+| R03 | After Skip, a late correction can become the caption of the next answer | Accepted, C3: a correction goes only to the embedding page; waiting text is forgotten at the next turn |
+| R04 | A browser that has used the normal build at the same address keeps the old agent id | No code. The public build gets an address of its own, and `SECURITY.md` says so. Nobody but the owner has used the normal build |
+| R05 | The open Studio hides the only `h1` of the page | Accepted, 22-03: the heading stays readable for screen readers |
+| R06 | The late message "a clip exists" can cut a running answer | Accepted, 22-04: only the change from `playing` to `off` closes an answer |
+| R07 | While the demo plays, "Start conversation" is gone | Accepted, 22-06: Start stays visible and usable |
+| R08 | A demo that was stopped can still report an error, or disturb the next one | Accepted, 22-06: both paths check that their claim is the active one |
+| R09 | An answer whose letters arrive late shows words twice | Accepted, 22-04: the first chunk decides how the answer is timed |
+| R10 | Nobody has written what happens to sound, mute and level bar when the connection drops | Accepted, C4, with tests in 21-02 and 22-02 |
+| R11 | The focus can land on a hidden control | Accepted, 22-02 and 22-03: one rule and one small helper |
+| R12 | The field for the agent id is empty when the dialog opens again | Accepted, 22-05 |
+| R13 | In a small frame without a clip the visitor sees neither a button nor an instruction | Accepted, 22-03 |
+| R14 | Leaving the tab destroys a running comparison without stopping its sound | Accepted, C6 and 22-01. A finished blind result is lost with the tab; that is accepted |
+| R15 | Samples in the Studio lose their captions | Accepted, C2 |
+| R16 | The probe for the demo proves neither sound nor lips | Accepted: the probe now uses a browser that blocks sound before the first click, and checks the clock of the sound, the words and the jaw |
+| R17 | Nobody checks that "Try again" works after a blocked microphone | Accepted: new probe `mic-retry-works` |
+| R18 | The log for screen readers can miss sentences; the probe for old captions accepts an empty one | Accepted: the log walks over every sentence end, the probe demands the new words |
+| R19 | No test covers "clip known first, avatar fails, retry works" | Accepted, 22-03: one test |
+| R20 | Two expected values in tests are wrong | Accepted, 22-02 |
+
+Reviewer: "Would I start after the blockers are fixed? Yes, with R06 to R18 in the plans." The riskiest plan in the reviewer's view is 22-04.
+
+## Phase 21
+
+20 findings, 18 changed a plan. The five blockers were R01 to R05.
+
+| ID | Finding | Decision |
+|---|---|---|
+| R01 | After Skip, an interruption or a sample, the next answer would be silent | Accepted, 21-02: the live claim is taken again for every answer |
+| R02 | Skip leaves the state on "speaking" | Accepted, 21-02 |
+| R03 | The ownership test fails on `AudioEngine.dispose()` | Accepted, 21-01: that file is left out |
+| R04 | The layering gate still demands one exception | Accepted, 21-01 |
+| R05 | A browser that refuses sound is not noticed at the start | Accepted, 21-01 and 21-02: `Playback.unlocked` |
+| R06, R07 | After a reconnect the first answer can be dropped, or the state stays on "thinking" | Accepted, 21-02 |
+| R08 | An interruption after the question deletes the question | Accepted, 21-02 |
+| R09 | An answer without sound leaves "thinking" for ever | Accepted, 21-02: `answerTextSeen` |
+| R10, R11, R12 | Existing call tests contradict the new rules or prove too little | Accepted, 21-02 |
+| R13, R14 | A cancelled comparison never ends; the stress test can cut somebody else | Accepted, 21-01 |
+| R15 | A suspended audio context stops the clock of the answer | Partly. Waiting is right, and End works; a test says so. Resuming by itself goes to the second iteration |
+| R16 | After a quick reconnect Compare joins two answers | Accepted, 21-02 |
+| R17 | The result of a tool can reach another conversation | Accepted, 21-02 |
+| R18 | The embedding page hears `listening` while muted | Kept. Its four values say whose turn it is; the check was worded wrongly |
+| R19 | The interface names a microphone rate that nobody uses | Accepted: removed, 16 kHz is fixed |
+| R20 | `tests/call-paths.test.ts` is missing in both file lists | Accepted |

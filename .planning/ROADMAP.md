@@ -33,6 +33,10 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [ ] **Phase 16: Animation mechanics refactor** - state machine, single writer, timebase, config extraction, hot path, extensibility (v1.1) — PARTIAL: executed 7/7; automated PASS; manual UAT and behavior sign-off DEFERRED-HUMAN
 - [ ] **Phase 17: Lip-sync phonemes refactor** - pruned CMU lexicon, PL G2P, table-doc reconciliation, quality harness (v1.1) — PARTIAL: executed 6/6 (17-05 partial); live UAT DEFERRED-HUMAN
 - [ ] **Phase 18: CI, security, license, deploy, hygiene** - secrets scan, CI+badge, project rights notice, offline Pages demo, ESLint/Prettier, `npm run verify` (v1.1) — PARTIAL: 5/7 executed; 18-05 and 18-06 blocked (owner); 18-03 and 18-07 partial
+- [ ] **Phase 19: Safety net and true documents** - names checked by the compiler, browser check in the repo and in CI, current build tools, documents that match the code (v1.3) — 2/4 executed
+- [ ] **Phase 20: Correct signal path** - protocol, playback and mouth timing, comparison, settings, shell, microphone, loader, spoken numbers, emotion words, renderer details (v1.3) — planned 0/10
+- [ ] **Phase 21: One owner each** - one owner of the sound, one owner of the conversation, one interface for a voice provider, the agent tool `set_emotion` (v1.3) — planned 0/2
+- [ ] **Phase 22: User layer and public demo** - first screen that says it is an AI, state text and dock, one message per error, Play demo, captions that follow the voice, Studio polish, public build without the owner's agent (v1.3) — planned 0/7
 
 ## Phase Details
 
@@ -311,6 +315,10 @@ Uzasadnienie: 12 przed 13/14/15/16/17 (tłumaczenie komentarzy przed refaktorami
 | 16. Animation mechanics refactor | 7/7 | PARTIAL — automated PASS; manual UAT and 5 behavior-change sign-offs DEFERRED-HUMAN | - |
 | 17. Lip-sync phonemes refactor | 6/6 | PARTIAL — 17-05 live UAT DEFERRED-HUMAN; T-8 a2f-parser gap unowned | - |
 | 18. CI/security/license/deploy | 5/7 | PARTIAL — 18-05 (demo) and 18-06 (hygiene) blocked (owner); 18-03 first CI run DEFERRED-HUMAN; 18-07 partial | - |
+| 19. Safety net and true documents | 2/4 | In progress (waves 0 and 1) | - |
+| 20. Correct signal path | 0/10 | Planned (wave 1) | - |
+| 21. One owner each | 0/2 | Planned (waves 2 and 3, after Phase 20) | - |
+| 22. User layer and public demo | 0/7 | Planned (waves 4 to 6, after Phase 21) | - |
 
 ### Phase 11: UI dual-persona i modularny frontend — user/studio, scene presets, porównywarka algorytmów
 
@@ -502,6 +510,76 @@ Plans:
   3. All Rights Reserved LICENSE (owner-confirmed) + THIRD-PARTY-NOTICES + CONTRIBUTING; Pages demo live in demo mode (avatar + demo speech + synthetic A2F + bring-your-own agent_id); `npm run verify` reproducible from a cold clone; hygiene dispositions executed; milestone close-out prep delivered
 
 **Plans**: 7 — 18-01 secrets (FIRST) · 18-02 license+contributing · 18-03 CI · 18-04 lint/format · 18-05 Pages demo · 18-06 hygiene+metadata · 18-07 verify umbrella + milestone close prep
+
+### Phase 19: Safety net and true documents — v1.3
+
+**Goal**: A browser check runs the real app in the repo and in CI, names are checked by the compiler, and no document claims what the code does not do.
+**Depends on**: Phase 18 (`npm run verify`, CI)
+**Requirements**: BASE-01..08
+**Docs refs**: `19-CONTEXT.md`; `.planning/research/v1.3/01-architecture-analysis.md`; `.planning/research/v1.3/03-lead-audit.md` (D-05, D-14)
+**Success Criteria** (what must be TRUE):
+
+  1. A misspelled event name, a wrong payload and an unknown text slot do not compile
+  2. `npm run smoke` opens the production build in Chrome, talks with a scripted agent and reports eight checks; CI runs it on every pull request
+  3. Every reference in `ARCHITECTURE.md` names an existing file and name, and a test proves it
+  4. Requirements, `README.md` and `SECURITY.md` claim only what the code does
+  5. The build is at least twice as fast, and the page and the 3D picture are the same
+
+**Plans**: 4 in waves 0 and 1 — 19-01 trace level, English leftovers, checked names · 19-04 current build tools (wave 0, one after the other) · 19-02 browser check in the repo and in CI · 19-03 documents tell the truth (wave 1; 19-03 is merged last)
+
+### Phase 20: Correct signal path — v1.3
+
+**Goal**: What the server, the microphone and the settings say arrives correctly: in the sound, on the lips, in the face and on the page.
+**Depends on**: 19-01 (checked names); 19-04 (build tools)
+**Requirements**: SIG-01..17, SIG-21..22
+**Docs refs**: `20-CONTEXT.md` (decisions 20-D1 to 20-D10); `.planning/research/v1.3/03-lead-audit.md` (D-01, D-02, D-03)
+**Success Criteria** (what must be TRUE):
+
+  1. After an interruption nothing of the old answer is heard, and the next answer plays; a hang-up by the agent is final
+  2. The lips move when the sound is heard, chunks follow each other without a gap, numbers are spoken as words
+  3. The comparison names its tracks truthfully and asks no server before somebody wants it
+  4. A wrong settings file cannot wipe the settings, and a failing panel takes only itself down
+  5. The microphone is released after every error, and the server gets clean speech
+  6. The page works under a sub-path and says honestly when the avatar is missing
+  7. The 3D picture is the same as before (10 frames)
+
+**Plans**: 10 in wave 1, at the same time, without a shared file (only 20-02 waits for 20-01) — 20-01 protocol truth · 20-02 mouth and playback timing · 20-03 spoken form for the mouth · 20-04 truthful comparison · 20-05 safe settings · 20-06 shell fixes · 20-07 microphone · 20-08 avatar rig and honest loader · 20-09 emotion words and even easing · 20-10 renderer details
+
+### Phase 21: One owner each — v1.3
+
+**Goal**: Whoever speaks last is heard completely, and the page always tells the truth about the conversation.
+**Depends on**: Phase 20 (all plans); 19-02 (browser check); 19-03 (documents)
+**Requirements**: OWN-01..11 (and the open ROB-05)
+**Docs refs**: `21-CONTEXT.md` (decisions, contract with Phase 22, order); `.planning/research/v1.3/01-architecture-analysis.md` (section 6); `.planning/research/v1.3/03-lead-audit.md` (D-03, D-06, C1 to C6)
+**Success Criteria** (what must be TRUE):
+
+  1. One object starts and stops all sound; a sample and a comparison can be heard before the first conversation
+  2. The page names microphone question, connecting, whose turn it is, muted and reconnecting, and the turn changes when the last sound was heard
+  3. A server that does not answer gives a clear error within 11 s; Start, cancel, Start leads to one conversation
+  4. After a lost connection and after a hang-up the sound that has arrived is heard to its end
+  5. Without an avatar nothing starts a conversation, also not an embedding page
+  6. The agent can choose the expression of the avatar
+  7. The browser check knows no failure any more, and the 3D picture is the same as before (10 frames)
+
+**Plans**: 2, one after the other — 21-01 one owner of playback (wave 2) · 21-02 one owner of the conversation (wave 3)
+
+### Phase 22: User layer and public demo — v1.3
+
+**Goal**: A visitor without microphone and without agent understands the page, knows before the first click that this is an AI, and makes the avatar speak with one click. A visitor in a conversation always sees whose turn it is and reads the words that are heard. A public build contains no agent of the owner.
+**Depends on**: 21-02 (one owner of the conversation, `voice:session`); 20-03 (stage directions leave the written text); 20-08 (base path, missing avatar); 19-02 (browser check)
+**Requirements**: USER-01..11
+**Docs refs**: `22-CONTEXT.md` (decisions, contract with Phase 21, state table, layout, order of the plans); `.planning/research/v1.3/02a-ui-ux-analysis.md`; `.planning/research/v1.3/03-lead-audit.md` (D-05, D-07, D-08, D-10, D-15)
+**Success Criteria** (what must be TRUE):
+
+  1. The first screen says what the page is and that the character is an AI, in visible text and for screen readers, in the normal build, in the public build and inside an iframe; no button works before the avatar stands there
+  2. One click on "Play demo" gives voice, matching lips and captions within 2.5 s, without microphone, agent or connection
+  3. During a conversation the text above the dock names every state, the dock shows only buttons that do something now, and each error appears once with the next step
+  4. The caption always shows the words that are heard now, never an old answer, and after an interruption only what was heard
+  5. The developer comparison is a tab of the Studio; the page loads without a console error; the accessibility check finds nothing in the user layer and in the Studio
+  6. `npm run build:public` builds the page for strangers and proves that it contains no agent id
+  7. The 3D picture is the same as before (10 frames)
+
+**Plans**: 7 in waves 4 to 6 — 22-01 comparison in the Studio · 22-02 state, dock and errors · 22-06 Play demo (wave 4, one after the other) · 22-03 first screen and presentation mode · 22-04 captions that follow the voice (wave 5, one after the other) · 22-05 Studio polish and own agent in Settings · 22-07 public build without a live agent (wave 6, at the same time)
 
 ---
 *Roadmap konwencja: każda faza kończy się planem "Retrospekcja i korekta następnej fazy" — implementacja zawsze zmienia rzeczywistość; ten plan przenosi learnings do ROADMAP.md i docs/ zanim startuje kolejny epik.*

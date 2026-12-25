@@ -29,7 +29,7 @@ This file decides what is built, in which order, and who has the last word. Wher
 | GitHub Pages compresses `.glb` files | response headers of threejs.org, which runs on GitHub Pages | confirmed |
 | Stored settings, import, panel errors, morph names, blink clock, audio unlock (A-06, A-11, A-12, A-14, A-15, A-19) | code read | confirmed |
 
-The acceptance suite of the lead has 36 browser probes. On the base commit 2 pass: a short pause inside an answer does not flicker, and Mute stops the voice. It is the measure for the first iteration. (A first run showed 4. One probe matched single words instead of the phrase that is being spoken, and one depended on the moment of the click. Both were corrected before any product code changed.)
+The acceptance suite of the lead has 36 browser probes. On the base commit 2 pass: a short pause inside an answer does not flicker, and Mute stops the voice. It is the measure for the first iteration. (A first run showed 4. One probe matched single words instead of the phrase that is being spoken, and one depended on the moment of the click. Both were corrected before any product code changed.) Two probes for an embedding page were added after the plan review: a conversation with a loaded avatar works today, and a conversation without an avatar can be started today, which is wrong. The review of Phase 22 added five more and made two stricter: a second try after a blocked microphone, a goodbye that is heard to its end, the first screen in a small frame, a start during the demo, and a clean Studio. So the suite has 43 probes, and one more for the public build. The base passes 4 of the 43.
 
 ## 3. Conflicts and final decisions
 
@@ -82,11 +82,11 @@ The acceptance suite of the lead has 36 browser probes. On the base commit 2 pas
 | 21-02 | One owner of the conversation, one interface for a voice provider, tool list | 3, alone | AP-12, WP-06, WP-19, `set_emotion` | architecture lead |
 | 22-01 | Compare and engine switch in the Studio | 4 | WP-07 | functional lead |
 | 22-02 | State chip, dock and one error channel | 4 | WP-08 (U-11, U-12, U-13, U-14, U-16, U-18) | functional lead |
-| 22-03 | First screen, loading, presentation mode, landmarks, small screens | 4 or 5 | WP-08 (U-02, U-06, U-17, U-20, U-23, U-26) | functional lead |
+| 22-03 | First screen, loading, presentation mode, landmarks, small screens | 5 | WP-08 (U-02, U-06, U-17, U-20, U-23, U-26) | functional lead |
 | 22-04 | Captions that follow the voice | 5 | WP-09 | functional lead |
-| 22-05 | Studio polish | 5 | WP-14 | functional lead |
-| 22-06 | Play demo | 4 or 5 | WP-10, 11.2-03, SHOW-01 | functional lead |
-| 22-07 | Public build without a live agent | 5 | code part of 18-05 | functional lead |
+| 22-05 | Studio polish and own agent in Settings | 6 | WP-14 | functional lead |
+| 22-06 | Play demo | 4 | WP-10, 11.2-03, SHOW-01 | functional lead |
+| 22-07 | Public build without a live agent | 6 | code part of 18-05 | functional lead |
 
 ### Interface contract between Phase 21 and Phase 22
 
@@ -105,6 +105,15 @@ playDemo(): Promise<void>; stopDemo(): void;                                    
 // features/speech-output.ts, the only caller of playChunk and hardStop
 type SpeechOwner = 'live' | 'demo' | 'compare' | 'studio';
 ```
+
+Rules that belong to these names (added after the review of Phase 22):
+
+- C1. `speech:interruption` means: queued sound was cut before it had been heard. Only `SpeechOutput` emits it, once per cut, for every reason. It does not fire when everything was heard.
+- C2. `audio:chunk` comes for the owners `live`, `demo` and `studio`, not for a replay by Compare.
+- C3. A correction by the server goes only to the embedding page, not to `transcript:agent`.
+- C4. When the connection drops, sound that has arrived is heard to its end, the phase is `reconnecting`, the mute stays, and the microphone sends nothing until the new conversation is ready.
+- C5. When the agent hangs up, the phase is `off` at once and the last sentence is heard to its end.
+- C6. The compare service has `cancel()`, which is safe at any time.
 
 ## 5. Rejected or corrected
 

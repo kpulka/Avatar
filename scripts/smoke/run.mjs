@@ -20,9 +20,6 @@ import { message, mockAgent } from './mock-agent.mjs';
 
 /** Checks that fail today, with the plan that fixes them. A plan that fixes one removes its line. */
 const KNOWN_FAILURES = {
-  'loads-clean': '20-04',
-  'interrupt-stops-speech': '20-01',
-  'hang-up-is-final': '20-01',
   'demo-is-not-a-call': '21-02',
 };
 
