@@ -45,6 +45,8 @@ describe('FaceController State Machine', () => {
     driver = new MockFaceDriver();
     engine = new MockAudioEngine();
     controller = new FaceController(driver, engine as unknown as AudioEngine);
+    // One viseme per letter. The default phoneme engine would give other counts as soon as its lexicon has loaded.
+    controller.setLipSyncEngine('char');
   });
 
   it('starts in IDLE state', () => {
