@@ -52,6 +52,8 @@ Scope (each point has its own chapter in the docs):
 6. **UI/UX** — mute, audio input/output selection, status indicator (`listening/speaking`), transcription.
 7. **Robustness** — reconnect with backoff, telemetry (TTFB, drift, FPS), handling of missing WebGL/microphone.
 
+Points 1 and 5 are not built. Their state is in `.planning/REQUIREMENTS.md` (ROB-03, ROB-04 and ROB-05).
+
 **MVP acceptance criteria:**
 - [ ] Full Polish flow: question → answer with correct digraph lip-sync.
 - [ ] Barge-in works at each of 10 random interruption moments (0 face freezes).

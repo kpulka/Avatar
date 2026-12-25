@@ -20,9 +20,12 @@ npm run typecheck    # tsc over src AND tests (tsconfig.test.json)
 npm run lint         # ESLint, zero warnings, includes the import-layer rule
 npm run format:check # Prettier (npm run format rewrites)
 npm run verify       # all of the above in one chain
+npm run smoke        # opens the build in Google Chrome and talks to a scripted voice agent (build first)
 ```
 
 The build runs `tsc` over `src` only; `npm run typecheck` also covers the tests.
+
+`npm run smoke` needs an installed Google Chrome and never talks to the real voice agent. It prints one line per check: `ok` (passes), `known` (fails today, and the named plan fixes it), `FAILED` (should pass) or `NOW PASSES` (a known failure is fixed, so remove its line from `KNOWN_FAILURES` in `scripts/smoke/run.mjs`). The last two make the command fail.
 
 ## Gates a change must pass
 
@@ -31,7 +34,7 @@ Before you open a pull request, run locally:
 1. `npm run verify` exits 0 (typecheck, tests, build, lint, format check).
 2. Within it, `npm test` exits 0. This includes the language gate in `tests/language.test.ts`, which requires English text in the enforced scopes (README, `docs/`, root documents) and resolves relative `.md` links.
 
-CI (`.github/workflows/ci.yml`) runs `npm ci`, `npm run typecheck`, `npm run lint`, `npm run format:check`, `npm test` and `npm run build` on every push to `master` and every pull request. Run the same commands locally before you push.
+CI (`.github/workflows/ci.yml`) runs `npm ci`, `npm run typecheck`, `npm run lint`, `npm run format:check`, `npm test`, `npm run build` and `npm run smoke` on every push to `master` and every pull request. Run the same commands locally before you push.
 
 ## Language
 

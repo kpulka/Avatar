@@ -43,9 +43,9 @@ Diagnoza (2026-09-02): mowa EN wizualnie płaska — trzy nałożone przyczyny: 
 
 - [x] **ROB-01**: Reconnect WSS z backoffem + obsługa błędów: brak mikrofonu, brak WebGL, restart rozmowy bez przeładowania strony (docs/2, docs/4)
 - [x] **ROB-02**: Telemetria dev: TTFB odpowiedzi, drift lip-syncu (log różnic czasów), FPS counter (docs/0)
-- [x] **ROB-03**: Agent prywatny przez signed URL z backendu — `xi-api-key` niewidoczny w sieci przeglądarki (MVP; docs/2)
-- [x] **ROB-04**: Konfiguracja agenta as code (ElevenLabs CLI, wersjonowana w repo) — zmiany promptu przez PR (MVP; docs/2)
-- [x] **ROB-05**: Emocje sterowane agentem: client tool `set_emotion` → baza emocjonalna blendshape'ów nakładana pod wizemy mowy, wolniejszy damping (MVP; docs/6)
+- [ ] **ROB-03**: Agent prywatny przez signed URL z backendu — `xi-api-key` niewidoczny w sieci przeglądarki (MVP; docs/2)
+- [ ] **ROB-04**: Konfiguracja agenta as code (ElevenLabs CLI, wersjonowana w repo) — zmiany promptu przez PR (MVP; docs/2)
+- [ ] **ROB-05**: Emocje sterowane agentem: client tool `set_emotion` → baza emocjonalna blendshape'ów nakładana pod wizemy mowy, wolniejszy damping (MVP; docs/6)
 - [x] **ROB-06**: UI: przycisk Talk (unlock AudioContext), mute mikrofonu, wskaźnik stanu (listening/speaking), transkrypcja live (MVP; docs/2)
 
 ## v2 Requirements
@@ -73,8 +73,8 @@ Decyzja kierunkowa (2026-09, potwierdzona po review-unifikacji 2026-09-02): zach
 
 Decyzje (2026-09-10): dwie warstwy — `user` (ładna scena + rozmowa + porównywarka algorytmów) i `studio` (schowane narzędzia tweakera, dostęp `?studio=1`/skrót); porównywarka działa na ostatniej turze (to samo audio+alignment; A2F z tym samym PCM); pełny, etapowany refaktor modułowy; realizacja równolegle z Fazą 9 po UAT 08-04. Szczegóły: `.planning/phases/11-*/11-CONTEXT.md`.
 
-- [x] **UI-01**: Dwie warstwy UI: `user` (dock rozmowy, captions, status, segment algorytmu) i `studio` (Animacja, Wizemy, Inspektor, A2F, Sesja, Scena) — dostęp `?studio=1` / skrót / persisted; funkcje deklarują warstwę przez `panel-registry` (`visibleIn`), przeniesienie funkcji między personami = zmiana jednego pola
-- [x] **UI-02**: Porównywarka algorytmów: segment `LIVE | A2F` + „Porównaj" odtwarzające tę samą wypowiedź w obu torach (to samo audio+alignment; A2F zasilony tym samym PCM), chipsy A/B, opcjonalny tryb blind („który lepszy?"); przełączenie mid-turn bez cięcia twarzy (deferToTurnEnd)
+- [x] **UI-01**: Dwie warstwy UI: `user` (dock rozmowy, captions, status, segment algorytmu) i `studio` (Animacja, Wizemy, Inspektor, A2F, Sesja, Scena) — dostęp `?studio=1` / skrót / persisted; funkcje deklarują warstwę przez `panel-registry` (`visibleIn`), przeniesienie funkcji między personami = zmiana jednego pola (amended 2026-12-25, audit D-05: compare and the LIVE / A2F switch move to the Studio with plan 22-01; to be confirmed by the owner)
+- [x] **UI-02**: Porównywarka algorytmów: segment `LIVE | A2F` + „Porównaj" odtwarzające tę samą wypowiedź w obu torach (to samo audio+alignment; A2F zasilony tym samym PCM), chipsy A/B, opcjonalny tryb blind („który lepszy?"); przełączenie mid-turn bez cięcia twarzy (deferToTurnEnd) (amended 2026-12-25, audit D-05: compare and the LIVE / A2F switch move to the Studio with plan 22-01; to be confirmed by the owner)
 - [x] **UI-03**: Scene presets: min. 3 presety tła/oświetlenia/kadru (studio-dark / studio-soft / cinema + sync z motywem jasnym), przełączalne w runtime i wybieralne przez usera; domyślny preset trzyma 60 FPS @ 1080p
 - [x] **UI-04**: Modularny frontend: `SettingsStore` (jeden schemat + precedencja defaults → profil tweakera → user), kontrolery w `src/features/`, panele zamiast god-object `hud.ts`, `main.ts` ≤ ~100 linii (composition root `app/container.ts`), markup paneli w modułach
 - [x] **UI-05**: Profil tweakera: export/import JSON, blokady ustawień dla usera (niewidoczne/disabled), zero martwych ustawień (`micSensitivity` podpięte albo usunięte)
@@ -221,9 +221,9 @@ Milestone v1.1 (2026-11): publiczne repo jako produkt rekruterski — język ang
 | AVAT-05 | Phase 5 | Complete |
 | AVAT-06 | Phase 5 | Complete |
 | LIPS-04 | Phase 5 | Complete |
-| ROB-03 | Phase 6 | Complete |
-| ROB-04 | Phase 6 | Complete |
-| ROB-05 | Phase 6 | Complete |
+| ROB-03 | Phase 6 | Open: no code. Needs a server that signs (audit D-13) |
+| ROB-04 | Phase 6 | Open: no code. Candidate for the second iteration (AP-13) |
+| ROB-05 | Phase 6 | Open: planned in 21-02 |
 | ROB-06 | Phase 6 | Complete |
 | LIPS-05 | Phase 7 | Complete (code+testy; UAT wizualny w 07-04) |
 | LIPS-06 | Phase 7 | Complete (code+testy; UAT wizualny w 07-04) |

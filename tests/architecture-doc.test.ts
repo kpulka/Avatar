@@ -5,10 +5,8 @@
  *  - the layer table equals LAYER_MAY_IMPORT (tests/layering-rules.ts, the data the layering gate enforces),
  *  - the event catalog lists exactly the AppEvents keys, and its producer / consumer files are
  *    exactly the files that call emit(...) / on(...) for that event,
- *  - every `path` or `path:line` citation points at a file that exists (and a line that exists).
- *
- * Line numbers inside the catalog are deliberately NOT asserted: they are evidence at the
- * verification date, and a test that failed on every unrelated edit would train people to ignore it.
+ *  - every reference has the form `path`, `path#name` or `path#Class.member`, and the file really
+ *    contains the name. Line numbers are not allowed: nobody notices when they are wrong (19-03).
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, posix } from 'node:path';
@@ -52,6 +50,21 @@ function walkTs(dir: string): string[] {
 
 const SRC_FILES = walkTs(join(ROOT, 'src')).map((f) => f.slice(ROOT.length).replace(/\\/g, '/'));
 
+/** A reference in the document: `path`, `path#name` or `path#Class.member`. */
+const REFERENCE =
+  /`((?:src|tests|docs|public|a2f|scripts|\.github)\/[\w./-]+\.[a-z0-9]+|(?:vite|eslint)\.config\.ts|tsconfig[\w.]*\.json|package\.json)(?:#([\w.]+))?`/g;
+
+/** Whether the source contains `name`, or declares `Class.member`. A comment does not count: it can outlive the code. */
+function hasName(source: string, name: string): boolean {
+  const code = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(?<!:)\/\/.*/g, '');
+  const [owner = '', member] = name.split('.');
+  if (member === undefined) return new RegExp(`\\b${owner}\\b`).test(code);
+  // Prettier ends a class, an interface and a type with a line that begins with "}", and indents their members by two
+  // spaces. So a call such as `source.start()` inside a method does not count as a member `start`.
+  const body = new RegExp(`^(?:export )?(?:abstract )?(?:class|interface|type) ${owner}\\b[\\s\\S]*?^\\}`, 'm').exec(code)?.[0] ?? '';
+  return new RegExp(`^  (?:[a-z]+ )*${member}\\b`, 'm').test(body);
+}
+
 /** `captions.ts` or `types/avatar.ts` -> the single src file it names. */
 function resolveSrc(name: string): string {
   const matches = SRC_FILES.filter((f) => f === `src/${name}` || f.endsWith(`/${name}`));
@@ -89,7 +102,7 @@ describe('ARCHITECTURE.md is in sync with the code (14-05)', () => {
       [
         ...new Set(
           backticked(cell)
-            .map((token) => token.replace(/:.*$/, ''))
+            .map((token) => token.replace(/[:#].*$/, ''))
             .filter((n) => n.endsWith('.ts'))
             .map(resolveSrc)
         ),
@@ -99,33 +112,48 @@ describe('ARCHITECTURE.md is in sync with the code (14-05)', () => {
       const event = defined(backticked(defined(cells[0]))[0]);
       // payload cell: any cited file must exist
       for (const token of backticked(defined(cells[1]))) {
-        if (token.endsWith('.ts') || /\.ts:\d+$/.test(token)) resolveSrc(token.replace(/:.*$/, ''));
+        if (/\.ts(?:[:#]|$)/.test(token)) resolveSrc(token.replace(/[:#].*$/, ''));
       }
       expect(cited(defined(cells[2])), `producers of ${event}`).toEqual(filesCalling('emit', event));
       expect(cited(defined(cells[3])), `consumers of ${event}`).toEqual(filesCalling('on', event));
     }
   });
 
-  it('every cited file exists and every cited line is within the file', () => {
-    const citation =
-      /`((?:src|tests|docs|public|a2f)\/[\w./-]+\.[a-z0-9]+|vite\.config\.ts|tsconfig[\w.]*\.json|package\.json)(?::(\d+)(?:-:?(\d+))?)?`/g;
+  it('cites names, never line numbers', () => {
+    const withLine = DOC.match(/`(?:[\w./-]+\.(?:ts|css|json|md|html|yml))?:-?\d+(?:-:?\d+)?`/g) ?? [];
+    expect(withLine, `${withLine.length} references with a line number`).toEqual([]);
+  });
+
+  it('every cited file exists and contains the cited name', () => {
     const problems: string[] = [];
     let count = 0;
-    for (const match of DOC.matchAll(citation)) {
+    for (const [, path, name] of DOC.matchAll(REFERENCE)) {
       count += 1;
-      const file = defined(match[1]);
+      const file = defined(path);
       const abs = join(ROOT, file);
-      if (!existsSync(abs)) {
-        problems.push(`${file}: file does not exist`);
-        continue;
-      }
-      const lineCount = readFileSync(abs, 'utf8').split(/\r?\n/).length;
-      for (const n of [match[2], match[3]]) {
-        if (n !== undefined && Number(n) > lineCount) problems.push(`${file}:${n}: file has only ${lineCount} lines`);
-      }
+      if (!existsSync(abs)) problems.push(`${file}: file does not exist`);
+      else if (name && !hasName(readFileSync(abs, 'utf8'), name)) problems.push(`${file}#${name}: the file has no such name`);
     }
     expect(count).toBeGreaterThan(30);
     expect(problems).toEqual([]);
+  });
+
+  it('the name check sees a missing name', () => {
+    const source = [
+      '/** The old name was playSound. */',
+      'export class Engine {',
+      '  public play(): void {',
+      '    source.start(); // used to call resume()',
+      '  }',
+      '}',
+      'export const stopAll = (): void => undefined;',
+    ].join('\n');
+    expect(hasName(source, 'stopAll')).toBe(true);
+    expect(hasName(source, 'Engine.play')).toBe(true);
+    expect(hasName(source, 'pauseAll'), 'not in the file').toBe(false);
+    expect(hasName(source, 'playSound'), 'only in a comment').toBe(false);
+    expect(hasName(source, 'Engine.stopAll'), 'only outside of the class').toBe(false);
+    expect(hasName(source, 'Engine.start'), 'only called inside the class').toBe(false);
   });
 
   it('is linked from README and the planning index', () => {
