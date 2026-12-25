@@ -164,6 +164,26 @@ describe('RawWssClient', () => {
     expect(client.getState()).toBe('disconnected');
   });
 
+  // F03
+  it.each([
+    ['of a rejection', 1008, 'limit'],
+    ['of a wrong agent', 4001, 'other'],
+  ])('the console gets the code and one word, never the text of the server: %s', (_name, code, word) => {
+    const printed: unknown[] = [];
+    for (const level of ['warn', 'error', 'debug'] as const)
+      vi.spyOn(console, level).mockImplementation((...args) => void printed.push(...args));
+    new RawWssClient('agent_4242invented').connect();
+    const socket = defined(MockWebSocket.instances[0]);
+    socket.open();
+    socket.onmessage?.({ data: 'conv_4242invented is no JSON' });
+    socket.onerror?.({ message: 'conv_4242invented', target: { url: 'wss://x/?agent_id=agent_4242invented' } });
+    socket.close(code, word === 'limit' ? 'Quota exceeded for conv_4242invented' : 'No conv_4242invented here');
+    vi.restoreAllMocks();
+    expect(printed.every((part) => typeof part === 'string')).toBe(true);
+    expect(printed.join(' ')).not.toContain('4242invented');
+    expect(printed.at(-1)).toContain(`code ${code}, ${word}`);
+  });
+
   it('triggers onInterruption callback when interruption event is received', () => {
     const onInterruption = vi.fn();
     const client = new RawWssClient('test-agent-123', { onInterruption });

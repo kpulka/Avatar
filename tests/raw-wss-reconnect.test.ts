@@ -114,12 +114,28 @@ describe('reconnect failures', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it('a browser that refuses the address: the address with the id of the agent is not printed', () => {
+    vi.stubGlobal(
+      'WebSocket',
+      class {
+        constructor(url: string) {
+          throw new SyntaxError(`The URL '${url}' is invalid.`);
+        }
+      }
+    );
+    const client = new RawWssClient('agent_4242invented');
+    client.connect();
+    client.disconnect();
+    expect(console.error).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(console.error).mock.calls.flat().map(String).join(' ')).not.toContain('4242invented');
+  });
+
   it('fails immediately on an agent rejection', () => {
     const onEnded = vi.fn();
     new RawWssClient('agent', { onEnded }).connect();
     defined(FakeSocket.instances[0]).fail(4001, 'invalid agent');
     expect(onEnded.mock.calls).toEqual([['rejected']]);
-    expect(console.error).toHaveBeenLastCalledWith(expect.stringContaining('invalid agent'));
+    expect(console.error).toHaveBeenLastCalledWith(expect.stringContaining('code 4001, other'));
     expect(vi.getTimerCount()).toBe(0);
   });
 });

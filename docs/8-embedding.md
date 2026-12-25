@@ -81,7 +81,7 @@ These calls reach your real agent and cost money. Without `agent_id` the frame s
 | Parameter | Example | Meaning |
 |---|---|---|
 | `agent_id` | `agent_…` | The agent that answers. **Required in a frame**: the agent of the build and one saved in the browser do not count there |
-| `parent_origin` | `https://www.customer.example` | The origin of your page: scheme, host and port, no path. Several with commas. Without it a page of another origin gets no events and its commands are ignored |
+| `parent_origin` | `https://www.customer.example` | The origin of your page: scheme, host and port, no path. Several with commas. Without it a page of another origin gets no events and its commands are ignored, unless the build has a [list of parents](#if-you-host-the-avatar-yourself): then all pages of the list are trusted |
 | `studio` | `1` | Opens the developer tools. Without it no visitor can open them in a frame. The agent cannot be changed there: only the address chooses it |
 
 Encode the values, as `searchParams.set` does.
@@ -139,9 +139,9 @@ If you remove the frame or leave the page during a call, the call ends, but no `
 ## If you host the avatar yourself
 
 * **Fix the parents at build time**: `VITE_EMBED_ORIGINS=https://www.customer.example,https://shop.example npm run build`.
-  Then only pages of these origins get events and send commands. `parent_origin` can narrow the list, not widen it. When
-  nothing of it is in the list, or the list cannot be read, the frame trusts nobody. The list does not stop a
-  foreign page from showing the frame. For that you need the next point.
+  Then only pages of these origins get events and send commands. `parent_origin` can narrow the list, not widen it;
+  without it the whole list counts. When nothing of it is in the list, or the list cannot be read, the frame trusts
+  nobody. The list does not stop a foreign page from showing the frame. For that you need the next point.
 * **Send the header** `Content-Security-Policy: frame-ancestors https://www.customer.example` with the page of the
   avatar. Browsers ignore `frame-ancestors` in a `<meta>` tag, so the build cannot do it, and GitHub Pages cannot send
   headers. Send no `X-Frame-Options`.
@@ -180,7 +180,7 @@ with it the agent id. A conversation id leads to the stored conversation: treat 
 | What you see | Reason |
 |---|---|
 | Only "Play demo", no "Start conversation" | `agent_id` is missing or empty. The console of the frame says so |
-| No event arrives | `parent_origin` is missing or is not exactly your origin: `http` or `https`, `www.`, port. The console of the frame says so |
+| No event arrives | `parent_origin` is missing (a build with a list of parents does not need it), is not in that list, or is not exactly your origin: `http` or `https`, `www.`, port. The console of the frame says so |
 | `mic-denied` without a question | `allow="microphone; autoplay"` is missing, or your page sends the header `Permissions-Policy: microphone=()` |
 | The phase stays `mic-prompt` | The browser waits for the visitor, or `avatar:connect` did not come from a click and the sound is locked |
 | `rejected` at once | The agent is not public, or the host of the avatar is not among its allowed hosts |

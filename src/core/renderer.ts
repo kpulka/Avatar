@@ -4,6 +4,9 @@ export interface RendererOptions {
   canvas: HTMLCanvasElement;
 }
 
+/** The release waits this long for shaders. After a lost graphics context three.js never says that they are ready. */
+const COMPILE_LIMIT_MS = 5000;
+
 export class AppRenderer {
   public readonly instance: THREE.WebGLRenderer;
   /** Upper bound for the pixel ratio (initial value); AdaptiveResolution never exceeds it. */
@@ -11,6 +14,8 @@ export class AppRenderer {
   /** Compilations that still run. */
   private readonly compiling = new Set<Promise<unknown>>();
   private isDisposed = false;
+  private giveUp: () => void = () => undefined;
+  private readonly givenUp = new Promise<void>((resolve) => (this.giveUp = resolve));
 
   constructor(options: RendererOptions) {
     this.instance = new THREE.WebGLRenderer({
@@ -48,12 +53,12 @@ export class AppRenderer {
     this.instance.render(scene, camera);
   }
 
-  /** Compiles the shaders of `root` as they will be in `scene`, without a block of the page. */
+  /** Compiles the shaders of `root` as they will be in `scene`, without a block of the page. Also ends when `dispose()` gives up. */
   public async compile(root: THREE.Object3D, camera: THREE.Camera, scene: THREE.Scene): Promise<void> {
     const compilation = this.instance.compileAsync(root, camera, scene);
     this.compiling.add(compilation);
     try {
-      await compilation;
+      await Promise.race([compilation, this.givenUp]);
     } finally {
       this.compiling.delete(compilation);
     }
@@ -69,12 +74,19 @@ export class AppRenderer {
 
   /**
    * While shaders compile, three.js asks for each program again and again, and it would ask a renderer that has forgotten
-   * them. So the renderer goes after them, and one task later: whoever waits for them can release the avatar first.
+   * them. So the renderer goes after them, and one task later: whoever waits for them can release the avatar first. It waits 5 s at most.
    */
   public dispose(): void {
     if (this.isDisposed) return;
     this.isDisposed = true;
-    if (this.compiling.size === 0) this.instance.dispose();
-    else void Promise.allSettled(this.compiling).then(() => setTimeout(() => this.instance.dispose()));
+    if (this.compiling.size === 0) {
+      this.instance.dispose();
+      return;
+    }
+    const limit = setTimeout(this.giveUp, COMPILE_LIMIT_MS);
+    void Promise.race([Promise.allSettled(this.compiling), this.givenUp]).then(() => {
+      clearTimeout(limit);
+      setTimeout(() => this.instance.dispose());
+    });
   }
 }

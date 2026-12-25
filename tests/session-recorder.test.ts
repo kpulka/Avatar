@@ -413,6 +413,30 @@ describe('SessionRecorder: what never gets into the file', () => {
     ['a private key', 'use ', '-----BEGIN PRIVATE KEY-----\nab cd ef\n-----END PRIVATE KEY-----', ' ok'],
     ['a signed address', 'at ', 'https://files.example/a?sig=roseblue', ' ok'],
   ];
+  /** F01: a quoted value ends at its quote, and the name after it is seen. */
+  const SEVERAL: Array<[string, string, string[]]> = [
+    ['two quoted values', '{"password":"abcdef","token": "roseblue"} ok', ['abcdef', 'roseblue']],
+    ['a value without quotes in front', '{"password":123456,"token": "roseblue"} ok', ['123456', 'roseblue']],
+    ['no space at all', "{'secret':'abcdef','api_key':'rose blue'} ok", ['abcdef', 'rose blue']],
+    ['JSON inside a string', '{\\"secret\\":\\"abcdef\\",\\"token\\": \\"rose blue\\"} ok', ['abcdef', 'rose blue']],
+    ['an empty one in front', '{"password":"","token": "rose blue"} ok', ['rose blue']],
+  ];
+  it.each(SEVERAL)('several named secrets: %s', async (_name, words, secrets) => {
+    const { text } = await record([{ type: 'agent_response', agent_response_event: { agent_response: words } }]);
+    for (const secret of secrets) expect(text).not.toContain(secret);
+    expect(text).toContain(' ok');
+    const kept = lettersOf((await record(spoken(words, 5))).messages);
+    expect(kept).toHaveLength(words.length);
+    for (const secret of secrets) expect(kept).not.toContain(secret);
+  });
+
+  it('F01: what follows the quote of a value stays', async () => {
+    const said = 'I got {"password":"abcdef","colour":"green"} from it';
+    const { text } = await record([{ type: 'agent_response', agent_response_event: { agent_response: said } }]);
+    expect(text).toContain('colour');
+    expect(text).toContain('green');
+  });
+
   const lettersOf = (messages: unknown[]): string =>
     messages.flatMap((message) => (message as { audio_event: { alignment: { chars: string[] } } }).audio_event.alignment.chars).join('');
   /** The text as the voice brings it: every chunk has some letters. */
@@ -451,6 +475,12 @@ describe('SessionRecorder: what never gets into the file', () => {
     }
   });
 
+  it('a value in quotes that never ends goes to the end of its word', async () => {
+    const words = `{"password":"${'rose blue '.repeat(20)}${'rosered'.repeat(9)} ok`;
+    const { text } = await record([{ type: 'agent_response', agent_response_event: { agent_response: words } }]);
+    expect(text).toContain(`{\\"${REDACTED} ok`);
+  });
+
   const USUAL = [
     'My password is safe with me, and the key to success is patience.',
     'The token of my love is a secret that nobody knows.',
@@ -486,6 +516,40 @@ describe('SessionRecorder: what never gets into the file', () => {
         expect(messages).toHaveLength(3);
       }
     }
+  });
+
+  // F02
+  it('the known id over three chunks, each with another kind of letters', async () => {
+    const [a, b, c] = [AGENT_ID.slice(0, 9), AGENT_ID.slice(9, 18), AGENT_ID.slice(18)].map((part) => part.split(''));
+    const { text } = await record([
+      { type: 'audio', audio_event: { alignment: { chars: ['a', ' ', ...defined(a)] } } },
+      { type: 'audio', audio_event: { chars: b } },
+      { type: 'audio', audio_event: { normalized_alignment: { chars: [...defined(c), ' ', 'b'] } } },
+    ]);
+    expect(text.match(/"\*"/g)).toHaveLength(AGENT_ID.length);
+    expect(text).toContain('["a"," ","*"');
+    expect(text).toContain('"*"," ","b"]');
+  });
+
+  it('the known id over two chunks that have two kinds of letters each', async () => {
+    const parts = [AGENT_ID.slice(0, 12), AGENT_ID.slice(12)].map((part) => ({ chars: part.split('') }));
+    const { text } = await record(parts.map((part) => ({ type: 'audio', audio_event: { alignment: part, normalized_alignment: part } })));
+    expect(text.match(/"\*"/g)).toHaveLength(2 * AGENT_ID.length);
+  });
+
+  // F06
+  it('a short id of the service goes as a whole word, wherever it stands', async () => {
+    const words = 'I am in conv_42, not in conv_421 or myconv_42; CONV_42.';
+    const { text, messages } = await record([
+      { type: 'agent_response', agent_response_event: { agent_response: words } },
+      ...spoken(words, 9),
+      { type: 'conversation_initiation_metadata', conversation_initiation_metadata_event: { conversation_id: 'conv_42' } },
+      { type: 'agent_response', agent_response_event: { agent_response: words } },
+    ]);
+    const said = { agent_response: `I am in ${REDACTED}, not in conv_421 or myconv_42; ${REDACTED}.` };
+    expect(messages[0]).toMatchObject({ agent_response_event: said });
+    expect(messages.at(-1)).toMatchObject({ agent_response_event: said });
+    expect(text.match(/"\*"/g)).toHaveLength(2 * 'conv_42'.length);
   });
 
   it('an id that the server names only later is taken out of what was said before', async () => {

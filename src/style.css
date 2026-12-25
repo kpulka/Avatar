@@ -990,6 +990,23 @@ body.presentation-mode .user-settings-btn {
   visibility: hidden;
 }
 
+/* Whoever is recorded has to see it here too. The sign takes the place of the chip around it. */
+body.presentation-mode .state-chip {
+  backdrop-filter: none; /* it would blur a rectangle behind the sign */
+}
+
+body.presentation-mode .state-chip .recording-sign {
+  visibility: visible;
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  height: 100%;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-pill);
+  background: var(--glass-bg);
+}
+
 body.presentation-mode .btn-exit-presentation {
   display: inline-flex !important;
 }
@@ -1652,6 +1669,23 @@ dialog.settings-dialog::backdrop {
   .state-chip.has-notice { max-width: calc(50vw - 10vh - 32px); }
   .user-captions { left: var(--space-4); bottom: var(--space-4); transform: none; width: calc(50vw - 10vh - 32px); max-width: 320px; }
   .conn-error { top: auto; bottom: var(--space-4); right: auto; width: calc(50vw - 10vh - 32px); }
+}
+
+/* A frame that is only a strip: no room for the title. The notice that this is an AI has to stay visible. */
+@media (max-height: 240px) and (orientation: landscape) {
+  .user-hero h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .user-hero { top: var(--space-1); left: var(--space-1); padding: var(--space-1) var(--space-2); }
+  .user-hero .hero-notice { line-height: 1.25; }
+  .user-settings-btn { top: var(--space-1); right: var(--space-1); }
+  .user-dock { right: var(--space-1); bottom: var(--space-1); padding: var(--space-1); }
+  .state-chip { right: var(--space-1); bottom: calc(var(--dock-height) + var(--space-1)); }
+}
+
+/* As narrow as a phone too: the notice takes the width beside the button, and the dock loses its pictures to fit. */
+@media (max-width: 400px) and (max-height: 240px) and (orientation: landscape) {
+  .user-hero { width: calc(100vw - var(--target-min) - 3 * var(--space-1) - 2px); }
+  .dock-btn .icon { display: none; }
+  .dock-btn { padding: 0 var(--space-3); }
 }
 
 /* ===== 8. REDUCED MOTION ===== */

@@ -189,8 +189,14 @@ After an interruption chunks of the old answer can still arrive. `VoiceSession` 
 
 A text names no answer, and no document says that its id does. `VoiceSession` goes by the order: the first text belongs to the first answer. Usually the text comes before or with its sound, and nothing else is needed. The text is used for the captions of an answer without letters and for the expression of the face.
 
-* An answer without a text **keeps its place** when it is cut or skipped, or when the visitor asks something else. The next text goes to that place and is not shown; it is also no sign of the answer that is due. The place is free when the text has come, when `agent_response_correction` has replaced it, or when the connection is left.
-* Perhaps the text of a cut answer never comes. Then the text in its place was that of the next answer, and every later one would come one answer too early. The client cannot see the difference, so from then on a text that comes **after** the first sound of its answer is not shown: no caption is better than a wrong one. The same holds after a second text inside one answer. The order counts again after a text that came before its sound, and after a question that finds every answer with its text.
+* A text belongs to the **oldest answer that has none**; without one it waits for the next answer.
+* **Doubt.** An answer was cut or skipped before its text came, or the visitor asked something else, or the server interrupted an answer of which neither sound nor text had come. Nobody knows whether that text still comes. So the next text is dropped (it is no sign of the answer that is due either), and the next answer has a caption only when one more text comes before its first sound. `agent_response_correction` replaces the text of the interrupted answer, so no doubt is left then.
+* **The doubt ends** with the end of that next answer, whatever came or did not come. So a cut costs the captions of at most one answer. The last text that came in doubt is kept for the answer after it, in case that one gets no other.
+* A question drops the texts that wait for their sound: those answers were only text.
+
+The price: when the text of a cut answer comes later than the whole next answer, or the agent sends its texts after the end of the sound, a caption can be that of a neighbour until the visitor speaks. `tests/answer-texts.test.ts` plays every order of texts, sounds and ends of three answers with a cut at each point.
+
+An end marker after a dropped text counts as the end of an answer that was only text: a choice of `set_emotion` that waits is dropped.
 
 ### Recording a call
 
@@ -219,8 +225,8 @@ What is kept of a message:
 * **Known fields** as they came: the texts, event ids, letters and their times, the audio formats, the markers. The list is `src/audio/session-recorder.ts#MESSAGE`.
 * **Everything else**, also the arguments of a tool, only as type and length: `{ "left_out": "string", "length": 12 }`. The name of the field stays, so a new field is noticed. A field that is worth more gets a place in the list.
 * **The sound of the agent** as `{ "left_out": "sound", "bytes": 16000, "format": "pcm_16000" }`, or as base64 when "Leave out the sound of the agent" is off.
-* **Ids of the agent, the conversation and a tool call, addresses with parameters and everything that looks like a key** become `REDACTED`, also inside a text, in JSON and in quotes. After a name like `password:` everything up to the next space goes, or the whole value in quotes. An id is also found where it stood before the server named it.
-* **In the letters** they become `*`, because each letter has its time. All chunks of a call are read as one text for this, so a key over the border of two chunks is found. That is possible only when the recording has stopped; the letters wait in the memory of the page until then, and there is no file yet.
+* **Ids of the agent, the conversation and a tool call, addresses with parameters and everything that looks like a key** become `REDACTED`, also inside a text, in JSON and in quotes. After a name like `password:` everything up to the next space goes, or the whole value in quotes. An id with fewer than 8 characters goes only as a whole word. An id is also found where it stood before the server named it.
+* **In the letters** they become `*`, because each letter has its time. All chunks of a call are read as one text for this, for each field and once more for all fields together, so a key over the border of two chunks is found, also when each chunk has its letters in another field. That is possible only when the recording has stopped; the letters wait in the memory of the page until then, and there is no file yet.
 
 The filter does not know names, phone numbers, a password in a usual sentence ("the password is rose"), a key that is spelled aloud, or one that is spread over two texts. **Read the file before you give it to anybody.** `.gitignore` leaves out `*.avatar-session.jsonl`; only recordings of the scripted agent are committed.
 
@@ -234,7 +240,7 @@ The filter does not know names, phone numbers, a password in a usual sentence ("
 4. What does `event_id` mean: which ids belong to one answer?
 5. Do `vad_score` and `is_final` come?
 6. How long does it take from the last word of the visitor to the first sound?
-7. Does `agent_response` come before the first sound of its answer? Does it come for an answer that was interrupted or skipped, also when no sound had been sent, and before or after `agent_response_correction`? Does it have an id that the chunks of its answer have too? If the text of a cut answer never comes, an agent that sends its texts after the sound and no letters stays without captions until the call ends; an id would repair that.
+7. Does `agent_response` come before the first sound of its answer? Does it come for an answer that was interrupted or skipped, also when no sound had been sent, and before or after `agent_response_correction`? Does it have an id that the chunks of its answer have too? If the text of a cut answer never comes, the next answer has no caption when the agent sends no letters; an id would repair that.
 8. Does `agent_response_complete` come after a tool call, before the answer that follows it?
 9. With which code and message does the service close a call at its time limit? The file keeps only the kind of the reason, so look at the frame in the network tab of the browser.
 
