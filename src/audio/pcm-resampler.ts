@@ -59,6 +59,13 @@ export class MicResampler {
     this.filled = this.taps - 1; // silence before the first sample
   }
 
+  /** Forgets the sound that is not in a finished chunk yet. */
+  public reset(): void {
+    this.phase = 0;
+    this.filled = this.taps - 1;
+    this.buffer.fill(0, 0, this.filled);
+  }
+
   public push(block: Float32Array): void {
     if (this.filled + block.length > this.buffer.length) {
       const larger = new Float32Array(this.filled + block.length);

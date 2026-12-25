@@ -259,9 +259,12 @@ export class ElevenAgentsSpeechBackend implements SpeechBackend {
     if (generation !== this.startGeneration) return;
 
     try {
-      await this.micCapture.start((base64Chunk: string) => {
+      const started = this.micCapture.start((base64Chunk: string) => {
         if (!this.isMuted && this.isRunning) this.wssClient.sendUserAudio(base64Chunk);
       });
+      // start() begins unmuted; the visitor may have muted while the sound was still being unlocked.
+      if (this.isMuted) this.micCapture.setMuted(true);
+      await started;
     } catch (err) {
       if (generation !== this.startGeneration) return;
       this.onStateChange('idle');
@@ -292,6 +295,7 @@ export class ElevenAgentsSpeechBackend implements SpeechBackend {
 
   public setMuted(muted: boolean): void {
     this.isMuted = muted;
+    this.micCapture.setMuted(muted);
     console.debug(`[SpeechBackend] Microphone: ${muted ? 'muted' : 'active'}`);
   }
 

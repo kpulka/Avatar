@@ -68,7 +68,11 @@ class FakeNode {
 
 class FakeWorkletNode extends FakeNode {
   onprocessorerror: (() => void) | null = null;
-  readonly port = { onmessage: null as ((event: { data: Int16Array }) => void) | null, postMessage: vi.fn() };
+  readonly port = {
+    onmessage: null as ((event: { data: { generation: number; chunk: Int16Array } }) => void) | null,
+    postMessage: vi.fn(),
+  };
+  options?: { processorOptions?: { muted: boolean; generation: number } };
 }
 
 class FakeTrack extends EventTarget {
@@ -132,8 +136,9 @@ function setup() {
     createMediaStreamSource: vi.fn((stream: { getTracks: () => FakeTrack[] }) => keep(Object.assign(new FakeNode(), { stream }))),
     createGain: vi.fn(() => keep(Object.assign(new FakeNode(), { gain: { value: 1 } }))),
   };
-  const createWorkletNode = vi.fn((_ctx: unknown, _name: string): FakeWorkletNode => {
+  const createWorkletNode = vi.fn((_ctx: unknown, _name: string, options?: FakeWorkletNode['options']): FakeWorkletNode => {
     const node = keep(new FakeWorkletNode());
+    node.options = options;
     worklets.push(node);
     return node;
   });
@@ -141,8 +146,8 @@ function setup() {
   vi.stubGlobal(
     'AudioWorkletNode',
     class {
-      constructor(context: unknown, name: string) {
-        return createWorkletNode(context, name);
+      constructor(context: unknown, name: string, options?: FakeWorkletNode['options']) {
+        return createWorkletNode(context, name, options);
       }
     }
   );
@@ -175,7 +180,7 @@ function setup() {
     expect(rest, 'connected nodes behind the source').toHaveLength(2);
     onChunk.mockClear();
     const chunk = new Int16Array([1, -2, 3]);
-    for (const { port } of worklets) port.onmessage?.({ data: chunk });
+    for (const { port } of worklets) port.onmessage?.({ data: { generation: 0, chunk } });
     expect(onChunk.mock.calls).toEqual([[int16ToBase64(chunk)]]);
   };
   return {
@@ -214,11 +219,53 @@ describe('MicCapture — capture', () => {
     onChunk.mockClear();
     const { port } = defined(s.worklets[0]);
     s.capture.stop();
-    port.onmessage?.({ data: new Int16Array([1]) });
+    port.onmessage?.({ data: { generation: 0, chunk: new Int16Array([1]) } });
     expect(onChunk).not.toHaveBeenCalled();
     s.expectReleased();
     s.capture.stop(); // once more changes nothing
     s.expectReleased();
+  });
+
+  it('tells the worklet about a mute and drops the chunks of another time', async () => {
+    const s = setup();
+    const onChunk = vi.fn();
+    await s.capture.start(onChunk);
+    const { port } = defined(s.worklets[0]);
+    const arrive = (generation: number): void => port.onmessage?.({ data: { generation, chunk: new Int16Array([1]) } });
+
+    s.capture.setMuted(true);
+    arrive(0); // was waiting in the queue of a busy page
+    s.capture.setMuted(false);
+    arrive(0);
+    arrive(1); // recorded before the worklet heard of the unmute
+    expect(onChunk).not.toHaveBeenCalled();
+    arrive(2);
+    expect(onChunk).toHaveBeenCalledTimes(1);
+    expect(port.postMessage.mock.calls).toEqual([[{ muted: true, generation: 1 }], [{ muted: false, generation: 2 }]]);
+  });
+
+  it('a mute survives a new microphone; a new start() by the app begins unmuted', async () => {
+    const s = setup();
+    await s.capture.start(vi.fn());
+    s.capture.setMuted(true);
+    defined(s.tracks[0]).disappear();
+    await settle();
+    expect(defined(s.worklets[1]).options?.processorOptions).toEqual({ muted: true, generation: 1 });
+
+    s.capture.stop();
+    await s.capture.start(vi.fn());
+    expect(defined(s.worklets[2]).options?.processorOptions).toEqual({ muted: false, generation: 1 });
+  });
+
+  it('a mute that is set while the microphone is being opened reaches the worklet', async () => {
+    const s = setup();
+    const waiting = s.getUserMedia.hold();
+    const started = s.capture.start(vi.fn());
+    await settle();
+    s.capture.setMuted(true);
+    waiting.go();
+    await started;
+    expect(defined(s.worklets[0]).options?.processorOptions).toEqual({ muted: true, generation: 1 });
   });
 
   it('nobody hears the microphone: only a gain of 0 leads to the speakers', async () => {

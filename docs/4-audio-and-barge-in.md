@@ -76,6 +76,12 @@ class AudioEngine {
 
 ---
 
+## 🔇 Mute
+
+Nothing that was said while muted leaves the computer, also not after "Unmute". `MicCapture.setMuted` raises a generation number and sends it to the audio worklet with the new state. While muted the worklet records nothing, and at each change it forgets the chunk that it had begun. Every chunk carries the number of the time in which it was cut; `MicCapture` drops the others, for example one that waited in the queue of a busy page. The mute survives the replacement of a lost microphone, and every new call starts unmuted.
+
+---
+
 ## 🛑 Barge-in — revised architecture
 
 ### Bugs we are fixing (they were in the previous version of this document)

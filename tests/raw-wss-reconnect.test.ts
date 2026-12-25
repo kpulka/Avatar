@@ -198,3 +198,61 @@ describe('the agent ends the call (close code 1000)', () => {
     expect(FakeSocket.instances).toHaveLength(8);
   });
 });
+
+describe('no connection stays open unseen', () => {
+  it('connect() closes a socket that is still there', () => {
+    const close = vi.spyOn(FakeSocket.prototype, 'close');
+    const states: ConnectionState[] = [];
+    const client = new RawWssClient('agent', { onStateChange: (state) => states.push(state) });
+    client.connect();
+    client.connect();
+    expect(close.mock.contexts).toEqual([FakeSocket.instances[0]]);
+    defined(FakeSocket.instances[0]).fail(1006); // the late end of the old one means nothing
+    client.disconnect();
+    expect(close.mock.contexts).toEqual(FakeSocket.instances);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(states.at(-1)).toBe('disconnected');
+    close.mockRestore();
+  });
+
+  it('a disconnect() from inside the report "reconnecting" stops the retry', () => {
+    const client: RawWssClient = new RawWssClient('agent', {
+      onStateChange: (state) => {
+        if (state === 'reconnecting') client.disconnect();
+      },
+    });
+    client.connect();
+    defined(FakeSocket.instances[0]).fail(1006);
+    vi.advanceTimersByTime(60_000);
+    expect(FakeSocket.instances).toHaveLength(1);
+    expect(client.getState()).toBe('disconnected');
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('an exception in a handler is reported as such, and the call goes on', () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const broken = new Error('handler broke');
+    const onUserTranscript = vi.fn();
+    const client = new RawWssClient('agent', {
+      onAudioChunk: () => {
+        throw broken;
+      },
+      onUserTranscript,
+    });
+    client.connect();
+    const socket = defined(FakeSocket.instances[0]);
+    socket.onmessage?.({ data: JSON.stringify({ type: 'audio', audio_event: {} }) } as MessageEvent);
+    socket.onmessage?.({
+      data: JSON.stringify({ type: 'user_transcript', user_transcription_event: { user_transcript: 'hi' } }),
+    } as MessageEvent);
+    expect(error.mock.calls).toEqual([['[RawWssClient] A message handler failed:', broken]]);
+    expect(warn).not.toHaveBeenCalled();
+    expect(onUserTranscript).toHaveBeenCalledWith('hi');
+    socket.onmessage?.({ data: 'not json' } as MessageEvent);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(error).toHaveBeenCalledTimes(1);
+    error.mockRestore();
+    warn.mockRestore();
+  });
+});
