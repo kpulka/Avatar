@@ -78,6 +78,9 @@ describe('dead code stays removed (16-04)', () => {
   it('no bare 0.85 mouthClose cap in animation runtime code (comments and data tables excluded)', () => {
     const runtime = [
       'src/lipsync/face-controller.ts',
+      'src/lipsync/frames-track.ts',
+      'src/lipsync/pose-preview.ts',
+      'src/lipsync/viseme-track.ts',
       'src/lipsync/viseme-scheduler.ts',
       'src/lipsync/procedural-blink.ts',
       'src/lipsync/demo-frames.ts',
