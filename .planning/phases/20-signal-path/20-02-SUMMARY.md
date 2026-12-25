@@ -43,7 +43,7 @@ None in the code. Three guard tests in addition: scaling happens around 0 and no
 | Tests first | red before the code: 15 of 95 in the 7 changed test files (for example: end of an answer at 0.8 s instead of 1 s, highest blink weight 0, frame-rate difference 0.138) |
 | Verify command of the plan | green, 11 files, 131 tests |
 | `rg -n "detectSpeechBounds\|SpeechBounds" src tests docs` | nothing |
-| Full gate on the code of 20-01 and 20-02 | PASS: typecheck, lint, format, test (919 of 919), build. One test file hit a time limit while starting on the fully loaded computer; the gate ran it again, 9 of 9 green |
+| Full gate on the code of 20-01 and 20-02 | PASS: typecheck, lint, format, test (928: 919 in the first run, 9 in the second), build. The worker for `tests/lipsync-degradation-chip.test.ts` did not start in time on the fully loaded computer; the gate ran that file again, 9 of 9 green |
 | Probes of 20-02 | `no-gap-on-tight-delivery` (arrived 31 ms before the end, gap 0.0 ms) and `no-flicker-inside-an-answer` pass |
 | Probes of 20-01 | all 10 pass: `init-message`, `pong-at-once` (21 ms), `unknown-tool-answered`, `server-barge-in`, `agent-hangup` (1 conversation, 0 open microphones), `mute-reset`, `interrupt-button`, `interrupt-then-late-text`, `no-flicker-inside-an-answer`, `mute-stops-the-voice` |
 | Visual lock against `base-a` | identical, 10 frames |
