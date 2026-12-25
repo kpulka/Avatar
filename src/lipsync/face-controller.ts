@@ -1,13 +1,6 @@
-import {
-  FaceDriver,
-  CharAlignment,
-  PoseFrame,
-  FramesClip,
-  AnimationMode,
-  EyeLookWeights,
-  GazeProvider,
-} from '../types/avatar';
+import { FaceDriver, CharAlignment, FramesClip, AnimationMode, EyeLookWeights, GazeProvider } from '../types/avatar';
 import { AudioEngine } from '../audio/audio-engine';
+import { FramesTrack } from './frames-track';
 import { VisemeScheduler, isSpeechShape } from './viseme-scheduler';
 import { mapCharToShapes, charTokenFor, charPathSpan, CharContext, POLISH_CHAR_CONTEXT } from './viseme-mappings';
 import { LipSyncEngine, DEFAULT_LIP_SYNC_ENGINE } from './lipsync-engine';
@@ -41,14 +34,6 @@ const EYE_LOOK_SHAPES: ReadonlyArray<keyof EyeLookWeights> = [
 
 /** Anatomical guard on manual overrides: mouthClose may not exceed jawOpen + margin. */
 const guardClose = (close: number, jaw: number): number => Math.min(close, jaw + manual.jawGuardMargin);
-
-/** Meta of the active clip in frames mode (08-CONTEXT v2). */
-interface FrameMeta {
-  shapes: readonly string[];
-  /** Same shapes as a Set — O(1) ownership lookups per frame (built once per clip). */
-  shapeSet: ReadonlySet<string>;
-  carriesEyes: boolean;
-}
 
 export interface FaceControllerOptions {
   /** Time (AudioContext seconds) currently audible; defaults to the latency-compensated audio clock. */
@@ -92,10 +77,7 @@ export class FaceController {
   /** Mode change deferred to the turn boundary (per-turn router — no mid-turn face cuts). */
   private pendingMode: AnimationMode | null = null;
 
-  // Frames track state: frame buffer + meta of the active clip.
-  private frameBuffer: PoseFrame[] = [];
-  private frameBaseSec = 0;
-  private framesMeta: FrameMeta | null = null;
+  private readonly frames = new FramesTrack();
 
   // Current smoothed speech-key weights for the relax phase
   private readonly currentWeights: Map<string, number> = new Map();
@@ -185,8 +167,7 @@ export class FaceController {
     this.animationMode = mode;
     this.pendingMode = null;
     this.scheduler.clear();
-    this.frameBuffer = [];
-    this.framesMeta = null;
+    this.frames.reset();
     if (this.state === 'IDLE') {
       // Nothing to preserve; only a leftover dev pose (previewViseme / sliders) needs wiping.
       if (this.manualOverrides.size > 0) this.resetFaceToNeutral();
@@ -213,9 +194,8 @@ export class FaceController {
   }
 
   /**
-   * Injects an absolute frame stream (frames mode, contract v2).
-   * `clip.frames[].timeSec` is RELATIVE — the base (baseSec, from AudioEngine.playChunk)
-   * is added HERE exactly once: frame time on the audio axis = baseSec + timeSec.
+   * Injects an absolute frame stream (frames mode, contract v2). `clip.frames[].timeSec` is RELATIVE to
+   * `baseSec`, the start of the sound on the audio axis (from AudioEngine.playChunk).
    */
   public feedFrames(clip: FramesClip, baseSec: number, epoch: number): void {
     if (epoch !== this.engine.getEpoch()) {
@@ -230,23 +210,16 @@ export class FaceController {
       this.clearManualOverrideMap();
     }
 
-    this.frameBaseSec = baseSec;
-    this.frameBuffer = [...clip.frames].sort((a, b) => a.timeSec - b.timeSec);
-    const ownedShapes = clip.shapes ?? [];
-    this.framesMeta = {
-      shapes: ownedShapes,
-      shapeSet: new Set(ownedShapes),
-      carriesEyes: clip.carriesEyes === true,
-    };
+    this.frames.load(clip, baseSec);
     console.debug(
-      `[FaceController] feedFrames: ${this.frameBuffer.length} frames, base=${baseSec.toFixed(3)}s, ` +
-        `shapes=${this.framesMeta.shapes.length}, eyes=${this.framesMeta.carriesEyes}`
+      `[FaceController] feedFrames: ${this.frames.length} frames, base=${baseSec.toFixed(3)}s, ` +
+        `shapes=${clip.shapes?.length ?? 0}, eyes=${this.frames.carriesEyes}`
     );
   }
 
   /** Number of pending frames (frames track). */
   public getFrameQueueLength(): number {
-    return this.frameBuffer.length;
+    return this.frames.length;
   }
 
   /**
@@ -305,7 +278,7 @@ export class FaceController {
   }
 
   private eyeWritersAllowed(): boolean {
-    return !(this.animationMode === 'frames' && this.framesMeta?.carriesEyes === true);
+    return !(this.animationMode === 'frames' && this.frames.carriesEyes);
   }
 
   public setEmotion(type: EmotionType): void {
@@ -459,7 +432,7 @@ export class FaceController {
    */
   public onInterruption(): void {
     this.scheduler.clear();
-    this.frameBuffer = [];
+    this.frames.dropFrames();
     // A deferred mode change is applied right at the interruption (turn boundary).
     if (this.commitPendingMode()) {
       console.debug('[FaceController] Facial interruption -> mode switched');
@@ -473,68 +446,28 @@ export class FaceController {
   }
 
   /**
-   * Frames track — applies absolute frames (contract v2) on the audible audio-clock axis.
-   * Zero-order hold: keep the last frame with baseSec+timeSec <= now; no smoothing,
-   * no addition. Safety: clamp 0..1 + mouthClose cap (common.mouthCloseCap). Stores
-   * currentWeights so RELAXING starts from the last pose. Emotions: only the shapes NOT
-   * owned by the clip (e.g. brows) receive the base emotion, at emotion.mixFactorSpeaking —
-   * the same policy as the viseme track.
+   * Frames track — applies absolute frames (contract v2). Stores currentWeights so RELAXING starts from
+   * the last pose. Emotions: only the shapes NOT owned by the clip (e.g. brows) receive the base emotion,
+   * at emotion.mixFactorSpeaking — the same policy as the viseme track.
    */
   private updateFrames(nowSec: number, emotionWeights: ReadonlyMap<string, number>): void {
-    const meta = this.framesMeta;
-    const base = this.frameBaseSec;
+    if (this.frames.length > 0) {
+      const weights = this.frames.update(nowSec);
+      if (!weights) return; // before the first frame
 
-    if (!meta || this.frameBuffer.length === 0) {
-      this.endTurnIfDrained(nowSec);
-      return;
-    }
-
-    const buf = this.frameBuffer;
-    // Last frame whose time has come (binary search).
-    let lo = 0;
-    let hi = buf.length - 1;
-    let idx = -1;
-    while (lo <= hi) {
-      const mid = (lo + hi) >> 1;
-      if (base + (buf[mid]?.timeSec ?? Infinity) <= nowSec) {
-        // mid in [lo, hi] within buf
-        idx = mid;
-        lo = mid + 1;
-      } else {
-        hi = mid - 1;
+      for (const [shape, w] of weights) {
+        this.currentWeights.set(shape, w);
+        this.driver.applyWeight(shape, w);
       }
-    }
-    if (idx < 0) {
-      // Before the first frame (turn start) — wait.
-      return;
-    }
 
-    // Drop consumed frames (older than the current one), keep the current one for the next tick.
-    // In place (copyWithin + length): no slice() copy per consumed frame.
-    if (idx > 0) {
-      buf.copyWithin(0, idx);
-      buf.length -= idx;
-    }
-    const frame = buf[0];
-    if (!frame) return; // idx >= 0 means at least one frame survives the drop above
-
-    // Apply the shapes owned by the clip (owned = absolute, zero is meaningful).
-    for (const shape of meta.shapes) {
-      const raw = frame.weights[shape] ?? 0;
-      let w = clamp01(raw);
-      if (shape === 'mouthClose') w = Math.min(w, common.mouthCloseCap);
-      if (w < common.snapEpsilon) w = 0;
-      this.currentWeights.set(shape, w);
-      this.driver.applyWeight(shape, w);
-    }
-
-    // Emotions outside the clip: same mix as the viseme track (one policy for both).
-    for (const [shape, emWeight] of emotionWeights.entries()) {
-      if (shape.startsWith('eyeBlink')) continue;
-      if (meta.shapeSet.has(shape)) continue; // absolute shape — no blending
-      const w = clamp01(emWeight * emotion.mixFactorSpeaking);
-      this.currentWeights.set(shape, w);
-      this.driver.applyWeight(shape, w);
+      // Emotions outside the clip: same mix as the viseme track (one policy for both).
+      for (const [shape, emWeight] of emotionWeights.entries()) {
+        if (shape.startsWith('eyeBlink')) continue;
+        if (this.frames.owns(shape)) continue; // absolute shape — no blending
+        const w = clamp01(emWeight * emotion.mixFactorSpeaking);
+        this.currentWeights.set(shape, w);
+        this.driver.applyWeight(shape, w);
+      }
     }
 
     // End of turn: audio has finished -> frames consumed -> RELAXING from the last pose.
@@ -672,10 +605,9 @@ export class FaceController {
         if (progress >= 1 || maxWeight < relax.finishEpsilon) {
           this.state = 'IDLE';
           this.scheduler.resetAll();
-          // Clean up the frames track after relaxation finishes — meta/eyes must not
+          // Clean up the frames track after relaxation finishes — its eyes must not
           // disable blinking in IDLE or hold on to a consumed buffer.
-          this.frameBuffer = [];
-          this.framesMeta = null;
+          this.frames.reset();
         }
         break;
       }

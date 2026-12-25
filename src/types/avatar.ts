@@ -38,7 +38,7 @@ export interface FaceDriver {
  */
 export interface PoseFrame {
   /** RELATIVE TIME of the turn's audio start (s). The base (baseSec) is added ONCE
-   *  in FaceController.feedFrames(clip, baseSec, epoch) — NOT absolute. */
+   *  in FramesTrack (src/lipsync/frames-track.ts) — NOT absolute. */
   timeSec: number;
   /** normalized weights: key = our camelCase (jawOpen, mouthSmileLeft…) */
   weights: Record<string, number>;
