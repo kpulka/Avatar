@@ -46,7 +46,7 @@ The comment is at `VoiceSession.doubt`, the long form in docs/2. `tests/answer-t
 - `raw-wss-reconnect`, "fails immediately on an agent rejection": expects `code 4001, other` instead of the text of the server (pinned F03).
 
 ## Checks
-- Red before the change: 7 tests for the texts (the table alone had over 1500 wrong orders), one or more for F01, F02, F03, F06 and F10. F08 and F09 are style sheet only: seen in pictures before (F08) and after.
+- Red before the change: 7 tests for the texts (the table, before its unreal orders were taken out, counted 1534 failures), one or more for F01, F02, F03, F06 and F10. F08 and F09 are style sheet only: no failing test, pictures after the change.
 - Full gate: PASS (typecheck, lint, format, 1787 tests in 106 files, build).
 - Probes: 48/48, `sub-path-build` skipped. Smoke: as expected. Visual lock against `w6`: identical.
 - Pictures looked at: first screen at 300x150 and 480x200; presentation mode while recording at 1280x800, 390x844 and 480x200, also with the Studio open.
