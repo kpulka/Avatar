@@ -5,7 +5,7 @@ An interactive 3D avatar that **holds a voice conversation with you**. It listen
 <!-- 13-03: hero screenshot (dark theme, avatar mid-speech). Alt: "The Avatar talking —
      mouth shapes match the audio waveform playing in real time." ≤ 300 kB. -->
 
-**What makes it interesting:** lip-sync is not canned blendshape playback. The client converts English text to phonemes with the CMU Pronouncing Dictionary (with fallback rules for unknown words), maps them to ARKit viseme targets, and schedules them against the same audible clock that plays the audio. Interrupted turns are tagged with an epoch, so late audio from a cancelled turn is ignored by construction. A second animation source, neural frames in the Audio2Face style, goes through the same router. The codebase is TypeScript in strict mode with 855 automated tests in 78 files (measured 2026-11-24), and the planning process records each architectural decision.
+**What makes it interesting:** lip-sync is not canned blendshape playback. The client converts English text to phonemes with the CMU Pronouncing Dictionary (with fallback rules for unknown words), maps them to ARKit viseme targets, and schedules them against the same audible clock that plays the audio. After an interruption, audio that is already queued stops, and audio of the interrupted answer that arrives later is dropped. A second animation source, neural frames in the Audio2Face style, has its own path to the face. The codebase is TypeScript in strict mode with automated tests, and the planning process records each architectural decision.
 
 ## Quickstart
 
@@ -38,17 +38,17 @@ Requires **Node.js 20.19 or newer** (ESLint 10 sets that floor; CI runs Node 22)
 
 ## Status
 
-✅ implemented and covered by automated tests · 🧪 experimental: code exists, not wired end to end · 🚧 planned, documents only. Verified 2026-11-24.
+✅ implemented and covered by automated tests · 🧪 experimental: code exists, not wired end to end · 🚧 planned, documents only. Verified 2026-12-25.
 
 | Area | Status | Evidence |
 |---|---|---|
 | Voice loop: mic → ElevenLabs agent → speech | ✅ | `tests/raw-wss-client.test.ts`, `tests/speech-backend.test.ts`. A live round trip needs a reachable agent and is not part of the automated suite. |
 | English lip-sync (CMUdict phonemes → ARKit visemes) | ✅ | `tests/g2p-en.test.ts`, `tests/viseme-mappings.test.ts` |
-| Polish lip-sync (digraphs sz, cz, rz, dz; nasal vowels) | ✅ | Mapping in `src/lipsync/viseme-mappings.ts`. No dedicated Polish test yet. |
+| Polish lip-sync (digraphs sz, cz, rz, dz; nasal vowels) | ✅ | `tests/g2p-pl.test.ts`, `tests/viseme-mappings.test.ts` |
 | Barge-in (epoch-tagged audio, stale chunks dropped) | ✅ | `tests/barge-in-pipeline.test.ts`, `tests/race-condition-epoch.test.ts` |
 | Gaze, blinks, head micro-movements | ✅ | `tests/gaze-saccades.test.ts`, `tests/procedural-blink.test.ts`, `tests/head-micro-movements.test.ts` |
 | Dual UI: user layer and studio (`?studio=1`) | ✅ | `tests/ui-mode.test.ts` |
-| A/B comparison of animation algorithms on the last turn | ✅ | `tests/compare-controller.test.ts`, `tests/compare-ui.test.ts` |
+| A/B comparison of animation algorithms on the last turn | ✅ | `tests/compare-controller.test.ts`, `tests/compare-ui.test.ts`. Works with `npm run dev` and a local Audio2Face server; the security policy of the production build blocks that address. |
 | Audio2Face, local (neural frames) | 🧪 | `a2f/` proof of concept and `src/lipsync/a2f-parser.ts`. The frame path plays, but no Audio2Face backend is wired end to end. |
 | Audio2Face, cloud (Cloud Run) | 🚧 | Design only: `docs/7-audio2face-cloudrun.md` |
 
@@ -61,11 +61,11 @@ Requires **Node.js 20.19 or newer** (ESLint 10 sets that floor; CI runs Node 22)
 | **Character alignment → visemes**, with a phoneme layer (CMUdict) between text and face | Acoustic viseme extraction (Rhubarb / MFCC WASM) | Alignment arrives with the audio at no CPU cost. Acoustic analysis is deferred as a fallback. Docs: [docs/3](docs/3-lip-sync-and-coarticulation.md) |
 | **MetaPerson GLB + ARKit-52** blendshapes | Ready Player Me (closed), MetaHuman (needs Unreal / Pixel Streaming) | A realistic, web-optimized model with a standard morph rig. Docs: [docs/1](docs/1-architecture-and-3d-models.md) |
 | **Single writer:** `FaceController` is the only caller that applies face weights | Letting each feature write shapes | One state machine and one barge-in epoch, with no competing writers. Docs: [docs/4](docs/4-audio-and-barge-in.md) |
-| **Epoch-based barge-in** (stale chunks dropped by construction) | Hard reset or a frozen face | Late WebSocket audio after an interruption is ignored by design, not by timing luck. Docs: [docs/4](docs/4-audio-and-barge-in.md) |
+| **Epoch-based barge-in** | Hard reset or a frozen face | Audio that is already queued stops at once, and audio of the interrupted answer that arrives later is dropped. Docs: [docs/4](docs/4-audio-and-barge-in.md) |
 
 ## Architecture in one paragraph
 
-The server (ElevenAgents) does the AI; the client does the timing. Audio playback and facial animation are scheduled on one audible clock, and every audio chunk carries an epoch so an interruption invalidates whatever is still in flight. Two animation sources, algorithmic visemes and neural frames, are routed by `src/lipsync/animation-router.ts`. The code is split into `src/app` (composition root in `container.ts`, typed event bus, settings), `src/audio` (WebSocket client, microphone capture, audio engine), `src/lipsync` (phonemes, visemes, face controller), `src/avatar` (GLB loader, ARKit driver), `src/features` (controllers) and `src/ui` (user and studio layers). Design details: [docs/1-architecture-and-3d-models.md](docs/1-architecture-and-3d-models.md) and [docs/4-audio-and-barge-in.md](docs/4-audio-and-barge-in.md).
+The server (ElevenAgents) does the AI; the client does the timing. Audio playback and facial animation are scheduled on one audible clock, and every audio chunk carries an epoch, so an interruption invalidates everything that is already queued. Two animation sources, algorithmic visemes and neural frames, drive the same face controller. The code is split into `src/app` (composition root in `container.ts`, typed event bus, settings), `src/audio` (WebSocket client, microphone capture, audio engine), `src/lipsync` (phonemes, visemes, face controller), `src/avatar` (GLB loader, ARKit driver), `src/features` (controllers) and `src/ui` (user and studio layers). Design details: [docs/1-architecture-and-3d-models.md](docs/1-architecture-and-3d-models.md) and [docs/4-audio-and-barge-in.md](docs/4-audio-and-barge-in.md).
 
 ## Documentation
 
@@ -104,9 +104,13 @@ npm run lint          # ESLint (typescript-eslint, type-checked), zero warnings,
 npm run format:check  # Prettier over src, tests and the TS config files
 ```
 
-855 tests in 78 files, measured 2026-11-24 with `npx vitest run --dir tests`; `npm run verify` took about 22 s on the development machine. The CI workflow runs the same steps on every push and pull request.
+One more check runs the app itself. It opens the production build in Google Chrome and talks to a scripted voice agent, so it needs a build and an installed Chrome:
 
-The workflow in [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs `npm ci`, `typecheck`, `lint`, `format:check`, `test` and `build` on Node 22 for every push to `master` and every pull request. Its status:
+```bash
+npm run smoke         # does the avatar load, speak and stop? never calls the real voice agent
+```
+
+The workflow in [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs `npm ci`, `typecheck`, `lint`, `format:check`, `test`, `build` and `smoke` on Node 22 for every push to `master` and every pull request. Its status:
 
 [![CI](https://github.com/kpulka/Avatar/actions/workflows/ci.yml/badge.svg)](https://github.com/kpulka/Avatar/actions/workflows/ci.yml)
 
@@ -114,4 +118,4 @@ The workflow in [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs `npm
 
 Copyright (c) 2026 kpulka. All rights reserved. This project is **All Rights Reserved**: no license is granted to use, copy, modify or distribute it. See [LICENSE](LICENSE) for the terms. Commercial use requires written permission from the owner, requested through [github.com/kpulka](https://github.com/kpulka).
 
-Third-party dependencies keep their own licenses. All 235 lock-file entries declare permissive licenses (MIT, Apache-2.0, BSD, ISC and similar), as recorded in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) (audited 2026-11-24).
+Third-party dependencies keep their own licenses. All lock-file entries declare permissive licenses (MIT, Apache-2.0, BSD, ISC and similar), except the build tool `lightningcss` (MPL-2.0, none of its code is in the bundle), as recorded in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

@@ -1,4 +1,4 @@
-﻿# Security policy
+# Security policy
 
 ## Supported versions and scope
 
@@ -19,6 +19,11 @@ An ElevenLabs public agent ID is public by design. It can be supplied in Setting
 through `?agent_id=`; it is not an API credential. An exposed agent can nevertheless
 consume usage quota. The owner should restrict allowed domains and usage quotas in
 the ElevenLabs dashboard.
+
+The app ships a default public agent ID in `src/audio/agent-config.ts`. Everybody who
+opens a deployed copy and sets no other ID talks to that agent, and its owner pays. Whoever deploys the app
+should set their own agent ID there, and set allowed domains and limits for it in the
+ElevenLabs dashboard first.
 
 API keys must never be stored in this repository or shipped to the client. Keep them
 server-side and use a server-generated signed URL when authenticated access is
