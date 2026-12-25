@@ -84,8 +84,7 @@ export const COPY = {
   'errors.connection.title': 'The conversation could not start',
   'errors.connection.stoppedTitle': 'The conversation stopped',
   'errors.connection.startAgain': 'Start again',
-  'errors.mic.denied':
-    'Your browser blocks the microphone. Click the icon next to the address, allow the microphone, then press {button}.',
+  'errors.mic.denied': 'Your browser blocks the microphone. Click the icon next to the address, allow the microphone, then press {button}.',
   'errors.mic.missing': 'No microphone could be opened. Connect one, or close other programs that use it, then press {button}.',
   'errors.agent.unreachable': 'The voice service did not answer. Check your internet connection and try again.',
   'errors.agent.rejected': 'This voice agent is not available right now.',

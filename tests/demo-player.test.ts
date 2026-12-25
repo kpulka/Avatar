@@ -244,7 +244,13 @@ describe('DemoPlayer', () => {
       )
     );
     const d = demo();
-    const player = new DemoPlayer({ output: d.output, events: d.events, isFree: () => true, loadScript: d.loadScript, loadSound: loadDemoSound });
+    const player = new DemoPlayer({
+      output: d.output,
+      events: d.events,
+      isFree: () => true,
+      loadScript: d.loadScript,
+      loadSound: loadDemoSound,
+    });
     await player.prepare();
     const first = player.play();
     player.stop();
