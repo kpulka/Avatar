@@ -20,7 +20,7 @@ import { AnimationMode, FaceDriver, FramesClip, GazeProvider } from '../types/av
 import { SettingsStore } from '../app/store/settings-store';
 
 const DEMO_PHRASE = 'This is an A2F frames demo';
-const DEMO_VOICE_URL = '/demo/demo-speech.wav';
+const DEMO_VOICE_URL = `${import.meta.env.BASE_URL}demo/demo-speech.wav`;
 
 export interface AnimationControllerDeps {
   audioEngine: AudioEngine;

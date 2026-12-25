@@ -1,6 +1,9 @@
 import { defineConfig } from 'vite';
 
 export default defineConfig({
+  // Path under which the server offers the build, with a slash at both ends: `/Avatar/` for GitHub Pages.
+  // Every address in the page and in the code follows it.
+  base: process.env.BASE_PATH ?? '/',
   plugins: [
     {
       name: 'production-content-security-policy',
