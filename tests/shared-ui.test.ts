@@ -129,8 +129,10 @@ describe('loader contract (C-3)', () => {
   it('is a polite status region and starts hidden', () => {
     const loader = createLoader(host);
     const node = host.querySelector('.loader-overlay') as HTMLElement;
-    expect(node.getAttribute('role')).toBe('status');
-    expect(node.getAttribute('aria-live')).toBe('polite');
+    // The status region stands beside the overlay (24-02): a hidden region or a moving percentage is not read well.
+    const spoken = host.querySelector('[role="status"]') as HTMLElement;
+    expect(spoken.getAttribute('aria-live')).toBe('polite');
+    expect(node.contains(spoken)).toBe(false);
     expect(node.classList.contains('hidden')).toBe(true);
     loader.show('Loading');
     expect(node.classList.contains('hidden')).toBe(false);

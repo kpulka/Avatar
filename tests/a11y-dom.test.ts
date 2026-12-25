@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
 import { PanelDefinition, PanelRegistry } from '../src/ui/studio/panel-registry';
+import { createLoader } from '../src/ui/shared/loader';
+import { t } from '../src/app/copy';
 import { createStudioShell } from '../src/ui/studio/studio-shell';
 import { createCaptions } from '../src/ui/user/captions';
 import { createStateChip } from '../src/ui/user/state-chip';
@@ -178,6 +180,100 @@ describe('live regions', () => {
   });
 });
 
+describe('loading, as a screen reader hears it (24-02)', () => {
+  function loader() {
+    const host = document.createElement('div');
+    const handle = createLoader(host);
+    /** What the live regions of the loader say: everything that is not hidden from screen readers. */
+    const region = (): HTMLElement => host.querySelector('[role="status"]') as HTMLElement;
+    const visible = (): HTMLElement => host.querySelector('.loader-text') as HTMLElement;
+    return { handle, host, region, visible };
+  }
+
+  it('says once that the avatar loads and once that it is ready; percentages are for the eyes', () => {
+    const { handle, host, region, visible } = loader();
+    const heard: string[] = [];
+    const listen = (): void => {
+      const text = region().textContent ?? '';
+      if (text !== '' && text !== heard.at(-1)) heard.push(text);
+    };
+    handle.show(t('loader.avatar'));
+    listen();
+    for (const percent of [10, 50, 90]) {
+      handle.show(t('loader.avatarProgress', { percent }));
+      listen();
+    }
+    handle.show(t('loader.avatarPreparing'));
+    listen();
+    expect(visible().textContent).toBe(t('loader.avatarPreparing'));
+    expect(visible().getAttribute('aria-hidden')).toBe('true');
+    handle.hide();
+    listen();
+    handle.hide();
+    listen();
+    expect(heard).toEqual([t('loader.avatar'), t('loader.ready')]);
+    expect(host.querySelectorAll('[role="status"]')).toHaveLength(1);
+    expect(region().closest('.loader-overlay')).toBeNull();
+    expect(host.querySelector('.loader-overlay')?.hasAttribute('aria-live')).toBe(false);
+  });
+
+  it('an error is heard, and is not followed by "Ready"', () => {
+    const { handle, region, visible } = loader();
+    handle.show(t('loader.avatar'));
+    handle.error('It failed');
+    expect(region().textContent).toBe('It failed');
+    // Said by the live region; a second reading of the same words next to the retry button does no good.
+    expect(visible().getAttribute('aria-hidden')).toBe('true');
+    handle.hide();
+    expect(region().textContent).toBe('It failed');
+  });
+});
+
+describe('reading the answers aloud can be switched off (24-02)', () => {
+  function mount() {
+    const fixture = createUiFixture();
+    createCaptions().mount(fixture.ctx);
+    const log = fixture.host.querySelector('[role="log"]') as HTMLElement;
+    const answer = (text: string): void => {
+      fixture.events.emit('caption:line', { text, spokenChars: text.length });
+      fixture.events.emit('caption:line', null);
+    };
+    return { ...fixture, log, answer };
+  }
+
+  it('is on by default; off, the log gets nothing and announces nothing, and the captions stay visible', () => {
+    const { store, events, log, answer, host } = mount();
+    expect(store.getEffective<boolean>('readAnswers')).toBe(true);
+    answer('One.');
+    expect(log.childElementCount).toBe(1);
+    store.setUser('readAnswers', false);
+    expect(log.getAttribute('aria-live')).toBe('off');
+    expect(log.childElementCount).toBe(0);
+    events.emit('transcript:user', 'Why?');
+    events.emit('caption:line', { text: 'Two.', spokenChars: 4 });
+    expect(host.querySelector('.caption-spoken')?.textContent).toBe('Two.');
+    events.emit('caption:line', null);
+    expect(log.childElementCount).toBe(0);
+    store.setUser('readAnswers', true);
+    answer('Three.');
+    expect([log.getAttribute('aria-live'), log.textContent]).toEqual(['polite', `${t('captions.agent')}: Three.`]);
+  });
+
+  it('the setting is a labelled checkbox in Settings', async () => {
+    const fixture = createUiFixture();
+    createUserSettings().mount(fixture.ctx);
+    (fixture.host.querySelector('.user-settings-btn') as HTMLButtonElement).click();
+    await vi.waitFor(() => expect(fixture.modalCalls).toHaveLength(1));
+    const form = defined(fixture.modalCalls[0]).content;
+    const label = [...form.querySelectorAll('label')].find((node) => node.textContent === t('settings.readAnswers'));
+    const box = label?.querySelector('input[type="checkbox"]') as HTMLInputElement;
+    expect(box.checked).toBe(true);
+    document.body.append(form); // a checkbox outside of the page sends no `change`
+    box.click();
+    expect(fixture.store.getEffective<boolean>('readAnswers')).toBe(false);
+  });
+});
+
 describe('form label association', () => {
   function assertLabelled(root: ParentNode): void {
     const controls = [...root.querySelectorAll<HTMLElement>('select, input[type="range"]')];
@@ -200,7 +296,7 @@ describe('form label association', () => {
         // Controls live in the form; labels too (ids are stable, same document).
         document.body.append(form);
         assertLabelled(form);
-        expect(form.querySelectorAll('label[for]').length).toBe(5);
+        expect(form.querySelectorAll('label[for]').length).toBe(6);
       });
   });
 

@@ -335,6 +335,7 @@ describe('stored entry: only what differs from the defaults (20-05)', () => {
       scenePresetManual: true,
       animationSource: 'frames',
       micDeviceId: 'mic-7',
+      readAnswers: false,
     },
     studio: {
       agentId: 'agent_of_the_owner',
@@ -435,7 +436,8 @@ describe('stored entry: only what differs from the defaults (20-05)', () => {
 
     const store = new SettingsStore(storage);
     const loaded = store.getState();
-    expect(loaded).toEqual({ ...old, studio: { ...old.studio, lipSyncEngine: 'phoneme-en', calibration } });
+    const user = { ...old.user, readAnswers: true }; // added later, so the default
+    expect(loaded).toEqual({ ...old, user, studio: { ...old.studio, lipSyncEngine: 'phoneme-en', calibration } });
     expect(storage.getItem(BLOB_KEY)).toBe(JSON.stringify(old)); // reading writes nothing
 
     store.setUser('volume', 0.4);

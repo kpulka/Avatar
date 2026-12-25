@@ -58,6 +58,15 @@ describe('responsive layout (15-07, static CSS)', () => {
     }
   });
 
+  it('in a narrow window the first screen keeps off the head: between chin and dock, or title and notice apart (24-02)', () => {
+    const narrow = 'max-width: 900px) and (min-height: 481px), (max-width: 900px) and (orientation: portrait';
+    expect(mediaBlock(narrow)).toMatch(/\.user-hero[^{]*\{[^}]*bottom: var\(--above-dock\)/);
+    const low =
+      'max-width: 900px) and (min-height: 481px) and (max-height: 620px), (max-width: 900px) and (max-height: 620px) and (orientation: portrait';
+    expect(mediaBlock(low)).toMatch(/display: contents/);
+    expect(mediaBlock(low)).toMatch(/\.hero-notice[^{]*\{[^}]*bottom: var\(--above-dock\)/);
+  });
+
   it('introduces no !important inside the guard queries', () => {
     for (const width of ['1440px', '1280px', '1152px']) {
       expect(mediaBlock(`max-width: ${width}`), width).not.toContain('!important');

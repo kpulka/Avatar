@@ -106,6 +106,8 @@ npm run lint          # ESLint (typescript-eslint, type-checked), zero warnings,
 npm run format:check  # Prettier over src, tests and the TS config files
 ```
 
+A build reads three optional variables. `VITE_PRIVACY_URL` puts a link "Privacy" behind the AI notice of the first screen. `VITE_NEXT_URL` together with `VITE_NEXT_LABEL` puts a link there after the demo has been heard. Both addresses must begin with `https://`.
+
 Two more checks run the app itself. They open the production build in Google Chrome and talk to a scripted voice agent, so they need a build and an installed Chrome:
 
 ```bash
