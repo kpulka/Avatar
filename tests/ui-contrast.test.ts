@@ -71,6 +71,8 @@ const TEXT_PAIRS: Pair[] = [
   ...(['glass', 'glass-strong', 'input', 'raised', 'ctrl-on-glass', 'ctrl-hover'] as const).map((bg) => ({ fg: '--text-ctrl', bg })),
   ...(['page', 'glass', 'glass-strong', 'input', 'raised', 'ctrl-on-glass'] as const).map((bg) => ({ fg: '--text-secondary', bg })),
   ...(['page', 'glass', 'glass-strong', 'input', 'raised'] as const).map((bg) => ({ fg: '--text-muted', bg })),
+  // Words of the caption that are not spoken yet.
+  { fg: '--text-pending', bg: 'glass' },
   // Accent used as text (links, active labels, section titles) on glass and inputs.
   ...(['glass', 'glass-strong', 'input', 'raised'] as const).map((bg) => ({ fg: '--accent', bg })),
   // Status colors used as text.

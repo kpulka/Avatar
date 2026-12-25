@@ -123,7 +123,6 @@ const PHASE15_SLOTS = [
   'dock.unmuteAria',
   'captions.you',
   'captions.agent',
-  'captions.empty',
   'algo.segmentAria',
   'algo.compare',
   'algo.blind',
