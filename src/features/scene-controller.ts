@@ -30,6 +30,8 @@ export interface SceneControllerDeps {
   headMicro: HeadMicroMovements;
   gaze: GazeSaccades;
   events: TypedEventBus<AppEvents>;
+  /** The avatar on the stage goes and another one comes. The old one is still complete. */
+  onReplace: () => void;
 }
 
 export class SceneController implements SceneService {
@@ -144,6 +146,7 @@ export class SceneController implements SceneService {
       return false;
     }
     this.shown = run;
+    if (this.root) this.deps.onReplace();
     this.onLoaded(avatar, name);
     return true;
   }

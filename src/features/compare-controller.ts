@@ -16,7 +16,7 @@ import { encodeWav } from '../audio/pcm-to-wav';
 import type { LastTurn, LastTurnBuffer } from './last-turn-buffer';
 import type { Playback, SpeechOutput } from './speech-output';
 import type { TypedEventBus, Unsub } from '../app/events';
-import type { AppEvents, CompareResultEvent } from '../app/app-types';
+import type { AppEvents, CompareResultEvent, CutReason } from '../app/app-types';
 import { t } from '../app/copy';
 import { errorKind, safeUrl } from '../app/safe-url';
 
@@ -64,6 +64,8 @@ export function rmsDiff(a: Float32Array, b: Float32Array): number {
 export class CompareController {
   private state: CompareState = 'idle';
   private playback: Playback | null = null;
+  /** Why `cancel()` ends the present run. Without it somebody else has ended the sound. */
+  private cancelReason: CutReason | null = null;
   private readonly subscriptions: Unsub[] = [];
   private readonly sleep: (ms: number) => Promise<void>;
   private readonly random: () => number;
@@ -73,7 +75,7 @@ export class CompareController {
     this.sleep = deps.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
     this.random = deps.random ?? Math.random;
     this.predict = deps.predict ?? predictFrames;
-    this.subscriptions.push(deps.events.on('transcript:user', () => this.cancel('user-turn')));
+    this.subscriptions.push(deps.events.on('transcript:user', () => this.cancel('user_interrupted')));
   }
 
   public getState(): CompareState {
@@ -100,12 +102,12 @@ export class CompareController {
     const upload = new AbortController();
     const playback = this.deps.output.claim('compare', {
       drained: () => endWait(),
-      cancelled: () => {
+      cancelled: (reason) => {
         upload.abort();
         endWait(); // otherwise run() would wait for ever
         if (!this.isRunning()) return; // the run had ended before
         this.setState('idle');
-        this.deps.events.emit('compare:cancelled', undefined);
+        this.deps.events.emit('compare:cancelled', this.cancelReason ?? reason);
       },
     });
     this.playback = playback;
@@ -159,10 +161,12 @@ export class CompareController {
   }
 
   /** Safe at any time: it ends only a running comparison, never the sound of somebody else. */
-  public cancel(reason = 'closed'): void {
+  public cancel(reason: CutReason = 'stopped'): void {
     if (!this.isRunning()) return;
     console.debug(`[CompareController] Replay cancelled (${reason}).`);
+    this.cancelReason = reason; // not for the sound: nobody has interrupted an answer of the agent
     this.playback?.cancel();
+    this.cancelReason = null;
   }
 
   public dispose(): void {

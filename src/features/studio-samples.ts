@@ -166,7 +166,7 @@ export class StudioSamples implements StudioSamplesService {
 
   private playSample(playback: Playback, text: string): void {
     const { pcm, sampleRate, alignment } = sampleSpeech(text);
-    playback.play(pcm, sampleRate, { alignment });
+    playback.play(pcm, sampleRate, { alignment }, { text, isOver: true });
   }
 
   private report(stats: A2fStatsEvent, message: string): void {

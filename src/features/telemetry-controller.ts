@@ -18,8 +18,12 @@ export class TelemetryController {
     this.subscriptions.push(
       events.on('transcript:user', () => this.telemetry.markUtteranceRequested()),
       events.on('audio:chunk', (chunk) => {
-        this.telemetry.markFirstAudioChunk();
+        // A demo or a sample is no answer to the question.
+        if (chunk.owner === 'live') this.telemetry.markFirstAudioChunk();
         this.telemetry.recordAlignmentChunk(chunk.alignment.source ?? 'elevenlabs');
+      }),
+      events.on('voice:session', ({ phase }) => {
+        if (phase !== 'live') this.telemetry.forgetUtterance(); // nobody answers the question any more
       }),
       events.on('speech:interruption', (reason) => {
         if (reason === 'user_interrupted' || reason === 'client_interrupted') this.telemetry.recordBargeIn();

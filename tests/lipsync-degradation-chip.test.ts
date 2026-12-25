@@ -51,6 +51,7 @@ describe('status pill degradation chip', () => {
         epoch: 0,
         startTime: 0,
         sampleRate: 16000,
+        owner: 'live',
       });
     return { fixture, chip, chunk };
   }

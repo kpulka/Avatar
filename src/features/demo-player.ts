@@ -74,7 +74,7 @@ export class DemoPlayer {
       // A listener of an event can stop the demo or start a call at once, so look again after each step.
       events.emit('transcript:agent', script.text);
       if (!playback.active) return;
-      playback.play(sound.pcm, sound.sampleRate, { alignment: script.alignment });
+      playback.play(sound.pcm, sound.sampleRate, { alignment: script.alignment }, { text: script.text, isOver: true });
       if (playback.active) this.setState('playing');
     } catch (error) {
       if (playback.active) this.fail(playback, t('toast.demoFailed'), error);

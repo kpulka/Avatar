@@ -159,6 +159,10 @@ export function createApp(canvas: HTMLCanvasElement, renderer = new AppRenderer(
     headMicro,
     gaze,
     events,
+    // The new face knows nothing of the queued sound: it would stand still while the old voice goes on.
+    onReplace: () => {
+      if (speechOutput.sounding) speechOutput.cancel();
+    },
   });
   const animationController = new AnimationController({ audioEngine, events, store });
   const speechOutput = new SpeechOutput({

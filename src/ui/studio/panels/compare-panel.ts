@@ -110,7 +110,7 @@ export function createComparePanel(): PanelDefinition {
         type: 'button',
         text: t('compare.cancel'),
       });
-      cancelButton.addEventListener('click', () => services.compare.cancel('user'));
+      cancelButton.addEventListener('click', () => services.compare.cancel());
       const revealButton = el('button', {
         className: 'btn btn-small btn-secondary compare-reveal hidden',
         type: 'button',
@@ -249,8 +249,9 @@ export function createComparePanel(): PanelDefinition {
         }
         refreshCompare();
       });
-      const unsubCancelled = events.on('compare:cancelled', () => {
-        statusLine.textContent = t('algo.cancelled');
+      const unsubCancelled = events.on('compare:cancelled', (reason) => {
+        if (reason === 'user_interrupted') statusLine.textContent = t('algo.cancelledByTurn');
+        else statusLine.textContent = t(reason === 'replaced' ? 'algo.cancelledBySpeech' : 'algo.cancelled');
         cancelButton.classList.add('hidden');
         highlight(null);
         refreshCompare();

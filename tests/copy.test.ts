@@ -145,6 +145,8 @@ const PHASE15_SLOTS = [
   'algo.resultFrames',
   'algo.partialWarning',
   'algo.cancelled',
+  'algo.cancelledByTurn',
+  'algo.cancelledBySpeech',
   'settings.title',
   'settings.volumeLabel',
   'settings.micLabel',

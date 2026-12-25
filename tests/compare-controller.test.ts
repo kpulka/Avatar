@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TypedEventBus } from '../src/app/events';
-import { AppEvents, CompareResultEvent } from '../src/app/app-types';
+import { Answer, AppEvents, CompareResultEvent } from '../src/app/app-types';
 import { CharAlignment } from '../src/types/avatar';
 import type { SessionPhase } from '../src/types/voice';
 import { LastTurnBuffer } from '../src/features/last-turn-buffer';
@@ -32,8 +32,8 @@ function makeHarness(options: HarnessOptions = {}) {
   const { events, face } = speech;
   const buffer = new LastTurnBuffer({ events });
   if (options.withTurn !== false) {
-    events.emit('audio:chunk', { bytes: sound(400, 1), alignment: letters(), epoch: 0, startTime: 0, sampleRate: RATE });
-    events.emit('audio:chunk', { bytes: sound(600, 2), alignment: letters(), epoch: 0, startTime: 0.4, sampleRate: RATE });
+    events.emit('audio:chunk', { bytes: sound(400, 1), alignment: letters(), epoch: 0, startTime: 0, sampleRate: RATE, owner: 'live' });
+    events.emit('audio:chunk', { bytes: sound(600, 2), alignment: letters(), epoch: 0, startTime: 0.4, sampleRate: RATE, owner: 'live' });
     events.emit('transcript:agent', 'Test turn');
   }
   /** What the face gets, with the mode in which it gets it. */
@@ -85,7 +85,14 @@ describe('LastTurnBuffer sample rate', () => {
     const events = new TypedEventBus<AppEvents>();
     const buffer = new LastTurnBuffer({ events });
     for (let i = 0; i < 2; i++) {
-      events.emit('audio:chunk', { bytes: new Uint8Array(44100 * 2), alignment: ALIGNMENT, epoch: 0, startTime: i, sampleRate: 44100 });
+      events.emit('audio:chunk', {
+        bytes: new Uint8Array(44100 * 2),
+        alignment: ALIGNMENT,
+        epoch: 0,
+        startTime: i,
+        sampleRate: 44100,
+        owner: 'live',
+      });
     }
     const turn = buffer.getLastTurn()!;
     expect(turn.sampleRate).toBe(44100);
@@ -98,7 +105,14 @@ describe('LastTurnBuffer sample rate', () => {
     const buffer = new LastTurnBuffer({ events });
     // An answer of the agent (16 kHz), then a sample phrase of the Studio (44.1 kHz).
     for (const sampleRate of [16000, 16000, 44100]) {
-      events.emit('audio:chunk', { bytes: new Uint8Array(sampleRate * 2), alignment: ALIGNMENT, epoch: 0, startTime: 0, sampleRate });
+      events.emit('audio:chunk', {
+        bytes: new Uint8Array(sampleRate * 2),
+        alignment: ALIGNMENT,
+        epoch: 0,
+        startTime: 0,
+        sampleRate,
+        owner: 'live',
+      });
     }
     const turn = buffer.getLastTurn()!;
     expect(turn.chunks).toHaveLength(1);
@@ -111,8 +125,16 @@ describe('LastTurnBuffer: where a turn ends', () => {
   function setup() {
     const events = new TypedEventBus<AppEvents>();
     const buffer = new LastTurnBuffer({ events });
-    const chunk = (mark: number, epoch = 0): void =>
-      events.emit('audio:chunk', { bytes: sound(20, mark), alignment: ALIGNMENT, epoch, startTime: 0, sampleRate: RATE });
+    const chunk = (mark: number, epoch = 0, answer?: Answer): void =>
+      events.emit('audio:chunk', {
+        bytes: sound(20, mark),
+        alignment: ALIGNMENT,
+        epoch,
+        startTime: 0,
+        sampleRate: RATE,
+        owner: 'live',
+        answer,
+      });
     const session = (phase: SessionPhase): void => events.emit('voice:session', { phase, turn: 'agent', muted: false });
     return { events, buffer, chunk, session, marks: () => buffer.getLastTurn()?.chunks.map(({ bytes }) => bytes[0]) ?? [] };
   }
@@ -128,6 +150,21 @@ describe('LastTurnBuffer: where a turn ends', () => {
     events.emit('voice:state', 'speaking');
     chunk(4);
     expect(marks()).toEqual([3, 4]);
+  });
+
+  it('A-2: the next answer arrives while the first is heard: only the last one stays, with its own text', () => {
+    const { events, buffer, chunk, marks } = setup();
+    const first: Answer = { text: '', isOver: true };
+    const second: Answer = { text: '', isOver: false };
+    chunk(1, 0, first);
+    events.emit('voice:state', 'speaking');
+    chunk(2, 0, second);
+    first.text = 'The first.';
+    events.emit('transcript:agent', first.text);
+    chunk(3, 0, second);
+    second.text = 'The second.';
+    expect(marks()).toEqual([2, 3]);
+    expect(buffer.getLastTurn()?.text).toBe('The second.');
   });
 
   it('two samples during a call leave one: the second has another epoch, the state does not change', () => {
@@ -454,11 +491,29 @@ describe('CompareController', () => {
     const harness = makeHarness();
     const running = harness.controller.run();
     await vi.advanceTimersByTimeAsync(200);
-    harness.controller.cancel('test');
+    harness.controller.cancel('stopped');
     expect(harness.states.slice(-2)).toEqual(['idle', 'cancelled']);
     expect(harness.output.owner()).toBeNull();
     expect(await running).toBe(true);
     expect(harness.results).toHaveLength(0);
+  });
+
+  it.each<[string, (harness: ReturnType<typeof makeHarness>) => void, AppEvents['compare:cancelled']]>([
+    ['the button', ({ controller }) => controller.cancel(), 'stopped'],
+    ['a question of the visitor', ({ events }) => events.emit('transcript:user', 'And?'), 'user_interrupted'],
+    ['somebody else who speaks', ({ output }) => void output.claim('studio'), 'replaced'],
+    ['Skip', ({ output }) => output.cancel('client_interrupted'), 'client_interrupted'],
+  ])('D-02: the event says that %s has ended the run', async (_name, end, reason) => {
+    const harness = makeHarness();
+    const reasons: unknown[] = [];
+    const cuts: unknown[] = [];
+    harness.events.on('compare:cancelled', (why) => reasons.push(why));
+    harness.events.on('speech:interruption', (why) => cuts.push(why));
+    void harness.controller.run();
+    await vi.advanceTimersByTimeAsync(200);
+    end(harness);
+    expect(reasons).toEqual([reason]);
+    expect(cuts).not.toContain('user_interrupted'); // telemetry counts that as an interrupted answer
   });
 
   it('cancel() is safe before, after and while somebody else speaks', async () => {
@@ -482,7 +537,7 @@ describe('CompareController', () => {
       predict: () => new Promise((resolve) => answers.push(() => resolve({ parsed: { clip: CLIP }, predictMs: 120 }))),
     });
     const oldRun = harness.controller.run();
-    harness.controller.cancel('test');
+    harness.controller.cancel('stopped');
     const newRun = harness.controller.run();
     defined(answers[0])(); // the server answers the old run late
     expect(await oldRun).toBe(true);
@@ -507,7 +562,7 @@ describe('CompareController', () => {
   it.each(['ready', 'predicting', 'playing-a', 'playing-b'])('cancel() from inside the news "%s" ends the run', async (when) => {
     const harness = makeHarness();
     harness.events.on('compare:state', (state) => {
-      if (state === when) harness.controller.cancel('listener');
+      if (state === when) harness.controller.cancel('stopped');
     });
     const result = outcome(harness.controller.run());
     await vi.advanceTimersByTimeAsync(WHOLE_RUN_MS);
@@ -519,7 +574,7 @@ describe('CompareController', () => {
   });
 
   it.each([
-    ['cancel()', (harness: ReturnType<typeof makeHarness>) => harness.controller.cancel('test')],
+    ['cancel()', (harness: ReturnType<typeof makeHarness>) => harness.controller.cancel('stopped')],
     ['the start of a call', (harness: ReturnType<typeof makeHarness>) => void harness.output.claim('live')],
     ['the end of the application', (harness: ReturnType<typeof makeHarness>) => harness.output.cancel()],
   ])('%s stops the upload to a server that does not answer, and run() ends', async (_name, end) => {

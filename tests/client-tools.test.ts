@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
-import type { AppEvents } from '../src/app/app-types';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Answer, AppEvents, SpeechOwner } from '../src/app/app-types';
 import { TypedEventBus } from '../src/app/events';
 import { SettingsStore } from '../src/app/store/settings-store';
 import { AnimationController } from '../src/features/animation-controller';
@@ -36,10 +36,13 @@ describe('set_emotion', () => {
   );
 });
 
-describe('the expression that the agent has chosen', () => {
+describe('the expression belongs to the answer that is heard', () => {
+  afterEach(() => void vi.restoreAllMocks());
+
   function app() {
     const events = new TypedEventBus<AppEvents>();
-    const engine = { ctx: { currentTime: 0, outputLatency: 0, baseLatency: 0 }, getEpoch: () => 0, hasPendingAudio: () => false };
+    const ctx = { currentTime: 0, outputLatency: 0, baseLatency: 0 };
+    const engine = { ctx, getEpoch: () => 0, hasPendingAudio: () => false };
     const controller = new AnimationController({ audioEngine: engine as never, events, store: new SettingsStore(createMemoryStorage()) });
     const driver = {
       applyWeight: () => undefined,
@@ -48,37 +51,167 @@ describe('the expression that the agent has chosen', () => {
       getSpeechMeshes: () => [],
     };
     events.emit('avatar:loaded', { faceDriver: driver, root: {}, speechMeshes: 0, shapesCount: 0, name: '' } as never);
-    const fromWords = vi.spyOn(FaceController.prototype, 'analyzeAndApplyEmotion');
-    const set = vi.spyOn(FaceController.prototype, 'setEmotion');
+    /** What the face was told: an emotion of the agent, or the words to read. */
+    const face: string[] = [];
+    vi.spyOn(FaceController.prototype, 'setEmotion').mockImplementation((emotion) => void face.push(emotion));
+    vi.spyOn(FaceController.prototype, 'analyzeAndApplyEmotion').mockImplementation((text) => void face.push(`"${text}"`));
     const tool = setEmotionTool((emotion) => controller.setEmotion(emotion));
-    const session = (phase: SessionPhase): void => events.emit('voice:session', { phase, turn: 'user', muted: false });
-    return { events, tool, fromWords, set, session };
+    return {
+      events,
+      face,
+      choose: (emotion: string) => void tool.run({ emotion }),
+      session: (phase: SessionPhase): void => events.emit('voice:session', { phase, turn: 'user', muted: false }),
+      /** Sound of one second that begins at `startTime`. */
+      chunk: (answer: Answer, startTime: number, owner: SpeechOwner = 'live'): void =>
+        events.emit('audio:chunk', {
+          bytes: new Uint8Array(32000),
+          alignment: { chars: ['a'], char_start_times_ms: [0], char_durations_ms: [50] },
+          epoch: 0,
+          startTime,
+          sampleRate: 16000,
+          owner,
+          answer,
+        }),
+      at: (sec: number): void => {
+        ctx.currentTime = sec;
+        controller.update(0);
+      },
+    };
   }
+  const said = (text: string, isOver = true): Answer => ({ text, isOver });
 
-  it('stays while the agent speaks: the words of the answer do not change it', () => {
-    const { events, tool, fromWords, set } = app();
-    events.emit('transcript:agent', 'Great!');
-    expect(fromWords).toHaveBeenCalledTimes(1);
-    void tool.run({ emotion: 'focused' });
-    expect(set).toHaveBeenLastCalledWith('focused');
-    events.emit('transcript:agent', 'Great!');
-    expect(fromWords).toHaveBeenCalledTimes(1);
-    vi.restoreAllMocks();
+  it('B-11: the words of the second answer wait until it is heard', () => {
+    const a = app();
+    a.chunk(said('First.'), 0.1);
+    a.chunk(said('Second.'), 1.1);
+    a.at(0);
+    expect(a.face).toEqual([]);
+    a.at(0.2);
+    a.at(1);
+    expect(a.face).toEqual(['"First."']);
+    a.at(1.2);
+    expect(a.face).toEqual(['"First."', '"Second."']);
   });
 
-  it.each([
-    ['the visitor has spoken', (a: ReturnType<typeof app>) => a.events.emit('transcript:user', 'And you?')],
-    ['the call is over', (a: ReturnType<typeof app>) => a.session('off')],
-  ])('until %s: then the words count again', (_name, release) => {
+  it('R17: a choice between two answers waits with the second one, and its words do not count', () => {
     const a = app();
-    void a.tool.run({ emotion: 'focused' });
-    a.session('live');
+    a.chunk(said('First.'), 0);
+    a.at(0.1);
+    a.choose('happy');
+    a.chunk(said('Second.'), 1);
+    a.at(0.5);
+    expect(a.face).toEqual(['"First."']);
+    a.at(1.1);
+    expect(a.face).toEqual(['"First."', 'happy']);
+  });
+
+  it('R17: a choice while the second answer arrives and the first is heard', () => {
+    const a = app();
+    a.chunk(said('First.'), 0);
+    a.chunk(said('Second.', false), 1);
+    a.at(0.1);
+    a.choose('focused');
+    a.at(0.5);
+    expect(a.face).toEqual(['"First."']);
+    a.at(1.1);
+    expect(a.face).toEqual(['"First."', 'focused']);
+  });
+
+  it('a choice for the answer that is heard counts at once', () => {
+    const a = app();
+    a.chunk(said('First.', false), 0);
+    a.at(0.1);
+    a.choose('surprised');
+    expect(a.face).toEqual(['"First."', 'surprised']);
+  });
+
+  it('R17: a late text changes the expression when it comes, once, but not against a choice of the agent', () => {
+    const a = app();
+    const late = said('');
+    a.chunk(late, 0);
+    a.at(0.1);
+    expect(a.face).toEqual([]);
+    late.text = 'Late.';
+    a.at(0.2);
+    a.at(0.3);
+    expect(a.face).toEqual(['"Late."']);
+    a.choose('happy');
+    const second = said('');
+    a.chunk(second, 1);
+    a.at(1.1);
+    second.text = 'Late again.';
+    a.at(1.2);
+    expect(a.face).toEqual(['"Late."', 'happy']);
+  });
+
+  it.each<[string, (a: ReturnType<typeof app>) => void]>([
+    ['an interruption', (a) => a.events.emit('speech:interruption', 'user_interrupted')],
+    ['a new question', (a) => a.events.emit('transcript:user', 'And you?')],
+    ['a lost connection', (a) => a.session('reconnecting')],
+    ['the end of the call', (a) => a.session('off')],
+  ])('R17: %s drops a choice that waits for its answer', (_name, drop) => {
+    const a = app();
+    a.choose('happy');
+    drop(a);
+    a.chunk(said('New.'), 0);
+    a.at(0.1);
+    expect(a.face).toEqual(['"New."']);
+  });
+
+  it('R17: an interruption drops the queued answers with their expressions, also a late text', () => {
+    const a = app();
+    const first = said('');
+    a.chunk(first, 0);
+    a.choose('happy');
+    a.chunk(said('Second.'), 1);
+    a.at(0.1);
+    a.events.emit('speech:interruption', 'user_interrupted');
+    first.text = 'First.';
+    a.at(1.1);
+    expect(a.face).toEqual([]);
+  });
+
+  it('Skip keeps the choice for an answer that has not arrived, and ignores one for the rest of the skipped answer', () => {
+    const a = app();
+    const first = said('First.', false);
+    a.chunk(first, 0);
+    a.at(0.1);
+    a.events.emit('speech:interruption', 'client_interrupted');
+    a.choose('surprised'); // the skipped answer still arrives
+    first.isOver = true;
+    a.choose('happy');
+    a.chunk(said('Second.'), 1);
+    a.at(1.1);
+    expect(a.face).toEqual(['"First."', 'happy']);
+  });
+
+  it('21-D10: a choice also counts for the next answers, through a lost connection, until the visitor has spoken', () => {
+    const a = app();
+    a.choose('focused');
+    a.chunk(said('First.'), 0);
+    a.at(0.1);
     a.session('reconnecting');
-    a.events.emit('transcript:agent', 'Great!');
-    expect(a.fromWords).not.toHaveBeenCalled();
-    release(a);
-    a.events.emit('transcript:agent', 'Great!');
-    expect(a.fromWords).toHaveBeenCalledTimes(1);
-    vi.restoreAllMocks();
+    a.session('live');
+    a.chunk(said('Second.'), 1);
+    a.at(1.1);
+    expect(a.face).toEqual(['focused', 'focused']);
+    a.events.emit('transcript:user', 'And you?');
+    a.chunk(said('Third.'), 2);
+    a.at(2.1);
+    expect(a.face.at(-1)).toBe('"Third."');
+  });
+
+  it('the last sentence after a hang-up keeps its choice; a demo and the next call do not get it', () => {
+    const a = app();
+    a.choose('happy');
+    a.chunk(said('Goodbye.'), 0);
+    a.session('off');
+    a.at(0.1);
+    a.chunk(said('Demo.'), 1, 'demo');
+    a.at(1.1);
+    a.session('mic-prompt');
+    a.chunk(said('Hello.'), 2);
+    a.at(2.1);
+    expect(a.face).toEqual(['happy', '"Demo."', '"Hello."']);
   });
 });

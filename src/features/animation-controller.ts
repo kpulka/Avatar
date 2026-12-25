@@ -6,6 +6,7 @@
  * data reach the face through `SpeechOutput`.
  */
 import { AudioEngine } from '../audio/audio-engine';
+import { createAudibleClock } from '../audio/audible-clock';
 import { FaceController } from '../lipsync/face-controller';
 import { CalibrationPresetName, CalibrationProfile, CALIBRATION_PRESETS, DEFAULT_CALIBRATION_PROFILE } from '../lipsync/calibration';
 import { VisemeOverrideMap } from '../lipsync/viseme-overrides';
@@ -16,6 +17,7 @@ import { t } from '../app/copy';
 import { AnimationMode, FaceDriver, GazeProvider } from '../types/avatar';
 import type { EmotionType } from '../realism/emotion-layer';
 import { SettingsStore } from '../app/store/settings-store';
+import { AnswerEmotions } from './answer-emotions';
 
 export interface AnimationControllerDeps {
   audioEngine: AudioEngine;
@@ -35,8 +37,7 @@ export class AnimationController implements AnimationService {
   private faceController: FaceController | null = null;
   private gazeProvider: GazeProvider | null = null;
   private animMode: AnimationMode;
-  /** The agent has chosen the expression, so the words of its answer do not change it. */
-  private emotionFromAgent = false;
+  private readonly emotions: AnswerEmotions;
   private calibration: CalibrationProfile;
   private readonly subscriptions: Unsub[] = [];
 
@@ -47,18 +48,9 @@ export class AnimationController implements AnimationService {
     this.animMode = normalizeMode(this.store.getEffective<string>('animationSource'));
     this.calibration = { ...this.store.getEffective<CalibrationProfile>('calibration') };
 
-    this.subscriptions.push(
-      this.events.on('avatar:loaded', (payload) => this.attachFaceController(payload.faceDriver)),
-      this.events.on('transcript:agent', (text) => {
-        if (!this.emotionFromAgent) this.faceController?.analyzeAndApplyEmotion(text);
-      }),
-      this.events.on('transcript:user', () => {
-        this.emotionFromAgent = false;
-      }),
-      this.events.on('voice:session', ({ phase }) => {
-        if (phase === 'off') this.emotionFromAgent = false;
-      })
-    );
+    this.emotions = new AnswerEmotions(this.events, createAudibleClock(this.audioEngine.ctx), () => this.faceController);
+
+    this.subscriptions.push(this.events.on('avatar:loaded', (payload) => this.attachFaceController(payload.faceDriver)));
   }
 
   private attachFaceController(driver: FaceDriver): void {
@@ -77,6 +69,7 @@ export class AnimationController implements AnimationService {
   }
 
   public update(dt: number): void {
+    this.emotions.update();
     this.faceController?.render(dt);
   }
 
@@ -158,10 +151,9 @@ export class AnimationController implements AnimationService {
     this.faceController?.applyVisemeOverridesRecord(record);
   }
 
-  /** The expression that the agent asks for. It stays until the visitor has spoken again or the call is over. */
+  /** The expression that the agent asks for. It begins with the sound of its answer and stays until the next question. */
   public setEmotion(emotion: EmotionType): void {
-    this.emotionFromAgent = true;
-    this.faceController?.setEmotion(emotion);
+    this.emotions.choose(emotion);
   }
 
   public analyzeAndApplyEmotion(text: string): void {
@@ -172,6 +164,7 @@ export class AnimationController implements AnimationService {
     for (const unsub of this.subscriptions.splice(0)) {
       unsub();
     }
+    this.emotions.dispose();
     this.faceController = null;
   }
 }

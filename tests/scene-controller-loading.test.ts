@@ -38,6 +38,7 @@ function createController(load: MetaPersonLoader['load'], compileAsync: Compile 
   events.on('avatar:progress', (payload) => reported.push(['progress', payload]));
   events.on('avatar:loaded', ({ name }) => reported.push(['loaded', name]));
   events.on('avatar:error', (payload) => reported.push(['error', payload]));
+  const onReplace = vi.fn();
   const scene = new AppScene();
   const headMicro = { reset: vi.fn(), update: vi.fn() };
   const gaze = { compute: vi.fn(), applyToEyeObjects: vi.fn() };
@@ -51,11 +52,21 @@ function createController(load: MetaPersonLoader['load'], compileAsync: Compile 
     scene,
     headMicro,
     gaze,
+    onReplace,
     loader: { load },
     renderer: { instance: { capabilities: { getMaxAnisotropy: () => 1 }, compileAsync }, render: vi.fn() },
     camera,
   } as unknown as SceneControllerDeps);
-  return { controller, reported, scene, camera, headMicro, gaze, onStage: () => scene.avatarContainer.children.map((child) => child.name) };
+  return {
+    controller,
+    reported,
+    scene,
+    camera,
+    headMicro,
+    gaze,
+    onReplace,
+    onStage: () => scene.avatarContainer.children.map((child) => child.name),
+  };
 }
 
 type Step =
@@ -158,6 +169,17 @@ describe('avatar loading', () => {
     expect(controller.getRoot()).toBeNull();
     expect(controller.getFaceDriver()).toBeNull();
     expect(controller.getAvatarInfo()).toBeNull();
+  });
+
+  it('A-4: says that an avatar is replaced while the old one still stands there; the first one replaces nobody', async () => {
+    const { controller, onReplace, onStage } = createController(async () => head('file'));
+    const seen: string[][] = [];
+    onReplace.mockImplementation(() => seen.push(onStage()));
+    await controller.loadFile(new File([], 'picked.glb'));
+    expect(seen).toEqual([]);
+    controller.loadDemo();
+    expect(seen).toEqual([['file']]);
+    expect(onStage()).toEqual(['demo']);
   });
 
   it('a missing avatar file is reported and not replaced', async () => {
