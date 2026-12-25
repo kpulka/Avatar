@@ -16,6 +16,17 @@ import type { AnimationSourceRegistry } from '../lipsync/animation-sources';
 /** Short form of the session for pages that embed the avatar. */
 export type VoiceState = 'listening' | 'speaking' | 'thinking' | 'idle';
 
+/**
+ * One answer of whoever speaks. There is one object per answer, so the same object means the same answer. Its speaker
+ * creates it with the first sound and fills it in while the answer goes on.
+ */
+export interface Answer {
+  /** The text of the service. Empty until it arrives; that can be after the sound, or never. */
+  text: string;
+  /** Nothing more is added to it. Its sound may still be queued. */
+  isOver: boolean;
+}
+
 export interface AudioChunkEvent {
   /** Raw 16-bit LE mono PCM (a view on the buffer; consumers copy if they keep it). */
   bytes: Uint8Array;
@@ -25,6 +36,8 @@ export interface AudioChunkEvent {
   startTime: number;
   /** Actual sampleRate of the agent output (per session; NOT hardcoded). */
   sampleRate: number;
+  /** The answer it belongs to. Without one the chunk is a whole answer: the demo and the samples send only one. */
+  answer?: Answer;
 }
 
 /** Why queued sound was cut: the visitor spoke over it, the visitor skipped it, it was stopped, somebody else speaks now. */
@@ -66,8 +79,11 @@ export interface AppEvents {
   'transcript:user': string;
   'transcript:agent': string;
   'audio:chunk': AudioChunkEvent;
-  /** The answer as far as it has arrived, and the end of the last word that has begun. `null`: nothing is shown any more. */
-  'caption:line': { text: string; spokenChars: number } | null;
+  /**
+   * The answer as far as it has arrived, and the end of the last word that has begun. `isOpen`: more text can follow.
+   * An empty text: the answer is heard, but nobody knows its words (yet). `null`: nothing is shown any more.
+   */
+  'caption:line': { text: string; spokenChars: number; isOpen?: boolean } | null;
   /** Queued sound was cut before it had been heard. Only `SpeechOutput` emits it, once per cut. */
   'speech:interruption': CutReason;
   'a2f:stats': A2fStatsEvent;

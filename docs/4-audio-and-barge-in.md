@@ -202,7 +202,7 @@ hardStop() {
 
 ### What `agent_response_correction` does (and does not do)
 
-After an interruption ElevenLabs sends `agent_response_correction` with the text the agent actually got to say. It goes only to an embedding page, as one more `avatar:transcript` of the agent. The page itself gets no event for it, and the emotion stays as it is. The page does not need it for the captions either: at `speech:interruption` it cuts the caption to the words that were heard (`src/features/caption-timeline.ts`). It never touches audio or visemes either. Those are already invalidated by the epoch bump at the interruption: chunks and visemes of the old epoch are ignored, so a late correction cannot resurrect or re-time anything.
+After an interruption ElevenLabs sends `agent_response_correction` with the text the agent actually got to say. It goes only to an embedding page, as one more `avatar:transcript` of the agent. The page itself gets no event for it, and the emotion stays as it is. The page does not need it for the captions either: at `speech:interruption` it cuts the caption to the words that were heard (`src/features/caption-timeline.ts`), and answers that were queued behind it are not shown. It never touches audio or visemes either. Those are already invalidated by the epoch bump at the interruption: chunks and visemes of the old epoch are ignored, so a late correction cannot resurrect or re-time anything.
 
 ### Transition rules (hardened in Phase 16)
 

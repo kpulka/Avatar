@@ -1,43 +1,40 @@
 /**
  * CaptionTimeline: what the avatar is saying, word by word, on the clock of the sound.
  *
- * Text and time come from the audio chunks, because the text of the service can arrive 1.2 s after the sound. Only an
- * answer without letters takes that text. Only `speech:interruption` cuts an answer: when a turn ends or a connection
- * breaks, the queued sound is still heard to its end.
+ * Every chunk names its answer, and whoever speaks decides where an answer begins and ends (`Answer` in app-types.ts).
+ * Text and time come from the letters of the chunks, because the text of the service can arrive 1.2 s after the sound.
+ * Only an answer without letters takes that text. Only `speech:interruption` cuts an answer: when a turn ends or a
+ * connection breaks, the queued sound is still heard to its end, and the next answer waits behind it.
  */
 import { blankAudioTags } from '../audio/alignment-normalize';
 import type { TypedEventBus, Unsub } from '../app/events';
-import type { AppEvents, AudioChunkEvent } from '../app/app-types';
+import type { Answer, AppEvents, AudioChunkEvent } from '../app/app-types';
 
 /** The last words stay this long after they were heard. */
 const KEEP_SEC = 3;
 /** Speed of an answer without letters. */
 const CHARS_PER_SEC = 15;
 
-interface Answer {
+/** The caption of one answer. */
+interface Segment {
+  answer: Answer;
   /** The first chunk decides whether the letters or the text of the service are shown. */
   follows: 'letters' | 'text';
   startsAt: number;
-  /** End of the sound of the last chunk. */
+  /** End of the sound of the last chunk, or the moment of the cut. */
   soundEndsAt: number;
-  /** Only for `text`: it was taken. */
-  hasText: boolean;
-  /** The agent has lost the turn since the last chunk. */
-  lostTurn: boolean;
+  text: string;
+  /** For each UTF-16 unit of `text`: when it is heard, in seconds of the audio clock. */
+  begins: number[];
+  /** Units that have begun. */
+  begun: number;
+  lettersEndAt: number;
   isCut: boolean;
 }
 
 export class CaptionTimeline {
-  private answer: Answer | null = null;
-  private text = '';
-  /** For each UTF-16 unit of `text`: when it is heard, in seconds of the audio clock. */
-  private begins: number[] = [];
-  /** Units that have begun. */
-  private begun = 0;
-  private lettersEndAt = 0;
-  /** Text of the service that came before the first chunk of its answer. */
-  private waitingText = '';
-  private agentHasTurn = false;
+  /** The answer that is shown, and those whose sound is queued behind it. */
+  private segments: Segment[] = [];
   /** What the last event said. */
   private shown: AppEvents['caption:line'] = null;
   private readonly unsubs: Unsub[];
@@ -54,146 +51,141 @@ export class CaptionTimeline {
         this.addChunk(chunk);
         this.update();
       }),
-      events.on('transcript:agent', (text) => {
-        this.update();
-        this.takeText(text);
-        this.update();
-      }),
       events.on('speech:interruption', () => {
         this.update();
         this.cut();
       }),
       events.on('transcript:user', () => {
         this.update();
-        this.waitingText = '';
         this.forget();
       }),
-      events.on('voice:session', ({ phase, turn }) => {
+      events.on('voice:session', ({ phase }) => {
         this.update();
-        this.agentHasTurn = phase === 'live' && turn === 'agent';
-        if (this.answer && !this.agentHasTurn) this.answer.lostTurn = true;
-        if (phase !== 'mic-prompt') return;
-        this.waitingText = '';
-        this.forget();
+        if (phase === 'mic-prompt') this.forget();
       }),
     ];
   }
 
   /** Call once per frame. */
   public update(): void {
-    if (this.text === '') return;
+    let segment = this.segments[0];
+    if (!segment) return;
     const now = this.now();
-    while (this.begun < this.text.length && (this.begins[this.begun] ?? 0) <= now) this.begun++;
-    this.show();
-    if (now > this.lettersEndAt + KEEP_SEC) this.forget();
+    for (let next = this.segments[1]; next && now >= segment.soundEndsAt; next = this.segments[1]) {
+      // Its sound is over, so all of it was heard, also when a guessed speed is behind.
+      this.takeText(segment);
+      segment.begun = segment.text.length;
+      this.show(segment, now);
+      this.segments.shift();
+      this.hide();
+      segment = next;
+    }
+    this.takeText(segment);
+    while (segment.begun < segment.text.length && (segment.begins[segment.begun] ?? 0) <= now) segment.begun++;
+    this.show(segment, now);
+    if (now > Math.max(segment.lettersEndAt, segment.soundEndsAt) + KEEP_SEC) this.forget();
   }
 
   public dispose(): void {
     for (const unsub of this.unsubs.splice(0)) unsub();
   }
 
-  private addChunk({ alignment, startTime, bytes, sampleRate }: AudioChunkEvent): void {
+  private addChunk({ alignment, startTime, bytes, sampleRate, answer }: AudioChunkEvent): void {
     const hasLetters = alignment.source !== 'energy-fallback';
-    let { answer } = this;
-    if (!answer || this.isOver(answer)) {
-      this.forget();
-      answer = {
+    let segment = this.segments.at(-1);
+    if (!segment || !answer || segment.answer !== answer) {
+      segment = {
+        answer: answer ?? { text: '', isOver: true },
         follows: hasLetters ? 'letters' : 'text',
         startsAt: startTime,
         soundEndsAt: startTime,
-        hasText: false,
-        lostTurn: false,
+        text: '',
+        begins: [],
+        begun: 0,
+        lettersEndAt: startTime,
         isCut: false,
       };
-      this.answer = answer;
-      if (answer.follows === 'text' && this.waitingText !== '') this.spread(answer, this.waitingText);
-      this.waitingText = '';
+      this.segments.push(segment);
     }
-    if (answer.follows === 'letters' && hasLetters) {
-      // Sound of a new answer behind the old one, as after a reconnect: the service sends no blank between them.
-      if (answer.lostTurn) this.push(' ', startTime, startTime);
-      alignment.chars.forEach((char, i) => {
+    if (segment.follows === 'letters' && hasLetters) {
+      for (const [i, char] of alignment.chars.entries()) {
         const at = startTime + (alignment.char_start_times_ms[i] ?? 0) / 1000;
-        this.push(char, at, at + (alignment.char_durations_ms[i] ?? 0) / 1000);
-      });
+        push(segment, char, at, at + (alignment.char_durations_ms[i] ?? 0) / 1000);
+      }
     }
-    answer.lostTurn = false;
-    answer.soundEndsAt = startTime + bytes.length / 2 / sampleRate;
+    segment.soundEndsAt = startTime + bytes.length / 2 / sampleRate;
   }
 
-  /** The next chunk belongs to another answer. */
-  private isOver({ isCut, soundEndsAt, lostTurn }: Answer): boolean {
-    return isCut || (this.now() >= soundEndsAt && (!this.agentHasTurn || lostTurn));
-  }
-
-  private takeText(text: string): void {
-    const { answer } = this;
-    if (answer?.follows === 'text' && !answer.hasText && !answer.isCut) this.spread(answer, text);
-    else if (!answer || this.isOver(answer)) this.waitingText = text;
-  }
-
-  /** An even speed from the start of the first chunk. Stage directions such as "[laughs]" are not spoken. */
-  private spread(answer: Answer, text: string): void {
-    answer.hasText = true;
-    const spoken = blankAudioTags([...text])
+  /**
+   * An answer without letters takes its text as soon as it is there: an even speed from the start of the first chunk.
+   * Stage directions such as "[laughs]" are not spoken.
+   */
+  private takeText(segment: Segment): void {
+    const { answer, follows, startsAt } = segment;
+    if (follows !== 'text' || segment.text !== '' || segment.isCut || answer.text === '') return;
+    const spoken = blankAudioTags([...answer.text])
       .join('')
       .replace(/\s+/g, ' ')
       .trim();
-    [...spoken].forEach((char, i) => {
-      this.push(char, answer.startsAt + i / CHARS_PER_SEC, answer.startsAt + (i + 1) / CHARS_PER_SEC);
-    });
-  }
-
-  private push(char: string, at: number, end: number): void {
-    const isBlank = char.trim() === '';
-    if (isBlank && (this.text === '' || this.text.endsWith(' '))) return;
-    if (!isBlank) this.lettersEndAt = end;
-    this.text += isBlank ? ' ' : char;
-    while (this.begins.length < this.text.length) this.begins.push(at);
+    [...spoken].forEach((char, i) => push(segment, char, startsAt + i / CHARS_PER_SEC, startsAt + (i + 1) / CHARS_PER_SEC));
   }
 
   /** Only the words that were heard stay. */
   private cut(): void {
-    this.waitingText = '';
-    if (this.answer) this.answer.isCut = true;
-    const end = this.wordEnd();
+    const segment = this.segments[0];
+    if (!segment) return;
+    const end = wordEnd(segment);
     if (end === 0) {
-      this.clearText();
+      this.forget();
       return;
     }
-    this.text = this.text.slice(0, end);
-    this.begins.length = end;
-    this.begun = end;
-    this.lettersEndAt = Math.min(this.lettersEndAt, this.now());
-    this.show();
+    const now = this.now();
+    this.segments.length = 1; // nobody has heard anything of the answers behind it
+    segment.isCut = true;
+    segment.text = segment.text.slice(0, end);
+    segment.begins.length = end;
+    segment.begun = end;
+    segment.lettersEndAt = Math.min(segment.lettersEndAt, now);
+    segment.soundEndsAt = Math.min(segment.soundEndsAt, now);
+    this.show(segment, now);
   }
 
-  /** End of the last word that has begun. */
-  private wordEnd(): number {
-    let end = this.begun;
-    if (this.text[end - 1] === ' ') return end - 1;
-    while (end > 0 && end < this.text.length && this.text[end] !== ' ') end++;
-    return end;
-  }
-
-  private show(): void {
-    const spokenChars = this.wordEnd();
-    if (this.shown?.spokenChars === spokenChars && this.shown.text === this.text) return;
-    this.shown = { text: this.text, spokenChars };
+  private show(segment: Segment, now: number): void {
+    const { text, startsAt, answer, isCut } = segment;
+    if (text === '' && now < startsAt) return; // nothing to read and nothing to hear yet
+    const spokenChars = wordEnd(segment);
+    const isOpen = !answer.isOver && !isCut;
+    const { shown } = this;
+    if (shown?.spokenChars === spokenChars && shown.text === text && (shown.isOpen ?? false) === isOpen) return;
+    this.shown = isOpen ? { text, spokenChars, isOpen } : { text, spokenChars };
     this.events.emit('caption:line', this.shown);
   }
 
-  private forget(): void {
-    this.answer = null;
-    this.clearText();
-  }
-
-  private clearText(): void {
-    this.text = '';
-    this.begins = [];
-    this.begun = 0;
+  private hide(): void {
     if (this.shown === null) return;
     this.shown = null;
     this.events.emit('caption:line', null);
   }
+
+  private forget(): void {
+    this.segments = [];
+    this.hide();
+  }
+}
+
+/** Several blanks become one, and there is none at the start. */
+function push(segment: Segment, char: string, at: number, end: number): void {
+  const isBlank = char.trim() === '';
+  if (isBlank && (segment.text === '' || segment.text.endsWith(' '))) return;
+  if (!isBlank) segment.lettersEndAt = end;
+  segment.text += isBlank ? ' ' : char;
+  while (segment.begins.length < segment.text.length) segment.begins.push(at);
+}
+
+/** End of the last word that has begun. */
+function wordEnd({ text, begun }: Segment): number {
+  let end = begun;
+  if (text[end - 1] === ' ') return end - 1;
+  while (end > 0 && end < text.length && text[end] !== ' ') end++;
+  return end;
 }
