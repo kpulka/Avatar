@@ -80,7 +80,7 @@ export function enhanceAvatarMaterials(root: THREE.Object3D, renderer: THREE.Web
       }
 
       // 2. Eyeballs (we keep the original coloured iris and pupil texture from the GLB file!)
-      if (meshName.includes('eyeball') || (meshName.includes('eye') && !meshName.includes('lash'))) {
+      if (meshName.includes('eyeball') || (meshName.includes('eye') && !meshName.includes('lash') && !meshName.includes('brow'))) {
         const standard = mat as THREE.MeshStandardMaterial;
         const eyeMat = new THREE.MeshPhysicalMaterial(
           defined({

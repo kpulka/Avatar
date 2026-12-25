@@ -101,6 +101,14 @@ describe('Scene Lighting & Materials', () => {
       expect(mat.depthWrite).toBe(true);
     });
 
+    it('renders a mesh named "Eyebrows" as hair, not as a wet eyeball', () => {
+      const brows = meshWith('Eyebrows', new THREE.MeshStandardMaterial({ transparent: true }));
+      enhanceAvatarMaterials(brows, mockRenderer);
+      const mat = brows.material as THREE.MeshStandardMaterial;
+      expect(mat.userData.isEyeMaterial).toBeUndefined();
+      expect(mat.alphaToCoverage).toBe(true);
+    });
+
     it('keeps the GLB normal and roughness maps on the eyeball', () => {
       const normalMap = new THREE.Texture();
       const roughnessMap = new THREE.Texture();

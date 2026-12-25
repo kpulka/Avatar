@@ -6,7 +6,8 @@ import * as THREE from 'three';
  */
 export class EnvironmentManager {
   private readonly pmremGenerator: THREE.PMREMGenerator;
-  private currentEnvTexture: THREE.Texture | null = null;
+  /** Owns the environment texture. Disposing the texture alone would leave the frame buffer on the graphics card. */
+  private target: THREE.WebGLRenderTarget | null = null;
 
   constructor(renderer: THREE.WebGLRenderer) {
     this.pmremGenerator = new THREE.PMREMGenerator(renderer);
@@ -19,9 +20,7 @@ export class EnvironmentManager {
    * where RoomEnvironment gives flat, boxy reflections.
    */
   public setupSoftboxEnvironment(scene: THREE.Scene): THREE.Texture {
-    if (this.currentEnvTexture) {
-      this.currentEnvTexture.dispose();
-    }
+    this.target?.dispose();
 
     const env = new THREE.Scene();
     env.background = new THREE.Color(0x0b0b0d);
@@ -41,23 +40,21 @@ export class EnvironmentManager {
     panel(0.8, 1.2, 2, [-2.0, 1.4, 1.2]); // fill
     panel(2.0, 0.3, 4, [0.0, 3.0, -0.5]); // top strip (hair/forehead sheen)
 
-    const envRenderTarget = this.pmremGenerator.fromScene(env, 0.02);
+    this.target = this.pmremGenerator.fromScene(env, 0.02);
     env.traverse((o) => {
       const mesh = o as THREE.Mesh;
       mesh.geometry?.dispose();
       (mesh.material as THREE.Material | undefined)?.dispose?.();
     });
-    this.currentEnvTexture = envRenderTarget.texture;
 
-    scene.environment = this.currentEnvTexture;
+    scene.environment = this.target.texture;
     scene.environmentIntensity = 0.8;
-    return this.currentEnvTexture;
+    return this.target.texture;
   }
 
   public dispose(): void {
-    if (this.currentEnvTexture) {
-      this.currentEnvTexture.dispose();
-    }
+    this.target?.dispose();
+    this.target = null;
     this.pmremGenerator.dispose();
   }
 }

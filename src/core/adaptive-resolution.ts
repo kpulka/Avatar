@@ -26,7 +26,8 @@ export class AdaptiveResolution {
 
   static create(max: number): AdaptiveResolution {
     return new AdaptiveResolution({
-      min: 1,
+      // A browser zoom below 100 % gives a screen ratio below 1. The floor must not lie above it.
+      min: Math.min(1, max),
       max,
       step: 0.25,
       lowFps: 50,

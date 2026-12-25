@@ -1,7 +1,8 @@
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import * as THREE from 'three';
 import { disposeObject3D } from '../src/core/dispose';
 import { AppScene } from '../src/core/scene';
+import { EnvironmentManager } from '../src/scene/environment';
 import { SceneController, type SceneControllerDeps } from '../src/features/scene-controller';
 import { TypedEventBus } from '../src/app/events';
 import type { AppEvents } from '../src/app/app-types';
@@ -78,5 +79,36 @@ describe('AppScene.clearAvatar', () => {
     expect(geometryDispose).toHaveBeenCalledTimes(1);
     expect(environmentDispose).not.toHaveBeenCalled();
     expect(scene.avatarContainer.children).not.toContain(a.root);
+  });
+});
+
+describe('EnvironmentManager', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('frees the render target of the environment map when it is replaced and at the end', () => {
+    const made: Array<{ texture: THREE.Texture; dispose: ReturnType<typeof vi.fn> }> = [];
+    vi.spyOn(THREE.PMREMGenerator.prototype, 'compileEquirectangularShader').mockImplementation(() => undefined);
+    vi.spyOn(THREE.PMREMGenerator.prototype, 'dispose').mockImplementation(() => undefined);
+    vi.spyOn(THREE.PMREMGenerator.prototype, 'fromScene').mockImplementation(() => {
+      const target = new THREE.WebGLRenderTarget(1, 1);
+      const dispose = vi.fn();
+      target.addEventListener('dispose', dispose);
+      made.push({ texture: target.texture, dispose });
+      return target;
+    });
+    // The generator compiles a material in its constructor; nothing else of the renderer is used here.
+    const environment = new EnvironmentManager({ compile: vi.fn() } as unknown as THREE.WebGLRenderer);
+    const scene = new THREE.Scene();
+    const disposals = (): number[] => made.map((target) => target.dispose.mock.calls.length);
+
+    environment.setupSoftboxEnvironment(scene);
+    environment.setupSoftboxEnvironment(scene);
+    expect(disposals()).toEqual([1, 0]);
+    expect(scene.environment).toBe(made[1]?.texture);
+
+    environment.dispose();
+    expect(disposals()).toEqual([1, 1]);
   });
 });
