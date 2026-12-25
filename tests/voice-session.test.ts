@@ -17,7 +17,7 @@ const flush = async (): Promise<void> => {
 };
 
 /** A whole conversation without a network, a microphone or a sound card. */
-function call(options: { latencySec?: number; tools?: ClientTool[]; holdMic?: boolean } = {}) {
+function call(options: { latencySec?: number; tools?: ClientTool[]; holdMic?: boolean; onPhase?: (phase: string) => void } = {}) {
   const speech = speechFixture({ latencySec: options.latencySec });
   const connections: Array<{ events: VoiceBackendEvents; signal: AbortSignal }> = [];
   const backend = {
@@ -38,7 +38,10 @@ function call(options: { latencySec?: number; tools?: ClientTool[]; holdMic?: bo
         if (!options.holdMic) open();
       }),
     tools: options.tools ?? [],
-    onState: ({ phase, turn, muted }) => log.push(phase === 'live' ? `${turn}${muted ? ' muted' : ''}` : phase),
+    onState: ({ phase, turn, muted }) => {
+      log.push(phase === 'live' ? `${turn}${muted ? ' muted' : ''}` : phase);
+      options.onPhase?.(phase);
+    },
     onError: (code) => log.push(`error ${code}`),
     onText: (role, text) => log.push(`${role}: ${text}`),
   });
@@ -156,6 +159,28 @@ describe('VoiceSession: beginning and end', () => {
     c.mics[0]?.refuse(new Error('late'));
     await flush();
     expect(c.log).toEqual(['mic-prompt', 'off']);
+  });
+
+  it('stop() from inside the news "connecting" leaves no limit that could end the next call', async () => {
+    let stopNow = true;
+    const c: ReturnType<typeof call> = call({
+      holdMic: true,
+      onPhase: (phase) => {
+        if (phase !== 'connecting' || !stopNow) return;
+        stopNow = false;
+        c.session.stop();
+      },
+    });
+    void c.session.start();
+    await flush();
+    c.mics[0]?.open();
+    await flush();
+    expect(c.backend.connect).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+    void c.session.start();
+    await flush();
+    vi.advanceTimersByTime(60_000);
+    expect(c.session.getState().phase).toBe('mic-prompt');
   });
 
   it('no limit while the browser asks for the microphone', async () => {

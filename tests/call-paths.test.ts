@@ -71,7 +71,14 @@ class FakeWorklet {
     FakeWorklet.last = this;
   }
   speak(): void {
-    if (!this.mute.muted) this.port.onmessage?.({ data: { generation: this.mute.generation, chunk: new Int16Array(400) } });
+    this.begin()();
+  }
+  /** A chunk that is recorded now and reaches the page only when the returned function is called. */
+  begin(): () => void {
+    const { muted, generation } = this.mute;
+    return () => {
+      if (!muted) this.port.onmessage?.({ data: { generation, chunk: new Int16Array(400) } });
+    };
   }
 }
 
@@ -352,6 +359,26 @@ describe('a start that does not become a call', () => {
 });
 
 describe('a reconnect inside a call', () => {
+  it('sends nothing that was recorded without a connection, also not the chunk that was begun there', async () => {
+    const app = makeApp();
+    await app.click();
+    /** Records a chunk, lets the greeting arrive, delivers the chunk: what reached the agent? */
+    const sentAfterGreeting = (): number => {
+      const deliver = defined(FakeWorklet.last ?? undefined).begin();
+      last().greet();
+      const before = last().sent.length;
+      deliver();
+      return last().sent.length - before;
+    };
+    expect(sentAfterGreeting()).toBe(0);
+    expect(app.heard()).toBe(true);
+
+    last().drop(1006);
+    vi.advanceTimersByTime(1000);
+    expect(sentAfterGreeting()).toBe(0);
+    expect(app.heard()).toBe(true);
+  });
+
   it('replaces the connection, keeps microphone and mute, and starts the event ids again', async () => {
     const app = makeApp();
     await app.click();
