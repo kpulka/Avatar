@@ -1595,6 +1595,8 @@ dialog.settings-dialog::backdrop {
 @media (max-width: 900px) and (min-height: 481px), (max-width: 900px) and (orientation: portrait) {
   .user-layer:not(:has(.conn-error:not(.hidden))) .user-hero:not(.hero-alone) { top: auto; right: var(--space-4); bottom: var(--above-dock); }
   .user-layer:has(.state-chip:not([data-state='off'])) .user-hero:not(.hero-alone) { top: auto; bottom: calc(var(--above-dock) + var(--chip-height) + var(--space-2)); }
+  /* The card at the top beside a banner is kept short. */
+  .user-layer:has(.conn-error:not(.hidden)) .user-hero:not(.hero-alone) .hero-more { display: none; }
   /* The last caption of the demo or of a call stays a few seconds, in the same place. The card comes back after it. */
   .user-layer:has(.user-captions:not(.hidden)) .user-hero { visibility: hidden; }
 }
