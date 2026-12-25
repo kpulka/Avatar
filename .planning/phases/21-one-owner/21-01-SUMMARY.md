@@ -4,7 +4,7 @@ plan: 01
 status: complete
 type: execute
 requirements: [OWN-01, OWN-02, OWN-03, OWN-04]
-commits: 2
+commits: 3
 plan_head_before: 4957651
 plan_head_after: c6e1fd9
 created: "2026-12-25"
@@ -59,7 +59,7 @@ Red first: before the code, the new cases of `layering` ("expected [ 'audio/spee
 | Probes | 17 of 17: the four of the plan and the 13 that passed after wave 1 |
 | `scripts/smoke/run.mjs` | as expected; `demo-is-not-a-call` is still the one known failure |
 | Visual lock against `w1` | identical, 10 frames |
-| Interface lock against `w1` | **the tool reports 1 of 36 states different, in every run, and exits 1.** In `settings-wide-dark` the dialog is not open on side A. It is the first click of the run, and it is missed for either build: with the order swapped the dialog is missing in this build instead of `w1`. The pictures of the dialog from the second position are byte-identical for both builds. The other 35 states are identical |
+| Interface lock against `w1` | **the tool reports 1 of 36 states different, in every run, and exits 1.** In `settings-wide-dark` the dialog is not open on side A. It is the first click of the run, and it is missed for either build: with the order swapped the dialog is missing in this build instead of `w1`. `w1` against itself gives the same report. The pictures of the dialog from the second position are byte-identical for both builds. The other 35 states are identical |
 | First click on "Sample speech (EN)" with `?studio=1`, normal autoplay rules, Chrome | context `suspended` before, `running` after, sound measured at the output |
 | `rg` for `playChunk(`, `hardStop(`, `animation-router`, `audio/a2f-backend` | only `audio-engine.ts` and `speech-output.ts`; nothing |
 
