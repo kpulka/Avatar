@@ -52,6 +52,12 @@ describe('responsive layout (15-07, static CSS)', () => {
     expect(CSS_NO_COMMENTS).toMatch(/\.user-captions\s*\{[^}]*bottom:\s*calc\(/);
   });
 
+  it('the text of the first screen has a place of its own on phones, also on their side', () => {
+    for (const condition of ['max-width: 900px), (max-height: 480px', 'max-height: 480px) and (orientation: landscape']) {
+      expect(mediaBlock(condition), condition).toMatch(/\.user-hero\s*\{[^}]*top:/);
+    }
+  });
+
   it('introduces no !important inside the guard queries', () => {
     for (const width of ['1440px', '1280px', '1152px']) {
       expect(mediaBlock(`max-width: ${width}`), width).not.toContain('!important');

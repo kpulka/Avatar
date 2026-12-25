@@ -3,7 +3,7 @@
  */
 import { vi } from 'vitest';
 import { TypedEventBus } from '../../src/app/events';
-import { AppEvents, AppServices } from '../../src/app/app-types';
+import { AppEvents, AppServices, type AvatarLoadedEvent } from '../../src/app/app-types';
 import type { SessionState } from '../../src/types/voice';
 import { SettingsStore } from '../../src/app/store/settings-store';
 import { PanelContext, PanelUi } from '../../src/ui/studio/panel-registry';
@@ -37,6 +37,15 @@ export interface UiFixture {
 
 /** A state of the conversation; what is not named is as in a running call. */
 export const session = (state: Partial<SessionState> = {}): SessionState => ({ phase: 'live', turn: 'user', muted: false, ...state });
+
+/** What the scene reports when the avatar stands there; the user layer reads nothing of it. */
+export const avatarLoaded = (): AvatarLoadedEvent => ({
+  root: {} as AvatarLoadedEvent['root'],
+  faceDriver: {} as AvatarLoadedEvent['faceDriver'],
+  speechMeshes: 4,
+  shapesCount: 51,
+  name: 'Test avatar',
+});
 
 export interface FixtureOptions {
   canCompare?: boolean;

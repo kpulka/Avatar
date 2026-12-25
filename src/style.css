@@ -2,7 +2,7 @@
    TABLE OF CONTENTS
    0. Tokens (design tokens, dark default + light theme token swap)
    1. Reset & base
-   2. User layer (brand, state chip, dock, captions, settings button)
+   2. User layer (brand, first screen, state chip, dock, captions, settings button)
    3. Studio layer (shell, tabs, drawers, presentation mode)
    4. Panels (animation, visemes, inspector, scene, session, compare, telemetry)
    5. Primitives (buttons, forms, dialog, toast, loader, overlay)
@@ -90,9 +90,10 @@
   --danger-glow-hi: rgba(220, 38, 38, 0.8);
   --focus-ring: #38bdf8;
 
-  /* Typography (roles: display 28, heading 18, body 14, label 12; 12px is the floor) */
+  /* Typography (roles: hero 32, display 28, heading 18, body 14, label 12; 12px is the floor) */
   --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, monospace;
+  --text-hero: 32px;
   --text-display: 28px;
   --text-heading: 18px;
   --text-body: 14px;
@@ -226,6 +227,11 @@ body, html {
   display: block;
 }
 
+/* Until the avatar stands there, the stage is empty: the plain page is better than a pedestal without a person. */
+body:not(.avatar-ready) #avatar-canvas {
+  visibility: hidden;
+}
+
 :focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
@@ -243,6 +249,7 @@ body, html {
 .transcript-box,
 .user-dock,
 .user-status,
+.user-hero,
 .state-chip,
 .btn-exit-presentation {
   background: var(--glass-bg);
@@ -286,6 +293,38 @@ body, html {
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-pill);
   z-index: var(--z-dock);
+}
+
+/* First screen (welcome.ts): left of the face. The width leaves the face free at every window size. */
+.user-hero {
+  position: fixed;
+  left: var(--space-8);
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: var(--z-captions);
+  width: min(380px, calc(50vw - 10vh - 56px));
+  padding: var(--space-5);
+  border-radius: var(--radius-lg);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.user-hero h1 {
+  font-size: var(--text-hero);
+  line-height: 1.15;
+  font-weight: var(--fw-semibold);
+  color: var(--text-primary);
+}
+
+.user-hero p {
+  font-size: var(--text-body);
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.user-hero .hero-notice {
+  font-size: var(--text-label);
 }
 
 /* Whose turn it is (state-chip.ts) */
@@ -365,7 +404,8 @@ body, html {
 }
 
 /* The avatar could not be loaded: nobody to talk to, the loader says so and offers another try. */
-body.avatar-missing .user-dock {
+body.avatar-missing .user-dock,
+body.avatar-missing .user-hero {
   display: none;
 }
 
@@ -876,7 +916,7 @@ body[data-mode="user"] .studio-shell {
   font-size: var(--text-label);
   font-weight: var(--fw-semibold);
   cursor: pointer;
-  opacity: 0.35;
+  opacity: 0.7;
   transition: opacity 0.2s ease, color var(--motion-fast) ease, background-color var(--motion-fast) ease,
     transform var(--motion-fast) ease;
 }
@@ -887,18 +927,15 @@ body[data-mode="user"] .studio-shell {
   transform: translateY(-1px);
 }
 
+/* Gone for eyes, mouse, keyboard and screen readers. Captions and the error banner stay. */
 body.presentation-mode .side-drawer,
-body.presentation-mode .user-layer,
-body.presentation-mode .user-dock,
+body.presentation-mode .studio-left-toggles,
 body.presentation-mode .user-status,
+body.presentation-mode .user-hero,
+body.presentation-mode .state-chip,
+body.presentation-mode .user-dock,
 body.presentation-mode .user-settings-btn {
-  opacity: 0 !important;
-  pointer-events: none !important;
-  transition: opacity 0.3s ease, transform 0.3s ease;
-}
-
-body.presentation-mode .side-drawer {
-  transform: translateY(-20px) !important;
+  visibility: hidden;
 }
 
 body.presentation-mode .btn-exit-presentation {
@@ -1361,12 +1398,14 @@ dialog.settings-dialog::backdrop {
   border-left-color: var(--success);
 }
 
-/* Loader (pill above the dock; top-center keeps it clear of the dock) */
+/* Loader: where the avatar will stand, above the dock */
 .loader-overlay {
   position: fixed;
-  top: var(--space-4);
+  top: 72%;
   left: 50%;
-  transform: translateX(-50%);
+  transform: translate(-50%, -50%);
+  width: max-content; /* otherwise "left: 50%" leaves it only half of a phone */
+  max-width: calc(100vw - 32px);
   background: var(--glass-bg);
   border: 1px solid var(--glass-border);
   border-radius: var(--radius-pill);
@@ -1465,7 +1504,7 @@ dialog.settings-dialog::backdrop {
 
 /* ===== 7. RESPONSIVE ===== */
 /* Desktop-first. Supported minimum: 1152x648. Tiers verified: 1920x1080, 1440x900, 1280x720, 1152x648.
-   Below that the page stays usable down to a phone, also in landscape (last two queries).
+   Below that the page stays usable down to a phone, also in landscape (last three queries).
    Invariants at every tier: dock, state, captions and messages cover neither each other nor the face,
    drawers are never clipped, every control stays operable (nothing is removed from the a11y tree). */
 @media (max-width: 1440px) {
@@ -1486,13 +1525,23 @@ dialog.settings-dialog::backdrop {
 @media (max-width: 900px), (max-height: 480px) and (orientation: landscape) {
   .chip-hint, .brand-title { display: none; }
   .user-status { padding: 0; border: 0; background: none; box-shadow: none; backdrop-filter: none; }
+  .user-hero { top: var(--space-4); left: var(--space-4); right: calc(var(--space-6) + 46px); width: auto; transform: none; padding: var(--space-3); gap: var(--space-1); }
+  .user-hero h1 { font-size: var(--text-heading); line-height: 1.25; }
   .conn-error { top: 56%; left: var(--space-4); right: var(--space-4); transform: none; max-width: none; flex-wrap: wrap; }
   .toast-stack { top: 72px; bottom: auto; left: var(--space-4); right: var(--space-4); max-width: none; }
+}
+
+/* A low, narrow window has no room for the sentence between title and notice. Without any button it says what to do. */
+@media (max-width: 900px) and (max-height: 700px) {
+  .user-hero:not(.hero-alone) .hero-more { display: none; }
+  .user-hero.hero-alone { top: auto; bottom: var(--space-4); }
 }
 
 /* A phone on its side: messages left of the face, controls right of it */
 @media (max-height: 480px) and (orientation: landscape) {
   .user-dock { left: auto; right: var(--space-4); bottom: var(--space-4); transform: none; }
+  .user-hero { top: var(--space-4); right: auto; width: calc(50vw - 10vh - 32px); }
+  .user-hero:not(.hero-alone) .hero-more { display: none; }
   .state-chip { left: auto; right: var(--space-4); bottom: calc(var(--space-4) + var(--dock-height) + var(--space-2)); transform: none; }
   .user-captions { left: var(--space-4); bottom: var(--space-4); transform: none; width: calc(50vw - 10vh - 32px); max-width: 320px; }
   .conn-error { top: auto; bottom: var(--space-4); right: auto; width: calc(50vw - 10vh - 32px); }

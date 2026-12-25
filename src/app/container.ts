@@ -41,6 +41,7 @@ import { createLoader } from '../ui/shared/loader';
 import { createModal } from '../ui/shared/modal';
 import { el } from '../ui/shared/dom';
 import { icon } from '../ui/shared/icons';
+import { placeFocus } from '../ui/shared/focus';
 import { PanelContext, PanelRegistry, PanelUi } from '../ui/studio/panel-registry';
 import { createStudioShell, StudioShell } from '../ui/studio/studio-shell';
 import { createAnimationPanel } from '../ui/studio/panels/animation-panel';
@@ -53,6 +54,7 @@ import { createComparePanel } from '../ui/studio/panels/compare-panel';
 import { createConversationDock } from '../ui/user/conversation-dock';
 import { createStatusPill } from '../ui/user/status-pill';
 import { createStateChip } from '../ui/user/state-chip';
+import { createWelcome } from '../ui/user/welcome';
 import { createCaptions } from '../ui/user/captions';
 import { createUserSettings } from '../ui/user/user-settings';
 
@@ -66,6 +68,9 @@ export interface AppHandle {
 }
 
 export function createApp(canvas: HTMLCanvasElement): AppHandle {
+  canvas.setAttribute('role', 'img');
+  canvas.setAttribute('aria-label', t('canvas.label'));
+
   // ---- Core 3D + lighting/environment (docs/5)
   const renderer = new AppRenderer({ canvas });
   const camera = new AppCamera(canvas);
@@ -119,13 +124,17 @@ export function createApp(canvas: HTMLCanvasElement): AppHandle {
     avatarReady = true;
     loaderUi.hide();
     document.body.classList.remove('avatar-missing');
+    document.body.classList.add('avatar-ready'); // until then the style sheet hides the empty stage
     if (hostToldReady) return;
     hostToldReady = true;
     embedBridge.notifyReady();
   });
   const unsubAvatarProgress = events.on('avatar:progress', ({ fraction }) => {
     if (avatarReady) return;
-    loaderUi.show(fraction === null ? t('loader.avatar') : t('loader.avatarProgress', { percent: Math.round(fraction * 100) }));
+    if (fraction === null) loaderUi.show(t('loader.avatar'));
+    // The file is here, but preparing it takes a few seconds more: "100%" would look like a page that hangs.
+    else if (fraction >= 1) loaderUi.show(t('loader.avatarPreparing'));
+    else loaderUi.show(t('loader.avatarProgress', { percent: Math.round(fraction * 100) }));
   });
   // S1: the loader stays as an error with "Try again". The class takes the dock away: nobody talks to an empty stage.
   const unsubAvatarError = events.on('avatar:error', () => {
@@ -268,6 +277,7 @@ export function createApp(canvas: HTMLCanvasElement): AppHandle {
   const userHost = el('div', { className: 'user-layer' });
   hostRoot.append(userHost);
   registry.register(createStatusPill());
+  registry.register(createWelcome());
   registry.register(createStateChip());
   registry.register(createConversationDock());
   registry.register(createCaptions());
@@ -303,7 +313,7 @@ export function createApp(canvas: HTMLCanvasElement): AppHandle {
   };
   window.addEventListener('resize', onResize);
 
-  // ---- Presentation mode (H/Esc) — a single global keyboard handler in src/app
+  // ---- Presentation mode (H enters and leaves, Esc only leaves) — a single global keyboard handler in src/app
   const exitPresentation = el(
     'button',
     {
@@ -315,21 +325,30 @@ export function createApp(canvas: HTMLCanvasElement): AppHandle {
   );
   hostRoot.append(exitPresentation);
   let presentation = false;
+  /** The control that had the focus when the mode began. */
+  let focusBefore: Element | null = null;
   const setPresentation = (value: boolean): void => {
+    const focused = document.activeElement === document.body ? null : document.activeElement; // before anything is hidden
     presentation = value;
     document.body.classList.toggle('presentation-mode', value);
     exitPresentation.classList.toggle('hidden', !value);
+    if (value) {
+      focusBefore = focused;
+      if (focused) placeFocus(focused);
+    } else if (focusBefore || focused === exitPresentation) {
+      placeFocus(focusBefore);
+      focusBefore = null;
+    }
   };
   exitPresentation.addEventListener('click', () => setPresentation(false));
 
   const onKeydown = (event: KeyboardEvent): void => {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     if (isEditableTarget(event.target)) return;
-    // A11: Esc belongs to an open dialog (native close) — it must not also flip presentation mode.
+    // A11: Esc belongs to an open dialog (native close) — it must not also end the presentation mode.
     if (document.querySelector('dialog[open]')) return;
-    if (event.key === 'Escape' || event.key === 'h' || event.key === 'H') {
-      setPresentation(!presentation);
-    }
+    if (event.key === 'h' || event.key === 'H') setPresentation(!presentation);
+    else if (event.key === 'Escape' && presentation) setPresentation(false);
   };
   window.addEventListener('keydown', onKeydown);
 
@@ -395,6 +414,7 @@ export function createApp(canvas: HTMLCanvasElement): AppHandle {
       unsubStore();
       unsubMic();
       unsubAvatarLoaded();
+      document.body.classList.remove('avatar-ready');
       unsubAvatarProgress();
       unsubAvatarError();
       unsubUiModeShortcut();

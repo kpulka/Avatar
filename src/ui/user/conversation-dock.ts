@@ -6,6 +6,7 @@ import { PanelContext, PanelDefinition, PanelHandle } from '../studio/panel-regi
 import { el } from '../shared/dom';
 import { placeFocus } from '../shared/focus';
 import { icon, IconName } from '../shared/icons';
+import { AI_NOTICE_ID } from './welcome';
 import { t } from '../../app/copy';
 import type { AppEvents } from '../../app/app-types';
 
@@ -32,6 +33,12 @@ function show(button: HTMLButtonElement, view: ButtonView): void {
   button.title = view.name;
 }
 
+/** Tells a screen reader, before the click, that the visitor meets an AI. Only for a button that begins something. */
+function describeByNotice(button: HTMLButtonElement, begins: boolean): void {
+  if (begins) button.setAttribute('aria-describedby', AI_NOTICE_ID);
+  else button.removeAttribute('aria-describedby');
+}
+
 export function createConversationDock(): PanelDefinition {
   return {
     id: 'conversation-dock',
@@ -47,6 +54,8 @@ export function createConversationDock(): PanelDefinition {
       let demoState: AppEvents['demo:state'] | null = null;
       /** The demo was started once: from then on the conversation is the next step. */
       let demoTried = false;
+      /** Before that nobody is there who could speak. */
+      let hasAvatar = false;
       const isDemoActive = (): boolean => demoState === 'loading' || demoState === 'playing';
 
       const demo = dockButton('btn-demo', (event) => {
@@ -96,6 +105,9 @@ export function createConversationDock(): PanelDefinition {
             : { icon: 'play', label: t('dock.demo'), name: t('dock.demoAria') }
         );
 
+        describeByNotice(demo, !isDemoActive());
+        demo.disabled = !hasAvatar;
+
         call.classList.toggle('active', !isOff);
         call.classList.toggle('is-primary', isOff && !isDemoMain);
         call.classList.toggle('btn-subtle', isOff && isDemoMain);
@@ -106,6 +118,8 @@ export function createConversationDock(): PanelDefinition {
             ? { icon: 'phone', label: t('dock.start'), name: t('dock.start') }
             : { icon: 'phoneOff', label: t('dock.end'), name: t('dock.endAria') }
         );
+        describeByNotice(call, isOff);
+        call.disabled = !hasAvatar;
 
         mute.classList.toggle('hidden', !isRunning);
         show(
@@ -135,6 +149,10 @@ export function createConversationDock(): PanelDefinition {
         }),
         events.on('demo:state', (state) => {
           demoState = state;
+          render();
+        }),
+        events.on('avatar:loaded', () => {
+          hasAvatar = true;
           render();
         }),
         store.subscribe(render), // the agent id can come and go in the settings

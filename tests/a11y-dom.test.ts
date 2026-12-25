@@ -5,6 +5,7 @@ import { createStudioShell } from '../src/ui/studio/studio-shell';
 import { createCaptions } from '../src/ui/user/captions';
 import { createStateChip } from '../src/ui/user/state-chip';
 import { createConversationDock } from '../src/ui/user/conversation-dock';
+import { createWelcome } from '../src/ui/user/welcome';
 import { createUserSettings } from '../src/ui/user/user-settings';
 import { createComparePanel } from '../src/ui/studio/panels/compare-panel';
 import { createScenePanel } from '../src/ui/studio/panels/scene-panel';
@@ -12,7 +13,7 @@ import { createSessionPanel } from '../src/ui/studio/panels/session-panel';
 import { createA2fPanel } from '../src/ui/studio/panels/a2f-panel';
 import { createAnimationPanel } from '../src/ui/studio/panels/animation-panel';
 import { ICON_NAMES, icon } from '../src/ui/shared/icons';
-import { createUiFixture, UiFixture, session } from './helpers/ui-fixtures';
+import { avatarLoaded, createUiFixture, UiFixture, session } from './helpers/ui-fixtures';
 import { defined } from './helpers/defined';
 
 function dummyPanel(id: string): PanelDefinition {
@@ -246,6 +247,26 @@ describe('SVG icons', () => {
         expect(button.getAttribute('aria-label')).toMatch(new RegExp(`^${button.querySelector('.btn-label')?.textContent}`));
       }
     }
+  });
+
+  it('both start buttons are described by the notice that this is an AI, which stands before them; "End" and "Stop demo" are not', () => {
+    const { ctx, events, host } = createUiFixture();
+    createWelcome().mount(ctx);
+    createConversationDock().mount(ctx);
+    events.emit('avatar:loaded', avatarLoaded());
+    events.emit('demo:state', 'off');
+    const dock = host.querySelector('.user-dock') as HTMLElement;
+    const describedBy = (name: string): string | null => dock.querySelector(name)?.getAttribute('aria-describedby') ?? null;
+    for (const name of ['.btn-call', '.btn-demo']) {
+      const notice = document.getElementById(describedBy(name) ?? '');
+      expect(notice?.textContent, name).toMatch(/\bAI\b/);
+      expect(notice?.compareDocumentPosition(dock)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    }
+    events.emit('demo:state', 'playing');
+    expect([describedBy('.btn-call'), describedBy('.btn-demo')]).toEqual(['ai-notice', null]);
+    events.emit('demo:state', 'off');
+    events.emit('voice:session', session());
+    expect(describedBy('.btn-call')).toBeNull();
   });
 
   it('settings gear is an svg icon button with an accessible name', () => {

@@ -3,20 +3,30 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Avatar 3D — Real-time Conversational WebGL</title>
+    <title>Talk to a 3D avatar in your browser</title>
+    <meta
+      name="description"
+      content="A 3D AI avatar you can talk to in the browser: live voice, matching lips, and you can interrupt it."
+    />
+    <meta property="og:title" content="Talk to a 3D avatar in your browser" />
+    <meta
+      property="og:description"
+      content="A 3D AI avatar you can talk to in the browser: live voice, matching lips, and you can interrupt it."
+    />
+    <meta property="og:type" content="website" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
-    <div id="app">
+    <main id="app">
       <canvas id="avatar-canvas"></canvas>
 
       <!-- WebGL fallback overlay: empty mount, the card is rendered by src/ui/webgl-fallback.ts -->
       <div id="webgl-fallback" class="overlay hidden"></div>
 
-      <!-- UI root: user layer (dock/status/captions/segment/settings), studio shell, shared (toast/loader/modal) -->
+      <!-- UI root: user layer (first screen/state/dock/captions/settings), studio shell, shared (toast/loader/modal) -->
       <div id="ui-root"></div>
-    </div>
+    </main>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
