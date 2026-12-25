@@ -31,7 +31,7 @@ This document explains how the code is put together, the rules that keep it that
 
 The server does the AI; the client does the timing. Everything that matters for lip-sync is a scheduling problem, so the client keeps one time axis: audio is scheduled gaplessly on the `AudioContext` timeline (`src/audio/audio-engine.ts#AudioEngine.playChunk`), and `FaceController` reads that timeline through an audible clock that compensates the output latency (`src/audio/audible-clock.ts#getAudibleTime`). That shared axis is what keeps the mouth on the voice without drift.
 
-The microphone path is the reverse direction: an audio worklet (`src/audio/mic-worklet.ts`) filters the microphone and cuts it into chunks of 25 ms at 16 kHz, `src/audio/mic-capture.ts#MicCapture` turns them into base64, and `RawWssClient` sends them as `user_audio_chunk` messages (`src/audio/raw-wss-client.ts#RawWssClient.sendUserAudio`). The raw socket is a deliberate choice over the vendor SDK: the SDK plays audio itself, so there would be no shared time axis (reasoning in `docs/2-elevenlabs-wss-integration.md`).
+The microphone path is the reverse direction: an audio worklet (`src/audio/mic-worklet.ts`) filters the microphone and cuts it into chunks of 25 ms at 16 kHz, `src/audio/mic-capture.ts#MicCapture` turns them into base64, and `RawWssClient` sends them as `user_audio_chunk` messages (`src/audio/raw-wss-client.ts#RawWssClient.sendUserAudio`). A mute reaches the worklet (`src/audio/mic-capture.ts#MicCapture.setMuted`): while muted it records nothing, and `MicCapture` drops chunks that were cut before the latest change. The raw socket is a deliberate choice over the vendor SDK: the SDK plays audio itself, so there would be no shared time axis (reasoning in `docs/2-elevenlabs-wss-integration.md`).
 
 ## 2. Layers and the rules between them
 
@@ -100,7 +100,7 @@ It returns an `src/app/container.ts#AppHandle` with the services, the store and 
 
 **Settings.** The stored entry holds only values that differ from the defaults, and values of locked keys (`src/app/store/settings-schema.ts#changedSettings`). An import reloads the page (`src/app/store/settings-store.ts#SettingsStore.importProfile`). A locked `uiMode` keeps visitors in the user layer; only the address `?studio=1` opens the Studio then (`src/app/ui-mode.ts#createUiMode`).
 
-**Known gaps (not covered by that guarantee).** These stay after `dispose()`: the element `.user-layer`, the exit button of the presentation mode, the orbit controls (`src/core/camera.ts#AppCamera.controls`) with their listeners on the canvas, and the loaded avatar in memory. All of them are harmless for a page that lives as long as its tab.
+**Known gaps (not covered by that guarantee).** These stay after `dispose()`: the element `.user-layer`, the exit button of the presentation mode and the orbit controls (`src/core/camera.ts#AppCamera.controls`) with their listeners on the canvas. All of them are harmless for a page that lives as long as its tab.
 
 ## 4. Communication: events up, commands down
 

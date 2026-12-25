@@ -54,6 +54,10 @@ export class RawWssClient {
     this.reconnectAttempts = 0;
     this.lastSocketError = null;
     this.clearReconnectTimer();
+    // Without this a socket of the call before would stay open unseen.
+    const old = this.ws;
+    this.ws = null;
+    old?.close(1000, 'Replaced by a new connection');
     this.open();
   }
 
@@ -80,11 +84,17 @@ export class RawWssClient {
 
     socket.onmessage = (event: MessageEvent) => {
       if (this.ws !== socket) return;
+      let msg: ServerToClientMsg;
       try {
-        const msg = JSON.parse(event.data as string) as ServerToClientMsg;
-        this.handleServerMessage(msg);
+        msg = JSON.parse(event.data as string) as ServerToClientMsg;
       } catch (err) {
         console.warn('[RawWssClient] Message parsing error:', err);
+        return;
+      }
+      try {
+        this.handleServerMessage(msg);
+      } catch (err) {
+        console.error('[RawWssClient] A message handler failed:', err);
       }
     };
 
@@ -245,7 +255,6 @@ export class RawWssClient {
       );
       return;
     }
-    this.setState('reconnecting');
     this.reconnectAttempts++;
 
     // Exponential backoff: 1s, 2s, 4s, 8s, max 16s
@@ -254,8 +263,10 @@ export class RawWssClient {
 
     this.reconnectTimer = window.setTimeout(() => {
       this.reconnectTimer = null;
-      this.open();
+      if (!this.intentionalClose) this.open();
     }, delay);
+    // Reported after the timer is set, so that a disconnect() from inside the report cancels it.
+    this.setState('reconnecting');
   }
 
   private handleSocketFailure(err: Error): void {

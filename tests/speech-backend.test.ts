@@ -7,6 +7,7 @@ const captured = vi.hoisted(() => ({
   sendUserAudio: vi.fn(),
   micStart: vi.fn<(onChunk: (base64Chunk: string) => void) => Promise<void> | void>(),
   micStop: vi.fn(),
+  micSetMuted: vi.fn(),
 }));
 vi.mock('../src/audio/raw-wss-client', () => ({
   RawWssClient: class {
@@ -23,6 +24,7 @@ vi.mock('../src/audio/mic-capture', () => ({
     start = captured.micStart;
     stop = captured.micStop;
     setDeviceId = vi.fn();
+    setMuted = captured.micSetMuted;
   },
 }));
 
@@ -418,6 +420,26 @@ describe('mute', () => {
     await started;
     speak();
     expect(captured.sendUserAudio).toHaveBeenCalledTimes(2);
+  });
+
+  it('tells the microphone, also when the mute is set before the microphone is started', async () => {
+    const { backend, engine } = makeBackend();
+    captured.micSetMuted.mockClear();
+    captured.micStart.mockClear();
+    let unlocked = (): void => undefined;
+    engine.unlock.mockImplementationOnce(() => new Promise<void>((done) => (unlocked = done)));
+    const started = backend.start();
+    backend.setMuted(true);
+    captured.micSetMuted.mockClear();
+    unlocked();
+    await started;
+    // after start(), which begins unmuted
+    expect(captured.micSetMuted.mock.calls).toEqual([[true]]);
+    expect(defined(captured.micSetMuted.mock.invocationCallOrder[0])).toBeGreaterThan(
+      defined(captured.micStart.mock.invocationCallOrder[0])
+    );
+    backend.setMuted(false);
+    expect(captured.micSetMuted).toHaveBeenLastCalledWith(false);
   });
 
   it('a reconnect inside a call keeps the mute', async () => {

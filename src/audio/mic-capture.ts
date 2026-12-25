@@ -1,3 +1,4 @@
+import type { MicChunk, MuteState } from './mic-worklet';
 import workletUrl from './mic-worklet?worker&url';
 import { int16ToBase64 } from './pcm-resampler';
 
@@ -35,6 +36,9 @@ export class MicCapture {
   /** Number of the latest start() or stop(). A start() that finds another number after a wait has been overtaken. */
   private run = 0;
   private failedLoads = 0;
+  private mute: MuteState = { muted: false, generation: 0 };
+  /** The port of the running worklet. */
+  private port: MessagePort | null = null;
 
   constructor(existingCtx?: AudioContext) {
     if (existingCtx) {
@@ -78,11 +82,23 @@ export class MicCapture {
     return this.audioCtx;
   }
 
+  /** While muted the worklet records nothing. The mute stays when a lost microphone is replaced. */
+  public setMuted(muted: boolean): void {
+    this.mute = { muted, generation: this.mute.generation + 1 };
+    this.port?.postMessage(this.mute);
+  }
+
   /**
-   * Opens the microphone. A start that stop() or a newer start() overtakes ends without an error and gives back what
+   * Opens the microphone, unmuted. A start that stop() or a newer start() overtakes ends without an error and gives back what
    * it has opened; so does a start that fails.
    */
   public async start(onChunk: (base64Chunk: string) => void): Promise<void> {
+    if (this.undo) return;
+    this.mute = { ...this.mute, muted: false }; // the number goes on, so a new worklet is told it
+    await this.open(onChunk);
+  }
+
+  private async open(onChunk: (base64Chunk: string) => void): Promise<void> {
     if (this.undo) return;
     const run = ++this.run;
     const undo: Array<() => void> = [];
@@ -103,6 +119,7 @@ export class MicCapture {
         numberOfOutputs: 1,
         channelCount: 1,
         channelCountMode: 'explicit',
+        processorOptions: this.mute,
       });
       undo.push(() => {
         node.port.onmessage = null;
@@ -114,7 +131,10 @@ export class MicCapture {
       silent.gain.value = 0;
       undo.push(() => silent.disconnect());
 
-      node.port.onmessage = (event: MessageEvent<Int16Array>) => onChunk(int16ToBase64(event.data));
+      node.port.onmessage = (event: MessageEvent<MicChunk>) => {
+        // A chunk of another time can still be on its way, or wait in the queue of a busy page.
+        if (event.data.generation === this.mute.generation) onChunk(int16ToBase64(event.data.chunk));
+      };
       source.connect(node);
       node.connect(silent);
       silent.connect(ctx.destination);
@@ -130,6 +150,7 @@ export class MicCapture {
         this.onLost(new Error('The microphone processor stopped.')); // no new start: the same code would fail again
       };
       this.undo = undo;
+      this.port = node.port;
       console.debug(`[MicCapture] Microphone active, ${ctx.sampleRate} Hz`);
     } catch (error) {
       if (run === this.run) throw error;
@@ -143,6 +164,7 @@ export class MicCapture {
     if (!this.undo) return;
     const undo = this.undo;
     this.undo = null;
+    this.port = null;
     giveBack(undo);
     console.debug('[MicCapture] Microphone stopped.');
   }
@@ -178,7 +200,7 @@ export class MicCapture {
   private async recover(onChunk: (base64Chunk: string) => void): Promise<void> {
     this.stop();
     try {
-      await this.start(onChunk);
+      await this.open(onChunk);
     } catch (error) {
       this.onLost(error);
     }

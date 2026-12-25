@@ -47,6 +47,7 @@ vi.mock('../src/core/scene', () => ({
     instance = { add: vi.fn() };
     avatarContainer = { add: vi.fn() };
     setAvatar = vi.fn();
+    clearAvatar = vi.fn();
     setPedestal = vi.fn();
     setBackgroundColor = vi.fn();
     setGradientBackground = vi.fn();
@@ -308,6 +309,30 @@ describe('createApp (container smoke, jsdom)', () => {
       app.dispose();
     } finally {
       delete (globalThis as { __failAvatarLoad?: boolean }).__failAvatarLoad;
+    }
+  });
+
+  it('a broken file does not take "Try again" away while the avatar is missing', async () => {
+    const flags = globalThis as { __failAvatarLoad?: boolean };
+    flags.__failAvatarLoad = true;
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      const app = createApp(setupDom());
+      app.start();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      app.shell.openTab('scene');
+      const input = defined(document.querySelector<HTMLInputElement>('.panel-scene input[type="file"]') ?? undefined);
+      Object.defineProperty(input, 'files', { configurable: true, value: [new File([], 'broken.glb')] });
+      input.dispatchEvent(new Event('change'));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      const loader = document.querySelector('.loader-overlay') as HTMLElement;
+      expect(loader.classList.contains('hidden')).toBe(false);
+      expect(loader.classList.contains('loader-error')).toBe(true);
+      expect(loader.querySelector('button.loader-retry')?.classList.contains('hidden')).toBe(false);
+      app.dispose();
+    } finally {
+      delete flags.__failAvatarLoad;
     }
   });
 

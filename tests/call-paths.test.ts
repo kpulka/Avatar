@@ -23,6 +23,7 @@ vi.mock('../src/audio/mic-capture', () => ({
       mic.open = true;
       mic.speak = onChunk;
     }
+    setMuted() {}
     stop() {
       mic.open = false;
     }

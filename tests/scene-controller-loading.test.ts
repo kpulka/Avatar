@@ -109,6 +109,33 @@ describe('avatar loading', () => {
     ]);
   });
 
+  it('an old load reports no percentage after another avatar was shown or the app has ended', () => {
+    for (const overtake of ['loadDemo', 'dispose'] as const) {
+      let arrived: (bytes: number) => void = () => undefined;
+      const { controller, reported } = createController((_source, _scene, onProgress) => {
+        arrived = defined(onProgress);
+        return new Promise(() => undefined);
+      });
+      controller.loadDefaultAvatar();
+      controller[overtake]();
+      const before = reported.length;
+      arrived(DEFAULT_AVATAR.sizeBytes / 2);
+      expect(reported.slice(before), overtake).toEqual([]);
+    }
+  });
+
+  it('dispose() takes the shown avatar off the stage and releases it', () => {
+    released = [];
+    const { controller, onStage } = createController(() => new Promise(() => undefined));
+    controller.loadDemo();
+    controller.dispose();
+    expect(onStage()).toEqual([]);
+    expect(released).toEqual(['demo']);
+    expect(controller.getRoot()).toBeNull();
+    expect(controller.getFaceDriver()).toBeNull();
+    expect(controller.getAvatarInfo()).toBeNull();
+  });
+
   it('a missing avatar file is reported and not replaced', async () => {
     const { controller, reported, onStage } = createController(async (_source, _scene, onProgress) => {
       onProgress?.(DEFAULT_AVATAR.sizeBytes / 2);

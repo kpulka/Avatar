@@ -25,6 +25,11 @@ export function createScenePanel(): PanelDefinition {
       };
       const existingInfo = services.scene.getAvatarInfo();
       if (existingInfo) renderInfo(existingInfo);
+      // A load by hand has failed. Without an avatar the way back to the default one must not disappear with it.
+      const endFailedLoad = (): void => {
+        if (document.body.classList.contains('avatar-missing')) ui.loader.error(t('errors.avatarBody'));
+        else ui.loader.hide();
+      };
       const loadDemoButton = el('button', { className: 'btn btn-small btn-primary', type: 'button', text: t('scene.loadDemo') });
       loadDemoButton.addEventListener('click', () => {
         ui.loader.show(t('scene.generatingDemo'));
@@ -32,7 +37,7 @@ export function createScenePanel(): PanelDefinition {
           try {
             services.scene.loadDemo();
           } catch (error) {
-            ui.loader.hide();
+            endFailedLoad();
             ui.toast.show(t('scene.demoError', { message: (error as Error).message }), 'error');
           }
         }, 50);
@@ -58,7 +63,7 @@ export function createScenePanel(): PanelDefinition {
         try {
           await services.scene.loadFile(file);
         } catch (error) {
-          ui.loader.hide();
+          endFailedLoad();
           ui.toast.show(t('scene.fileError', { message: (error as Error).message }), 'error');
         }
       });
