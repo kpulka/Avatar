@@ -10,7 +10,7 @@ import type { VoiceAudioChunk, VoiceBackend, VoiceBackendEvents } from '../types
 import { normalizeAlignmentPayload } from './alignment-normalize';
 import { rescaleAlignmentToAudio } from './alignment-rescale';
 import { MIC_RATE, base64ToPcmBytes, int16ToBase64 } from './pcm-resampler';
-import { RawWssClient } from './raw-wss-client';
+import { RawWssClient, type WireTap, type WssClientCallbacks } from './raw-wss-client';
 import { ulawToPcm16 } from './ulaw';
 
 export interface AudioFormat {
@@ -33,13 +33,18 @@ export function parseAudioFormat(name: string): AudioFormat | null {
 export class ElevenLabsBackend implements VoiceBackend {
   private client: RawWssClient | null = null;
 
-  constructor(private readonly getAgentId: () => string) {}
+  /** `listen` is asked at the start of every call whether somebody wants to follow its messages. */
+  constructor(
+    private readonly getAgentId: () => string,
+    private readonly listen?: (agentId: string) => WireTap | undefined
+  ) {}
 
   public connect(events: VoiceBackendEvents, signal: AbortSignal): void {
     if (signal.aborted) return;
     let format = DEFAULT_FORMAT;
     let chunkNo = 0;
-    const client = new RawWssClient(this.getAgentId(), {
+    const agentId = this.getAgentId();
+    const callbacks: WssClientCallbacks = {
       onMetadata: ({ outputFormat, inputFormat }) => {
         const known = outputFormat ? parseAudioFormat(outputFormat) : format;
         if (!known)
@@ -61,7 +66,8 @@ export class ElevenLabsBackend implements VoiceBackend {
         if (state === 'reconnecting') events.reconnecting();
       },
       onEnded: (reason) => events.ended(reason),
-    });
+    };
+    const client = new RawWssClient(agentId, callbacks, this.listen?.(agentId));
     this.client = client;
     signal.addEventListener(
       'abort',

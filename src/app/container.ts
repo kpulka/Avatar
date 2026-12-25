@@ -12,6 +12,7 @@ import { MetaPersonLoader } from '../avatar/meta-person-loader';
 import { AudioEngine } from '../audio/audio-engine';
 import { createAudibleClock } from '../audio/audible-clock';
 import { ElevenLabsBackend } from '../audio/elevenlabs-backend';
+import { SessionRecorder } from '../audio/session-recorder';
 import { MicCapture } from '../audio/mic-capture';
 import { resolveAgentId } from '../audio/agent-config';
 import { HeadMicroMovements } from '../realism/head-micro-movements';
@@ -176,8 +177,10 @@ export function createApp(canvas: HTMLCanvasElement): AppHandle {
     decode: (file) => audioEngine.ctx.decodeAudioData(file),
   });
   const getAgentId = (): string => resolveAgentId(store.getEffective<string>('agentId')).id;
+  // The build replaces the variable, so the public build does not even contain the recorder.
+  const recorder = import.meta.env.VITE_PUBLIC_DEMO === '1' || window.self !== window.top ? null : new SessionRecorder();
   const conversationController = new ConversationController({
-    backend: new ElevenLabsBackend(getAgentId),
+    backend: new ElevenLabsBackend(getAgentId, (agentId) => recorder?.begin(agentId)),
     mic: new MicCapture(audioEngine.ctx),
     output: speechOutput,
     tools: [setEmotionTool((emotion) => animationController.setEmotion(emotion))],
@@ -241,6 +244,7 @@ export function createApp(canvas: HTMLCanvasElement): AppHandle {
       getCurrentId: () => scenePresetController.getCurrentId(),
     },
     uiMode,
+    recorder,
   };
 
   // Microphone device from the profile (F11) — applied at capture start and on change.

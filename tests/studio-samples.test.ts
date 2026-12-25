@@ -108,11 +108,14 @@ describe('StudioSamples', () => {
 
   it('stress: three sentences, the first two are cut', async () => {
     const s = samples();
+    const visitor = vi.fn();
+    s.events.on('transcript:user', visitor);
     void s.service.stress();
     await vi.advanceTimersByTimeAsync(600 + 300 + 400 + 300);
     expect(s.engine.playChunk).toHaveBeenCalledTimes(3);
     await vi.advanceTimersByTimeAsync(5000);
     expect(s.log.filter((entry) => entry !== 'toast success')).toEqual(['client_interrupted', 'client_interrupted']);
+    expect(visitor).not.toHaveBeenCalled(); // nobody has said anything
   });
 
   it.each([

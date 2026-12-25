@@ -25,6 +25,9 @@ a2f/rig/
 *.log
 logs/
 
+# --- Recorded calls: they contain what a visitor has said ---
+*.avatar-session.jsonl
+
 # --- OS / editors ---
 .DS_Store
 Thumbs.db

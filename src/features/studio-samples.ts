@@ -128,7 +128,6 @@ export class StudioSamples implements StudioSamplesService {
       return pause.lasted(300);
     };
     toast('poc.start');
-    events.emit('transcript:user', t('poc.transcriptUser'));
     if (!(await cutAfter(600, 'poc.phase1', 'First phrase will be abruptly interrupted midway.', 'poc.interrupt1'))) return;
     if (!(await cutAfter(400, 'poc.phase2', 'Second phrase tested for bilabial stop.', 'poc.interrupt2'))) return;
     events.emit('transcript:agent', t('poc.phase3'));

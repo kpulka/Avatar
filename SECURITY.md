@@ -33,6 +33,18 @@ API keys must never be stored in this repository or shipped to the client. Keep 
 server-side and use a server-generated signed URL when authenticated access is
 required. Never commit environment files, private keys, or credentials.
 
+## Recorded calls
+
+The Studio can write down one call for tests (tab "Session"). The recorder is off after every start of the page. It is
+missing in the public build and inside a frame. The file stays in the memory of the page until somebody saves it, and
+the app sends it nowhere.
+
+The file contains **what the visitor and the avatar said, as text**. It never contains the sound of the microphone.
+Ids, addresses with parameters and everything that looks like a key are replaced, and unknown fields are kept only as
+type and length ([docs/2](docs/2-elevenlabs-wss-integration.md#recording-a-call)). That is a filter, not a proof: a
+name or a phone number that somebody has said stays in the text. Read a file before you give it to anybody, and never
+commit a recording of a real person. `.gitignore` leaves out `*.avatar-session.jsonl`.
+
 ## Embedding
 
 The embed bridge accepts inbound messages only from the direct parent of a framed
