@@ -124,6 +124,11 @@ export function createUserSettings(): PanelDefinition {
         });
         applyLock(studioToggle, 'uiMode');
 
+        const readToggle = el('input', { id: uid('read-answers'), type: 'checkbox' });
+        readToggle.checked = store.getEffective<boolean>('readAnswers');
+        readToggle.addEventListener('change', () => store.setUser('readAnswers', readToggle.checked));
+        applyLock(readToggle, 'readAnswers');
+
         return el('div', { className: 'user-settings-form' }, [
           el('div', { className: 'form-group' }, [
             el('label', { attrs: { for: volumeSlider.id } }, [el('span', { text: t('settings.volumeLabel') }), volumeValue]),
@@ -137,6 +142,12 @@ export function createUserSettings(): PanelDefinition {
           el('div', { className: 'form-group' }, [
             el('label', { text: t('settings.presetLabel'), attrs: { for: presetSelect.id } }),
             presetSelect,
+          ]),
+          el('div', { className: 'form-group' }, [
+            el('label', { className: 'engine-toggle', attrs: { for: readToggle.id } }, [
+              readToggle,
+              el('span', { text: t('settings.readAnswers') }),
+            ]),
           ]),
           ...agentField(),
           el('div', { className: 'form-group settings-studio-row' }, [

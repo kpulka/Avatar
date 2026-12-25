@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { t } from '../src/app/copy';
 import { AI_NOTICE_ID, createWelcome } from '../src/ui/user/welcome';
 import { avatarLoaded, createUiFixture, session, type FixtureOptions } from './helpers/ui-fixtures';
@@ -97,5 +97,58 @@ describe('welcome: the first screen says what this is (22-03)', () => {
     events.emit('demo:state', 'off');
     store.setStudio('agentId', 'agent_test');
     expect(events.handlerCount()).toBe(0);
+  });
+});
+
+describe('welcome: storage, privacy and a next step (24-02)', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('says that the service may store the conversation', () => {
+    expect(t('hero.notice')).toContain('During a conversation ElevenLabs processes your voice and may store the conversation.');
+  });
+
+  it('puts a Privacy link behind the notice when the build names an https page', () => {
+    vi.stubEnv('VITE_PRIVACY_URL', 'https://example.org/privacy');
+    const { root } = welcome();
+    const link = root.querySelector<HTMLAnchorElement>('.hero-notice a');
+    expect(link?.textContent).toBe('Privacy');
+    expect(link?.href).toBe('https://example.org/privacy');
+    expect([link?.target, link?.rel]).toEqual(['_blank', 'noopener']);
+    expect(root.querySelector('.hero-notice')?.textContent).toBe(`${t('hero.notice')} Privacy`);
+  });
+
+  it.each(['', 'http://example.org/', 'javascript:alert(1)', 'not an address'])('no Privacy link for "%s"', (url) => {
+    vi.stubEnv('VITE_PRIVACY_URL', url);
+    expect(welcome().root.querySelector('a')).toBeNull();
+  });
+
+  it('shows the next step only after the demo was heard to its end', () => {
+    vi.stubEnv('VITE_NEXT_URL', 'https://example.org/next');
+    vi.stubEnv('VITE_NEXT_LABEL', 'Read the source');
+    const { events, root } = welcome();
+    const link = (): HTMLAnchorElement | null => root.querySelector<HTMLAnchorElement>('a.hero-next:not(.hidden)');
+    events.emit('demo:state', 'off');
+    events.emit('demo:state', 'playing');
+    events.emit('demo:state', 'off');
+    expect(link()).toBeNull();
+    events.emit('demo:finished', undefined);
+    expect([link()?.textContent, link()?.href, link()?.target, link()?.rel]).toEqual([
+      'Read the source',
+      'https://example.org/next',
+      '_blank',
+      'noopener',
+    ]);
+  });
+
+  it.each([
+    ['https://example.org/', ''],
+    ['', 'Label'],
+    ['http://example.org/', 'Label'],
+  ])('without a full next step ("%s", "%s") nothing changes', (url, label) => {
+    vi.stubEnv('VITE_NEXT_URL', url);
+    vi.stubEnv('VITE_NEXT_LABEL', label);
+    const { events, root } = welcome();
+    events.emit('demo:finished', undefined);
+    expect(root.querySelector('a')).toBeNull();
   });
 });

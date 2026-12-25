@@ -34,6 +34,7 @@ const USER_KEYS: ReadonlyArray<keyof UserSettings> = [
   'scenePresetManual',
   'animationSource',
   'micDeviceId',
+  'readAnswers',
 ];
 
 const STUDIO_KEYS: ReadonlyArray<keyof StudioSettings> = ['agentId', 'a2fUrl', 'lipSyncEngine', 'calibration', 'visemeOverrides', 'locks'];

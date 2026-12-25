@@ -33,6 +33,8 @@ export interface UserSettings {
   scenePresetManual: boolean;
   animationSource: string;
   micDeviceId: string | null;
+  /** A screen reader announces what is said in a conversation and in the demo (captions.ts). */
+  readAnswers: boolean;
 }
 
 export interface StudioSettings {
@@ -68,6 +70,7 @@ export const DEFAULT_SETTINGS: SettingsStateV1 = {
     scenePresetManual: false,
     animationSource: 'viseme',
     micDeviceId: null,
+    readAnswers: true,
   },
   studio: {
     agentId: DEFAULT_AGENT_CONFIG.agentId,
@@ -212,6 +215,7 @@ export function validateSettings(raw: unknown): { ok: true; value: SettingsState
   } else if (userRaw.micDeviceId === null) {
     user.micDeviceId = null;
   }
+  if (typeof userRaw.readAnswers === 'boolean') user.readAnswers = userRaw.readAnswers;
 
   const studio: StudioSettings = {
     agentId: DEFAULT_SETTINGS.studio.agentId,

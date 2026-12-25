@@ -114,6 +114,7 @@ function validateDefaults(): SettingsStateV1 {
       scenePresetManual: false,
       animationSource: 'viseme',
       micDeviceId: null,
+      readAnswers: true,
     },
     studio: {
       agentId: '',

@@ -1,6 +1,7 @@
 /**
  * Captions: the question of the visitor, then the answer, word by word. The panel shows only what `caption:line` tells
  * it (caption-timeline.ts). The visible text moves, so screen readers get each sentence once from a log of its own.
+ * The setting `readAnswers` switches that log off, for who does not want it read over the voice.
  */
 import { PanelContext, PanelDefinition, PanelHandle } from '../studio/panel-registry';
 import { el } from '../shared/dom';
@@ -17,7 +18,7 @@ export function createCaptions(): PanelDefinition {
     icon: '',
     visibleIn: 'user',
     mount(ctx: PanelContext): PanelHandle {
-      const { events, container } = ctx;
+      const { events, store, container } = ctx;
       const createLine = (className: string, tag: string, text: HTMLElement): HTMLElement =>
         el('p', { className: `transcript-line ${className} hidden` }, [el('span', { className: 'speaker-tag', text: tag }), text]);
       const userText = el('span', { className: 'transcript-text' });
@@ -39,7 +40,15 @@ export function createCaptions(): PanelDefinition {
       };
       const isShown = (line: HTMLElement): boolean => !line.classList.contains('hidden');
 
+      const isRead = (): boolean => store.getEffective<boolean>('readAnswers');
+      const applySetting = (): void => {
+        log.setAttribute('aria-live', isRead() ? 'polite' : 'off');
+        if (!isRead()) log.replaceChildren();
+      };
+      applySetting();
+
       const write = (speaker: string, text: string): void => {
+        if (!isRead()) return;
         log.append(el('p', { text: `${speaker}: ${text}` }));
         if (log.childElementCount > LOG_ENTRIES) log.firstElementChild?.remove();
       };
@@ -56,6 +65,7 @@ export function createCaptions(): PanelDefinition {
       let isCovered = false;
 
       const unsubs = [
+        store.subscribe(applySetting),
         events.on('transcript:user', (text) => {
           write(t('captions.you'), text);
           userText.textContent = text;
