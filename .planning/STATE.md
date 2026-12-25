@@ -5,7 +5,7 @@ milestone_name: No dead ends, ready to embed
 current_phase: 27
 current_phase_name: Easier to change
 status: executed
-stopped_at: "v1.3 and v1.4 executed (Phases 19-27), not merged. Next: decisions of the owner (docs/9-directions.md). v1.1 owner-blocked: 11.2-03, 11.2-09, 13-03, 18-05, 18-06; partial: 13-04, 17-05, 18-03, 18-07."
+stopped_at: "v1.3 and v1.4 executed (Phases 19-27), merged into implement/v1.1-refactor on 2026-12-25 (PR #1). Next: decisions of the owner (docs/9-directions.md). v1.1 owner-blocked: 11.2-03, 11.2-09, 13-03, 18-05, 18-06; partial: 13-04, 17-05, 18-03, 18-07."
 last_updated: "2026-12-25"
 last_activity: "2026-12-25"
 last_activity_desc: "v1.4 executed and checked at bbdb748: 1816 tests, 49 of 49 browser probes, public build 18 of 18, 3D picture identical to v1.3. Four code reviews by another model family."
@@ -27,7 +27,7 @@ See: .planning/PROJECT.md (updated 2026-09-01)
 
 ## Current Position
 
-Phase: v1.4 No dead ends, ready to embed — executed (23: 4 plans, 24: 2, 25: 3, 26: 1, 27: 4), branch `agent/v1.4-refactor`, not merged. Open points for a person are in the five VERIFICATION files.
+Phase: v1.4 No dead ends, ready to embed — executed (23: 4 plans, 24: 2, 25: 3, 26: 1, 27: 4), branch `agent/v1.4-refactor`, merged into `implement/v1.1-refactor` on 2026-12-25 (PR #1, not yet in `master`). Open points for a person are in the five VERIFICATION files.
 Before that: v1.3 Truthful conversation — executed (19: 4 plans, 20: 11, 21: 3, 22: 10), contained in the same branch. Open points for a person are in the four VERIFICATION files.
 Before that: v1.1 Portfolio Polish — implement run closed (11.2 7/9, 12, 14-17 executed, 13 and 18 partial).
 Plan: 11.2-03 and 11.2-09 blocked on owner; 13-03 blocked; 18-05 and 18-06 blocked; 13-04, 17-05, 18-03, 18-07 partial.
