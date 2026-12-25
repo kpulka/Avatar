@@ -81,7 +81,6 @@ export function createApp(canvas: HTMLCanvasElement, renderer = new AppRenderer(
   // ---- Core 3D + lighting/environment (docs/5)
   scope.use(renderer);
   const camera = new AppCamera(canvas);
-  scope.use(camera.controls);
   const scene = new AppScene();
   const lighting = new StudioLighting();
   lighting.addToScene(scene.instance);

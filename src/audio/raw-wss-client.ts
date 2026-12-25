@@ -56,6 +56,11 @@ export function kindOfReason(reason: string): string {
   return 'other';
 }
 
+/** The name of a sound format of the service, or `other`: the field can hold anything, also an id. */
+export function formatName(name: string): string {
+  return /^(pcm|mp3|opus|ulaw|alaw)_\d{4,6}(_\d{1,3})?$/.test(name) ? name : 'other';
+}
+
 export class RawWssClient {
   private ws: WebSocket | null = null;
   private agentId: string;

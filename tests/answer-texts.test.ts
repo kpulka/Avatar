@@ -186,6 +186,34 @@ describe('the texts of answers after a doubt', () => {
     expect(c.textOf(3)).toBe('text 3');
   });
 
+  it('v1.4 final R04: the end of an answer is said twice: the second time takes no text from the next answer', async () => {
+    const c = await call();
+    c.T(1);
+    c.S(1);
+    c.T(2);
+    c.E(1);
+    c.agent.replyDone();
+    c.S(2);
+    expect([1, 2].map(c.textOf)).toEqual(['text 1', 'text 2']);
+    expect(c.onUnheard).not.toHaveBeenCalled();
+  });
+
+  it('v1.4 final R06: an answer that is only text, and its text came in doubt, ends the choice of its expression', async () => {
+    const c = await call();
+    c.S(1);
+    c.session.skip();
+    c.E(1);
+    c.ask();
+    c.T(2);
+    c.S(2);
+    c.T(3);
+    c.E(2);
+    c.agent.replyDone(); // the end of answer 2 again
+    expect(c.onUnheard).not.toHaveBeenCalled();
+    c.agent.replyDone(); // the end of answer 3, which has no sound
+    expect(c.onUnheard).toHaveBeenCalledTimes(1);
+  });
+
   it('agents that send every text after the sound: the texts count again after the next question', async () => {
     const c = await call();
     c.S(1);

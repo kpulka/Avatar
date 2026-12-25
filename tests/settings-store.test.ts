@@ -405,6 +405,13 @@ describe('a lock stops the change, not only the saving (B-08)', () => {
   });
 });
 
+it('v1.4 final R10: a lock of the choice by hand from an older entry locks the background', () => {
+  const entry = JSON.stringify({ schemaVersion: 1, user: {}, studio: { locks: { scenePresetManual: true } } });
+  const store = new SettingsStore(createMemoryStorage({ [BLOB_KEY]: entry }));
+  expect([store.isLocked('scenePreset'), store.chooseScene('cinema')]).toEqual([true, false]);
+  expect(store.getEffective('scenePreset')).toBe('studio-dark');
+});
+
 describe('the old keys are read once and never written (R14)', () => {
   const OLD = {
     [LEGACY_KEYS.visemeOverrides]: '{"M":null,"A":{"jawOpen":0.5,"mouthClose":"x"},"B":[]}',

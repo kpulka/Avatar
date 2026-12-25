@@ -6,7 +6,7 @@
  * they came: only when the recording has stopped can a key be seen that lies over the border of two chunks. There is no
  * file before that. The file stays in the memory of the page until the owner saves it.
  */
-import { kindOfReason, type WireTap } from './raw-wss-client';
+import { formatName, kindOfReason, type WireTap } from './raw-wss-client';
 
 /** Stands in the file in place of an id, an address with parameters or a key. */
 export const REDACTED = 'REDACTED';
@@ -142,7 +142,9 @@ export class SessionRecorder {
       },
       opened: () => add({ dir: 'socket', event: 'open' }),
       failed: () => add({ dir: 'socket', event: 'error' }),
-      received: (data) => add({ dir: 'in', msg: cleaner.message(data) }),
+      received: (data) => {
+        if (this.recording === recording) add({ dir: 'in', msg: cleaner.message(data) });
+      },
       sent: (type, bytes) => add({ dir: 'out', type, bytes }),
       closed: (code, reason) => add({ dir: 'socket', event: 'close', code, reason: kindOfReason(reason) }),
       ended: (by) => {
@@ -163,6 +165,7 @@ export class SessionRecorder {
     clearTimeout(timer);
     cleaner.finish();
     this.lines = [header, ...lines.map((line) => `${JSON.stringify(line)}\n`)];
+    lines.length = 0; // the call can go on and still holds the recording
     this.recording = null;
     this.set({ phase: 'off', hasFile: true, limit });
   }
@@ -299,7 +302,7 @@ class Cleaner {
       case 'text':
         return this.text(value);
       case 'format':
-        return (this.format = this.text(value));
+        return (this.format = formatName(value));
       case 'id':
         this.learn(value);
         return REDACTED;

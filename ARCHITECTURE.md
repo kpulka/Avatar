@@ -99,7 +99,7 @@ It returns an `src/app/container.ts#AppHandle` with the services, the store and 
 | Settings | the handler for theme and volume, the UI-mode keyboard shortcut |
 | Embed bridge | `src/prod/embed-bridge.ts#EmbedBridge.dispose` removes the `message` listener from `window` |
 | Audio | `src/audio/audio-engine.ts#AudioEngine.dispose` closes the audio context that the engine has created |
-| Rendering | the environment map, the orbit controls (`src/core/camera.ts#AppCamera.controls`, with their listeners on the canvas and the document), then the renderer. While shaders still compile, the renderer goes after them, but after 5 s at the latest (`src/core/renderer.ts#AppRenderer.dispose`) |
+| Rendering | the environment map, then the renderer. While shaders still compile, the renderer goes after them, but after 5 s at the latest (`src/core/renderer.ts#AppRenderer.dispose`) |
 
 A test keeps the order where it matters: the call before the sound, the sound before the audio engine, the controllers before the renderer.
 

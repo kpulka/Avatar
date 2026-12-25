@@ -10,7 +10,7 @@ import type { VoiceAudioChunk, VoiceBackend, VoiceBackendEvents } from '../types
 import { normalizeAlignmentPayload } from './alignment-normalize';
 import { rescaleAlignmentToAudio } from './alignment-rescale';
 import { MIC_RATE, base64ToPcmBytes, int16ToBase64 } from './pcm-resampler';
-import { RawWssClient, type WireTap, type WssClientCallbacks } from './raw-wss-client';
+import { formatName, RawWssClient, type WireTap, type WssClientCallbacks } from './raw-wss-client';
 import { ulawToPcm16 } from './ulaw';
 
 export interface AudioFormat {
@@ -48,10 +48,12 @@ export class ElevenLabsBackend implements VoiceBackend {
       onMetadata: ({ conversationId, outputFormat, inputFormat }) => {
         const known = outputFormat ? parseAudioFormat(outputFormat) : format;
         if (!known)
-          console.warn(`[ElevenLabs] Unknown audio format '${outputFormat}', reading it as ${format.codec}_${format.sampleRate}.`);
+          console.warn(
+            `[ElevenLabs] Unknown audio format '${formatName(outputFormat ?? '')}', reading it as ${format.codec}_${format.sampleRate}.`
+          );
         format = known ?? format;
         if (inputFormat && inputFormat !== `pcm_${MIC_RATE}`) {
-          console.warn(`[ElevenLabs] The agent expects '${inputFormat}', the microphone sends pcm_${MIC_RATE}.`);
+          console.warn(`[ElevenLabs] The agent expects '${formatName(inputFormat)}', the microphone sends pcm_${MIC_RATE}.`);
         }
         events.ready(conversationId);
       },

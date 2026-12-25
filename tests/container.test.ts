@@ -724,7 +724,9 @@ describe('createApp (container smoke, jsdom)', () => {
       app.start();
       await new Promise((resolve) => setTimeout(resolve, 0));
       await app.services.conversation.start();
-      for (const listeners of count()) expect(listeners).toBeGreaterThan(0);
+      const [onWindow, , onCanvas] = count();
+      expect(onWindow).toBeGreaterThan(0);
+      expect(onCanvas).toBe(0); // the camera is locked, so its controls listen to nothing
       expect(defined(created.buses[0]).handlerCount()).toBeGreaterThan(0);
       app.dispose();
       expect(count()).toEqual([0, 0, 0]);

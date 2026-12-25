@@ -12,23 +12,13 @@ export class AppCamera {
     // Bust/head framing (camera at the avatar's eye level)
     this.instance.position.set(0, 1.5, 1.3);
 
-    this.controls = new OrbitControls(this.instance, domElement);
+    this.controls = new OrbitControls(this.instance, null); // no element: the visitor cannot move the camera, so it listens to nothing
+    domElement.style.touchAction = 'none'; // a finger on the canvas moves nothing
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.05;
     this.controls.target.set(0, 1.45, 0); // target: the face
 
-    // We block OrbitControls mouse interaction — the portrait camera is rigidly locked on the face,
-    // which prevents rotating the scene, changing the angle and accidentally scaling/zooming the head with mouse moves
-    this.controls.enabled = false;
-    this.controls.enableZoom = false;
-    this.controls.enableRotate = false;
-    this.controls.enablePan = false;
-
     this.controls.update();
-  }
-
-  public setControlsEnabled(enabled: boolean): void {
-    this.controls.enabled = enabled;
   }
 
   public onResize(width: number, height: number): void {

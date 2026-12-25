@@ -89,6 +89,8 @@ export class VoiceSession {
   private isTextReplaceable = false;
   /** A text was dropped, and no answer has begun since then. Perhaps it was all of the next answer. */
   private hasDroppedText = false;
+  /** The sound has said that an answer is over. The message "agent_response_complete" that may follow says the same again. */
+  private isEndSeen = false;
   /** Texts that came before the first chunk of their answer. */
   private waitingTexts: string[] = [];
   /** Audio with a lower event id belongs to an answer that the server has interrupted. */
@@ -203,7 +205,8 @@ export class VoiceSession {
       audio: guard((chunk) => this.onAudio(chunk)),
 
       replyDone: guard(() => {
-        this.endOfTextOnly();
+        if (!this.isEndSeen) this.endOfTextOnly();
+        this.isEndSeen = false;
         this.endReply();
         this.settle();
       }),
@@ -216,6 +219,7 @@ export class VoiceSession {
 
       userText: guard((text) => {
         this.endReply(); // what comes now belongs to the next answer
+        this.isEndSeen = false;
         this.waitingTexts = [];
         this.spareText = undefined;
         this.hasDroppedText = false;
@@ -234,6 +238,7 @@ export class VoiceSession {
         const isUnseen = !this.answerTextSeen && (this.answerDue || !this.answer);
         this.waitingTexts = [];
         this.hasDroppedText = false;
+        this.isEndSeen = false;
         this.isTextReplaceable = this.doubtCutAnswers(isUnseen ? 1 : 0);
         // The server has stopped the answer itself, so a skip ends too: going on would swallow the next answer.
         this.endReply();
@@ -260,13 +265,14 @@ export class VoiceSession {
   private onAudio({ pcm, sampleRate, alignment, eventId, isLast }: VoiceAudioChunk): void {
     if (eventId < this.firstValidEventId) return; // the answer that the server stopped
     const hasSound = pcm.length > 0;
+    if (isLast) this.isEndSeen = true;
     if (this.skipped.isSet) {
       if (isLast) this.endReply();
       else if (hasSound) this.dropRestOfReply();
       return;
     }
     if (!hasSound && !isLast) return; // it says nothing, so it neither begins an answer nor makes one longer
-    if (hasSound) this.openAnswer();
+    if (hasSound) this.openAnswer(isLast);
     else this.endOfTextOnly();
     if (isLast) this.endReply();
     if (!hasSound) {
@@ -283,8 +289,9 @@ export class VoiceSession {
   }
 
   /** A chunk belongs to the open answer. Without one it begins the next. */
-  private openAnswer(): void {
+  private openAnswer(isLast: boolean): void {
     if (this.isReplyOpen()) return;
+    this.isEndSeen = isLast;
     const text = this.waitingTexts.shift();
     this.answer = { text: text ?? '', isOver: false };
     this.hasDroppedText = false;
@@ -335,9 +342,10 @@ export class VoiceSession {
 
   /** An end marker without an open answer: what was due has a text at most, and that text belongs to no sound. */
   private endOfTextOnly(): void {
-    if (!this.isReplyOpen() && (this.waitingTexts.length > 0 || this.hasDroppedText)) {
+    if (!this.isReplyOpen() && (this.waitingTexts.length > 0 || this.hasDroppedText || this.spareText !== undefined)) {
       if (this.hasDroppedText) this.doubt = null;
       this.waitingTexts = [];
+      this.spareText = undefined;
       this.hasDroppedText = false;
       this.deps.onUnheard();
     }
@@ -442,6 +450,7 @@ export class VoiceSession {
     this.waitingTexts = [];
     this.isTextReplaceable = false;
     this.hasDroppedText = false;
+    this.isEndSeen = false;
     this.grace.clear();
     this.answerDue = false;
     this.answerTextSeen = false;

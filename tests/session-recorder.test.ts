@@ -300,6 +300,31 @@ describe('SessionRecorder: what the file holds', () => {
 });
 
 describe('SessionRecorder: what never gets into the file', () => {
+  it('v1.4 final R07: a sound format that is none, neither in the file nor in the console', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const event = { agent_output_audio_format: 'conv_42', user_input_audio_format: 'conv_42', conversation_id: 'conv_42' };
+    const { text } = await record([
+      { type: 'conversation_initiation_metadata', conversation_initiation_metadata_event: event },
+      { type: 'audio', audio_event: { audio_base_64: btoa('ab'), event_id: 1 } },
+    ]);
+    expect(text).not.toContain('conv_42');
+    expect(warn).toHaveBeenCalled();
+    expect(JSON.stringify(warn.mock.calls)).not.toContain('conv_42');
+    warn.mockRestore();
+  });
+
+  it('v1.4 final R09: nothing is cleaned or kept any more when the recording has stopped and the call goes on', () => {
+    const recorder = new SessionRecorder();
+    recorder.setArmed(true);
+    const tap = defined(recorder.begin(AGENT_ID));
+    tap.received('{"type":"ping"}');
+    recorder.setArmed(false);
+    const parse = vi.spyOn(JSON, 'parse');
+    tap.received('{"type":"ping"}');
+    expect(parse).not.toHaveBeenCalled();
+    parse.mockRestore();
+  });
+
   const KEY = 'sk_9f8e7d6c5b4a39281706f5e4d3c2b1a0';
 
   it('ids, wherever they stand', async () => {

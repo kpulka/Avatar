@@ -115,7 +115,8 @@ function sanitizeLocks(value: unknown): Record<string, boolean> {
   if (!isRecord(value)) return locks;
   for (const [key, raw] of Object.entries(value)) {
     if (RESERVED_KEYS.has(key)) continue;
-    if (raw === true) locks[key] = true;
+    // Older versions had a lock of its own for the second half of the choice of a scene.
+    if (raw === true) locks[key === 'scenePresetManual' ? 'scenePreset' : key] = true;
   }
   return locks;
 }
