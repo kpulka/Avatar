@@ -103,6 +103,7 @@ export const COPY = {
   'toast.agentChanged': 'Agent changed to: {id}',
   'toast.animationSource': 'Animation source: {source}',
   'toast.loadAvatarFirst': 'Load the avatar first (Demo/Load).',
+  'toast.soundBlocked': 'The browser does not allow sound. Click again to try once more.',
   'toast.a2fLocalResult': 'Local A2F: {frames} frames @ {fps}fps, predict {ms} ms (RTF {rtf})',
   'toast.a2fDemoResult': 'A2F demo (frames): {frames} frames @ {fps}fps, base={base}s',
   'toast.a2fDemoVoice': ' — recording demo-speech.wav',

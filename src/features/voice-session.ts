@@ -33,7 +33,7 @@ export interface VoiceSessionDeps {
   tools: readonly ClientTool[];
   /** Opens the microphone, unmuted. Aborting the signal releases it, also while the browser still asks. */
   openMic(onPcm: (pcm: Int16Array) => void, signal: AbortSignal): Promise<void>;
-  /** The microphone itself stops recording. */
+  /** The microphone itself stops recording. Every call, also one that changes nothing, discards the chunk begun before it. */
   muteMic(muted: boolean): void;
   /** Called on a change only. */
   onState(state: Readonly<SessionState>): void;
@@ -125,6 +125,7 @@ export class VoiceSession {
     }
     if (signal.aborted) return;
     this.set({ phase: 'connecting' });
+    if (signal.aborted) return; // whoever was told "connecting" has ended the call: no limit may outlive it
     this.limit.set(CONNECT_LIMIT_MS, () => this.finish('unreachable'));
     deps.backend.connect(this.events(signal), signal);
   }
@@ -163,6 +164,8 @@ export class VoiceSession {
         this.limit.clear();
         this.firstValidEventId = 0; // ids start again with every conversation
         this.leaveConversation();
+        // The microphone starts a new chunk: the one begun without a connection is not for this conversation.
+        this.deps.muteMic(this.state.muted);
         this.set({ phase: 'live', turn: this.idleTurn() });
       }),
 

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sampleSpeech, StudioSamples } from '../src/features/studio-samples';
+import { predictFrames } from '../src/lipsync/a2f-backend';
 import { CLIP, letters, RATE, sound, speechFixture } from './helpers/speech-fixture';
 
 beforeEach(() => {
@@ -12,7 +13,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function samples(options: { file?: boolean; url?: string; face?: boolean; predict?: () => Promise<unknown> } = {}) {
+function samples(
+  options: { file?: boolean; url?: string; face?: boolean; predict?: (...args: Parameters<typeof predictFrames>) => Promise<unknown> } = {}
+) {
   const speech = speechFixture();
   vi.stubGlobal(
     'fetch',
@@ -130,5 +133,68 @@ describe('StudioSamples', () => {
     expect(live.active).toBe(true);
     expect(s.output.sounding).toBe(true);
     expect(s.engine.playChunk).toHaveBeenCalledTimes(sentences + 1);
+  });
+});
+
+describe('StudioSamples: what has ended leaves no work behind', () => {
+  it('a call ends the upload of a sample to a server that does not answer', async () => {
+    const s = samples({ url: 'http://127.0.0.1:8000', predict: predictFrames });
+    const signals: AbortSignal[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((_url: string, init?: RequestInit) => {
+        const signal = init?.signal;
+        if (!signal) return Promise.resolve({ ok: true, arrayBuffer: async () => new ArrayBuffer(8) });
+        signals.push(signal);
+        return new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason as Error)));
+      })
+    );
+    let ended = false;
+    void s.service.a2f().then(() => (ended = true));
+    await vi.advanceTimersByTimeAsync(0);
+    s.output.claim('live');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(signals.map((signal) => signal.aborted)).toEqual([true]);
+    expect(ended).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(s.log).toEqual([]);
+  });
+
+  it.each([
+    ['a phrase', (service: StudioSamples) => service.phrase('en')],
+    ['the A2F sample', (service: StudioSamples) => void service.a2f()],
+    ['the stress sequence', (service: StudioSamples) => void service.stress()],
+  ])('the browser refuses sound: %s ends with one error', async (_name, start) => {
+    const s = samples();
+    s.clock.suspended = true;
+    s.engine.unlock.mockRejectedValue(new Error('NotAllowedError'));
+    start(s.service);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(s.log.filter((entry) => entry === 'toast error')).toHaveLength(1);
+    expect(s.output.owner()).toBeNull();
+    expect(s.output.sounding).toBe(false);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it.each([
+    ['the application closes', (s: ReturnType<typeof samples>) => s.output.cancel()],
+    [
+      'somebody else has spoken and is done',
+      (s: ReturnType<typeof samples>) => {
+        const other = s.output.claim('compare');
+        other.cancel();
+      },
+    ],
+  ])('stress ends when %s in its pause', async (_name, interfere) => {
+    const s = samples();
+    let ended = false;
+    void s.service.stress().then(() => (ended = true));
+    await vi.advanceTimersByTimeAsync(700);
+    interfere(s);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ended).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(s.engine.playChunk).toHaveBeenCalledTimes(1);
   });
 });

@@ -94,45 +94,60 @@ export class CompareController {
     if (!this.canCompare() || !turn) return false;
 
     let endWait = (): void => undefined;
+    let failed = false;
+    /** Ends the upload and the wait for the prediction together with the run. */
+    const upload = new AbortController();
     const playback = this.deps.output.claim('compare', {
       drained: () => endWait(),
       cancelled: () => {
+        upload.abort();
+        endWait(); // otherwise run() would wait for ever
         if (!this.isRunning()) return; // the run had ended before
         this.setState('idle');
         this.deps.events.emit('compare:cancelled', undefined);
-        endWait(); // otherwise run() would wait for ever
       },
     });
     this.playback = playback;
     /** Queues one track and waits until it was heard, or until the run is over. */
     const untilHeard = (queue: () => void): Promise<void> =>
       new Promise((resolve) => {
+        if (!playback.active) return resolve(); // its end was reported before this wait began
         endWait = resolve;
         queue();
       });
+    playback.unlocked.catch((error: unknown) => {
+      if (!playback.active) return;
+      console.warn('[CompareController] The browser does not allow sound:', error);
+      failed = true;
+      this.failRun(t('toast.soundBlocked'));
+      playback.cancel();
+    });
     this.setState('ready');
+    // A listener of any state can cancel at once, so look after each one before the next step.
+    if (!playback.active) return true;
 
     const liveFirst = !blind || this.random() < 0.5;
     try {
-      const a2f = await this.ensureA2f(turn, playback);
-      if (!playback.active) return true;
+      const a2f = await this.ensureA2f(turn, playback, upload.signal);
+      if (!playback.active) return !failed;
       if (!a2f) return false;
       for (const slot of ['playing-a', 'playing-b'] as const) {
         if (slot === 'playing-b') {
           await this.sleep(PAUSE_MS);
-          if (!playback.active) return true;
+          if (!playback.active) return !failed;
         }
         this.setState(slot);
+        if (!playback.active) return !failed;
         const live = (slot === 'playing-a') === liveFirst;
         await untilHeard(() => (live ? this.playLive(playback, turn) : this.playA2f(playback, turn, a2f)));
-        if (!playback.active) return true;
+        if (!playback.active) return !failed;
       }
       const result = this.describe(turn, a2f, liveFirst, blind);
       this.setState('done');
       this.deps.events.emit('compare:result', result);
       return true;
     } catch (error) {
-      if (!playback.active) return true;
+      if (!playback.active) return !failed;
       this.failRun(t('compare.failedToast', { message: (error as Error).message }));
       playback.cancel(); // what is queued of the broken track
       return false;
@@ -186,12 +201,13 @@ export class CompareController {
     });
   }
 
-  private async ensureA2f(turn: LastTurn, playback: Playback): Promise<A2fPrepared | null> {
+  private async ensureA2f(turn: LastTurn, playback: Playback, signal: AbortSignal): Promise<A2fPrepared | null> {
     this.setState('predicting');
+    if (!playback.active) return null;
     const pcm = this.deps.buffer.concatPcm();
     if (!pcm) return this.failRun(t('compare.noAudioToast'));
     try {
-      const { parsed, predictMs } = await this.predict(this.deps.getA2fUrl(), encodeWav(pcm, turn.sampleRate));
+      const { parsed, predictMs } = await this.predict(this.deps.getA2fUrl(), encodeWav(pcm, turn.sampleRate), { signal });
       if (!parsed.clip.frames.length) throw new Error('empty frames from /predict');
       return { clip: parsed.clip, predictMs };
     } catch (error) {
