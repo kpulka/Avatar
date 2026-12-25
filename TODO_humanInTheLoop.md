@@ -29,7 +29,8 @@
 ## 0. After v1.4 — the points with the most effect (~1 hour)
 
 - [ ] **Limits in the ElevenLabs dashboard**: calls per day, calls at the same time, length of a call, storage time of conversations. The agent id is public, so these limits are the only protection of your account.
-- [ ] **One real call of 2–3 minutes, recorded** (about $0.25): Studio → Session → "Record the next conversation", then talk, interrupt the avatar once, press "Skip" once, "End", "Save recording". Read the file before you give it to anybody. It becomes a test (PROOF-03).
+- [ ] **Voice before 31 December 2026**: the Default voices of ElevenLabs end on that day. Set the values of `agent_configs/README.md` (free plan) at your agent.
+- [ ] **One real call of 2 minutes, recorded** (2 of the 15 free minutes of a month): Studio → Session → "Record the next conversation", then talk, interrupt the avatar once, press "Skip" once, "End", "Save recording". Read the file before you give it to anybody. It becomes a test (PROOF-03).
 - [ ] **Safari, Firefox and one phone**: "Play demo", then a short conversation.
 - [ ] **A screen reader** (NVDA): the first screen, "Play demo", Settings → "Read answers aloud with my screen reader".
 - [ ] **Confirm or reject**: "Compare" and the LIVE/A2F switch are in the Studio only (UI-01, UI-02).

@@ -15,7 +15,7 @@ interface AgentFile {
   conversation_config: {
     agent: { max_conversation_duration_message: string };
     asr: { user_input_audio_format: string };
-    tts: { agent_output_audio_format: string };
+    tts: { voice_id: string; agent_output_audio_format: string };
     turn: { silence_end_call_timeout: number; soft_timeout_config: { timeout_seconds: number; message: string } };
     conversation: { max_duration_seconds: number; client_events: string[] };
   };
@@ -49,11 +49,17 @@ describe('agent settings in the repository', () => {
     expect(parseAudioFormat(tts.agent_output_audio_format)).not.toBeNull();
   });
 
-  it('limits what a stranger can spend', () => {
+  it('has a voice that stays: not the one that the service gives by itself, which ends with 2026', () => {
+    const { voice_id } = agent().conversation_config.tts;
+    expect(voice_id).toMatch(/^[A-Za-z0-9]{20}$/);
+    expect(voice_id).not.toBe('cjVigY5qzO86Huf0OWal');
+  });
+
+  it('limits what a stranger can spend, so that the free plan lasts for more than one day', () => {
     const { conversation_config, platform_settings } = agent();
-    expect(platform_settings.call_limits).toEqual({ daily_limit: 50, agent_concurrency_limit: 2, bursting_enabled: false });
-    expect(conversation_config.conversation.max_duration_seconds).toBe(180);
-    expect(conversation_config.turn.silence_end_call_timeout).toBe(60);
+    expect(platform_settings.call_limits).toEqual({ daily_limit: 5, agent_concurrency_limit: 1, bursting_enabled: false });
+    expect(conversation_config.conversation.max_duration_seconds).toBe(120);
+    expect(conversation_config.turn.silence_end_call_timeout).toBe(30);
   });
 
   it('says something while the answer is late and when the time is over', () => {
