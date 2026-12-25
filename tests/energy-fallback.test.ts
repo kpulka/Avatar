@@ -15,7 +15,7 @@ function buildToneThenSilencePcm(sampleRate: number, durationSec: number): Uint8
       // Full amplitude: 440 Hz sine, 0.8 of the int16 range
       int16[i] = Math.round(0.8 * 32767 * Math.sin((2 * Math.PI * 440 * i) / sampleRate));
     } else {
-      int16[i] = 0; // cisza
+      int16[i] = 0; // silence
     }
   }
 

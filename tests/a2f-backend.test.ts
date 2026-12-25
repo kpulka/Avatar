@@ -14,7 +14,7 @@ function okResponse(body: string | object, status = 200): Response {
   } as unknown as Response;
 }
 
-describe('a2f-backend (09-03, klient wrappera /predict)', () => {
+describe('a2f-backend (09-03, client of the /predict wrapper)', () => {
   const fetchMock = vi.fn();
   const samples = {
     ok: JSON.stringify({

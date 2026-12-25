@@ -44,7 +44,7 @@ describe('ProceduralBlink', () => {
 
     // t = 3.01s (time is up, blink starts)
     blink.update(3.01);
-    // t = 3.04s (30ms po starcie, faza zamykania w toku)
+    // t = 3.04s (30ms after the start, still closing)
     const active = blink.update(3.04);
     expect(active.left).toBeGreaterThan(0.0);
   });

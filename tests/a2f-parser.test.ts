@@ -58,7 +58,7 @@ const PASCAL_52: Array<[string, string]> = [
   ['TongueOut', 'tongueOut'],
 ];
 
-describe('a2f-parser (kontrakt v2)', () => {
+describe('a2f-parser (contract v2)', () => {
   it('decapitalizes all 52 ARKit PascalCase names → camelCase', () => {
     expect(PASCAL_52).toHaveLength(52);
     for (const [pascal, camel] of PASCAL_52) {

@@ -63,7 +63,7 @@ describe('RawWssClient', () => {
     const mockWs = defined(MockWebSocket.instances[0]);
     expect(mockWs.url).toContain('agent_id=test-agent-123');
 
-    // Otwarcie socketu
+    // The socket opens
     mockWs.open();
 
     // Should send conversation_initiation_client_data

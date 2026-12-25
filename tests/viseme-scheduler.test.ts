@@ -15,7 +15,7 @@ describe('VisemeScheduler & Coarticulation', () => {
     expect(scheduler.computeEasing(0.0, duration)).toBeCloseTo(1.0);
     expect(scheduler.computeEasing(0.05, duration)).toBeCloseTo(1.0);
     expect(scheduler.computeEasing(0.1, duration)).toBeCloseTo(1.0);
-    // W trakcie blend-out
+    // During the blend-out
     expect(scheduler.computeEasing(0.125, duration)).toBeLessThan(1.0);
     expect(scheduler.computeEasing(0.15, duration)).toBeCloseTo(0.0);
   });
@@ -64,7 +64,7 @@ describe('VisemeScheduler & Coarticulation', () => {
       durationSec: 0.1,
     });
 
-    // Kilka klatek aktualizacji
+    // A few update frames
     let updated = new Map();
     for (let i = 0; i < 10; i++) {
       updated = scheduler.update(1.05, 0.016, 0, ['mouthClose', 'jawOpen']);
@@ -167,7 +167,7 @@ describe('VisemeScheduler & Coarticulation', () => {
     scheduler.enqueue(jawItem);
     scheduler.enqueue(smileItem);
 
-    // Po JEDNEJ klatce dt=0.016: alpha jaw (18 x 1.55) > alpha smile (18 x 0.45)
+    // After ONE frame of dt=0.016: alpha jaw (18 x 1.55) > alpha smile (18 x 0.45)
     scheduler.update(1.05, 0.016, 0, ['jawOpen', 'mouthSmileLeft']);
 
     const jawRatio = scheduler.getWeight('jawOpen') / 0.5;

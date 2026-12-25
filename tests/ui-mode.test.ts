@@ -58,7 +58,7 @@ describe('UiMode', () => {
     expect(env.attrs['data-mode']).toBe('studio');
     expect(store.getState().user.uiMode).toBe('studio');
 
-    // Persystencja: nowy store na tym samym storage startuje w studio.
+    // Persistence: a new store on the same storage starts in studio.
     const restored = createUiMode(new SettingsStore(storage), makeEnv(''));
     expect(restored.getMode()).toBe('studio');
   });

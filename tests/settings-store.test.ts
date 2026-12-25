@@ -23,7 +23,7 @@ describe('validateSettings (schema)', () => {
     expect(Object.getPrototypeOf({})).toBe(Object.prototype);
   });
 
-  it('klamuje volume i waliduje URL A2F', () => {
+  it('clamps the volume and validates the A2F URL', () => {
     const high = validateSettings({ schemaVersion: 1, user: { volume: 1.5 } });
     expect(high.ok && high.value.user.volume).toBe(1);
     const low = validateSettings({ schemaVersion: 1, user: { volume: -0.2 } });

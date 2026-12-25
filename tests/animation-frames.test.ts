@@ -50,7 +50,7 @@ function clipOf(frames: PoseFrame[], extra?: Partial<FramesClip>): FramesClip {
   };
 }
 
-describe('FaceController tryb frames (kontrakt v2)', () => {
+describe('FaceController frames mode (contract v2)', () => {
   let driver: MockFaceDriver;
   let engine: MockAudioEngine;
   let controller: FaceController;
@@ -74,7 +74,7 @@ describe('FaceController tryb frames (kontrakt v2)', () => {
       { timeSec: 1.0, weights: { jawOpen: 0.8, mouthSmileLeft: 0.7 } },
     ]);
     engine.ctx.currentTime = 0.0;
-    engine.hasPending = true; // playback w toku
+    engine.hasPending = true; // playback in progress
     controller.feedFrames(clip, 0.0, 0);
 
     // Time between frame 0 and 1: frame 0 is applied (zero-order hold).
@@ -280,7 +280,7 @@ describe('FaceController tryb frames (kontrakt v2)', () => {
   });
 });
 
-describe('demo-frames (buildDemoFrames — kontrakt v2)', () => {
+describe('demo-frames (buildDemoFrames — contract v2)', () => {
   it('generates 60 fps frames of length ~durationSec (±1 frame)', () => {
     const dur = 2.5;
     const clip = buildDemoFrames(44100, dur, 'Hello and welcome');

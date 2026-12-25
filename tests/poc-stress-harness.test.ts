@@ -136,7 +136,7 @@ describe('PoC Stress Test Harness (5 Phased Interruptions & Leak-Free Lifecycle)
       const scenario = defined(speechChunks[i]);
       const epoch = engine.getEpoch();
 
-      // Start wypowiedzi
+      // Start of the utterance
       const pcm = new Uint8Array(44100 * 2); // 1 second of audio
       const scheduledStart = engine.playChunk(pcm, 44100, epoch);
 

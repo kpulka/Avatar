@@ -5,7 +5,7 @@ describe('PCM Resampler and Format Utilities', () => {
   it('resamples 48000 Hz input to 16000 Hz output with exact 3:1 length ratio', () => {
     const input = new Float32Array(4800); // 100ms at 48kHz
     for (let i = 0; i < input.length; i++) {
-      input[i] = Math.sin((i / 4800) * Math.PI * 2); // 1 okres sinusoidy
+      input[i] = Math.sin((i / 4800) * Math.PI * 2); // one sine period
     }
 
     const output = resampleFloat32(input, 48000, 16000);

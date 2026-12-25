@@ -11,7 +11,7 @@ describe('HeadMicroMovements (REAL-01)', () => {
       const { yaw, pitch, roll, offsetY } = micro.compute(t);
 
       // Angles in radians
-      expect(Math.abs(yaw)).toBeLessThanOrEqual(0.036); // < 2.06 stopnia
+      expect(Math.abs(yaw)).toBeLessThanOrEqual(0.036); // < 2.06 degrees
       expect(Math.abs(pitch)).toBeLessThanOrEqual(0.045); // < 2.5 degrees (including breathing)
       expect(Math.abs(roll)).toBeLessThanOrEqual(0.016); // < 1 degree
       expect(offsetY).toBeGreaterThanOrEqual(0);

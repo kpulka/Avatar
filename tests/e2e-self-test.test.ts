@@ -37,7 +37,7 @@ class MockAudioContext {
   }
 }
 
-describe('Automated E2E Self-Test (Kompletny audyt systemu)', () => {
+describe('Automated E2E Self-Test (complete system audit)', () => {
   let mockCtx: MockAudioContext;
 
   beforeEach(() => {
@@ -160,7 +160,7 @@ describe('Automated E2E Self-Test (Kompletny audyt systemu)', () => {
     expect(storage.getItem('avatar_settings_theme')).toBe('light');
     expect(store.getEffective<number>('volume')).toBeCloseTo(0.9);
 
-    // Test telemetrii
+    // Telemetry
     const telemetry = new TelemetryManager();
     telemetry.markUtteranceRequested();
     telemetry.recordBargeIn();

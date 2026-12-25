@@ -25,7 +25,7 @@ describe('GazeSaccades (REAL-02)', () => {
     const gaze = new GazeSaccades();
     gaze.forceSaccade(5.0, 0.2, 0.2);
 
-    // W trakcie sakady (t = 5.02s)
+    // During the saccade (t = 5.02s)
     const midWeights = gaze.compute(5.02, 0.02);
     expect(midWeights.eyeLookInLeft + midWeights.eyeLookOutLeft).toBeGreaterThan(0);
 

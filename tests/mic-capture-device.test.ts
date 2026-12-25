@@ -28,7 +28,7 @@ describe('MicCapture — device selection (F11)', () => {
         enumerateDevices: async () => [
           { kind: 'audioinput', deviceId: 'mic1', label: '' },
           { kind: 'audioinput', deviceId: 'mic2', label: 'Yeti' },
-          { kind: 'videoinput', deviceId: 'cam', label: 'Kamera' },
+          { kind: 'videoinput', deviceId: 'cam', label: 'Camera' },
         ],
       },
     });

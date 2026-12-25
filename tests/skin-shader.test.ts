@@ -13,7 +13,7 @@ describe('Skin Shader & Eye Wetness (REAL-04)', () => {
     expect(mat.userData.wrapAmount).toBe(0.45);
     expect(typeof mat.onBeforeCompile).toBe('function');
 
-    // Symulacja kompilacji Three.js WebGLProgram
+    // Simulates the compile step of the three.js WebGLProgram
     const mockShader = {
       uniforms: {} as Record<string, { value: unknown }>,
       fragmentShader: '#include <common>\n#include <lights_fragment_begin>',

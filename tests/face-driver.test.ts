@@ -18,13 +18,13 @@ describe('ArKitBlendshapeDriver', () => {
 
     const driver = new ArKitBlendshapeDriver([mesh1, mesh2], { jawOpen: 0, mouthClose: 1 });
 
-    // Aplikacja pojedynczej wagi
+    // Apply a single weight
     driver.applyWeight('jawOpen', 0.85);
 
     expect(mesh1.morphTargetInfluences[0]).toBeCloseTo(0.85);
     expect(mesh2.morphTargetInfluences[0]).toBeCloseTo(0.85);
 
-    // Aplikacja batch
+    // Apply a batch
     driver.applyTargets({ jawOpen: 0.5, mouthClose: 1.0 });
 
     expect(mesh1.morphTargetInfluences[0]).toBeCloseTo(0.5);

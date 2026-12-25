@@ -1,7 +1,7 @@
 /**
  * Language gate (Phase 12 - English language, plan 12-01).
  *
- * Two checks, both pure node:fs (no network, no build):
+ * Three checks, all pure node:fs (no network, no build):
  *
  *  Gate A - diacritics: Polish diacritic characters must not appear in an enforced
  *           scope, except for the functional-data allowlist (12-CONTEXT section 1.2).
@@ -11,6 +11,9 @@
  *  Gate B - link integrity: every relative ".md" link in an enforced document must
  *           resolve on disk. GATE_B_SKIP_LIST is empty (emptied in 12-07): no
  *           pre-rename link to the 8 old docs/ filenames is tolerated any more.
+ *
+ *  Gate C - plain words: Polish text without diacritics passes Gate A, so a list of
+ *           words that exist only in Polish must not appear either (19-01).
  *
  * This file is ASCII-only by construction: every Polish character is written as a
  * \uXXXX escape. Do not paste literal Polish letters into this file.
@@ -25,6 +28,25 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url));
 
 /** The 18 Polish diacritic letters (lower and upper case), as \uXXXX escapes. */
 const PL_DIACRITICS = /[\u0104\u0105\u0106\u0107\u0118\u0119\u0141\u0142\u0143\u0144\u00D3\u00F3\u015A\u015B\u0179\u017A\u017B\u017C]/;
+
+/**
+ * Polish words that are written without diacritics: common function words plus the words this repo really
+ * contained before 19-01. None of them has an English meaning here or is Polish test data (so no "nie", "trzeba",
+ * "bardzo"). Add a word when a leftover slips through; this is a tripwire, not a dictionary.
+ */
+const PL_PLAIN_WORDS = new RegExp(
+  `\\b(?:${[
+    'albo aplikacja audyt bez brak chunki cisza czyli dane dla dopiero faza gdy gdzie gradientu istnieje jako jest jeszcze kalibracji',
+    'kamera kiedy klamuje klatce klatek klatka klatki klient kompilacji kontrakt lub musi nadal nowa nowe nowy odrzucony okres oraz otwarcie',
+    'persystencja plik pliku podczas pojedynczej poprzez powinien przed przez przy sakady samym sekund sinusoidy socketu sprawdza starcie',
+    'startuje stopnia systemu tego telemetrii teraz toku trakcie tryb trybu tutaj tylko tym unikalnych ustawienia uzytkownik wagi waliduje',
+    'wartosc wrappera wszystkie wtedy wymagane wypowiedzi zamykania zawiera zawsze zmiana zmiany zwraca',
+  ]
+    .join(' ')
+    .split(' ')
+    .join('|')})\\b`,
+  'i'
+);
 
 // ---------------------------------------------------------------------------
 // Canonical rename map (12-CONTEXT section 1.1). Source of truth for 12-01 Task 2.
@@ -184,13 +206,13 @@ function isAllowlisted(file: string, line: string): boolean {
   return FUNCTIONAL_ALLOWLIST.some((entry) => entry.file === file && entry.pattern.test(line));
 }
 
-/** Return "file:line: text" for every non-allowlisted line that contains a diacritic. */
-function diacriticViolations(files: readonly string[]): string[] {
+/** Return "file:line: text" for every non-allowlisted line that matches the pattern. */
+function violationsOf(pattern: RegExp, files: readonly string[]): string[] {
   const violations: string[] = [];
   for (const file of files) {
     const lines = readFileSync(join(ROOT, file), 'utf8').split(/\r?\n/);
     lines.forEach((line, idx) => {
-      if (PL_DIACRITICS.test(line) && !isAllowlisted(file, line)) {
+      if (pattern.test(line) && !isAllowlisted(file, line)) {
         violations.push(`${file}:${idx + 1}: ${line.trim().slice(0, 120)}`);
       }
     });
@@ -254,6 +276,12 @@ describe('language gate - mechanics (always on)', () => {
     expect(isAllowlisted(probe, exempt)).toBe(false);
   });
 
+  it('Gate C sees Polish prose without diacritics and leaves English prose alone', () => {
+    expect(PL_PLAIN_WORDS.test('// Stan: store + tryb UI')).toBe(true);
+    expect(PL_PLAIN_WORDS.test('`Import odrzucony: ${error}`')).toBe(true);
+    expect(PL_PLAIN_WORDS.test('// State: the client plays one chunk per frame, no plan, no contract')).toBe(false);
+  });
+
   it('every functional allowlist entry matches at least one real line (no stale exemptions)', () => {
     const stale = FUNCTIONAL_ALLOWLIST.filter((entry) => {
       const abs = join(ROOT, entry.file);
@@ -293,7 +321,18 @@ describe.each(GATE_A_SCOPES.filter((scope) => scope.enforced).map((scope) => [sc
   'Gate A - diacritics in %s',
   (_name, scope) => {
     it('contains no Polish diacritics outside the functional allowlist', () => {
-      expect(diacriticViolations(scope.files())).toEqual([]);
+      expect(violationsOf(PL_DIACRITICS, scope.files())).toEqual([]);
+    });
+  }
+);
+
+describe.each(GATE_A_SCOPES.filter((scope) => scope.enforced).map((scope) => [scope.name, scope] as const))(
+  'Gate C - Polish words without diacritics in %s',
+  (_name, scope) => {
+    it('contains no word of the list outside the functional allowlist', () => {
+      // This file holds the list itself.
+      const files = scope.files().filter((file) => file !== 'tests/language.test.ts');
+      expect(violationsOf(PL_PLAIN_WORDS, files)).toEqual([]);
     });
   }
 );

@@ -67,8 +67,8 @@ function makeController(options: { reduced?: boolean; createGradient?: (from: nu
   return { controller, host, store, events, textures };
 }
 
-describe('SCENE_PRESETS (dane)', () => {
-  it('zawiera min. 3 presety o unikalnych id, w tym wymagane cztery', () => {
+describe('SCENE_PRESETS (data)', () => {
+  it('holds at least 3 presets with unique ids, including the four required ones', () => {
     expect(SCENE_PRESETS.length).toBeGreaterThanOrEqual(3);
     const ids = SCENE_PRESETS.map((preset) => preset.id);
     expect(new Set(ids).size).toBe(ids.length);
@@ -125,7 +125,7 @@ describe('ScenePresetController', () => {
     expect(created).toBe(1);
     expect(textures).toHaveLength(1);
 
-    controller.apply('cinema'); // color → dispose gradientu #1
+    controller.apply('cinema'); // color → dispose gradient #1
     expect(disposers[0]).toHaveBeenCalledTimes(1);
 
     controller.apply('studio-soft'); // gradient #2

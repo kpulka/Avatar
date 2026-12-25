@@ -190,7 +190,7 @@ describe('CompareController', () => {
     expect(ok).toBe(true);
     expect(harness.controller.getState()).toBe('done');
 
-    // 2 chunki × 2 tory
+    // 2 chunks × 2 lanes
     expect(harness.engine.playChunk).toHaveBeenCalledTimes(4);
     const calls = harness.engine.playChunk.mock.calls;
     expect(Array.from(defined(calls[0])[0])).toEqual([1, 2, 3, 4]);
