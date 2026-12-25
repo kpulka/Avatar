@@ -14,9 +14,12 @@ export function safeUrl(address: string): string {
   }
 }
 
-/** The error itself, or its text with every address cleaned: the browser repeats a refused address in its message. */
-export function safeError(error: unknown): unknown {
-  const text = String(error);
-  const safe = text.replace(/https?:\/\/[^\s'"]+/gi, safeUrl);
-  return safe === text ? error : safe;
+/**
+ * What may be written about a foreign error: its HTTP status or its name. Its text never: the browser repeats a refused
+ * address in it, and no pattern finds every password in there.
+ */
+export function errorKind(error: unknown): string {
+  if (!(error instanceof Error || error instanceof DOMException)) return 'unknown error';
+  const status = /^(?:A2F: )?HTTP (\d{3})\b/.exec(error.message)?.[1]; // our own two ways to say it
+  return status ? `HTTP ${status}` : error.name;
 }

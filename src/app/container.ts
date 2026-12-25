@@ -418,7 +418,7 @@ export function createApp(canvas: HTMLCanvasElement): AppHandle {
       unsubStore();
       unsubMic();
       unsubAvatarLoaded();
-      document.body.classList.remove('avatar-ready');
+      document.body.classList.remove('avatar-ready', 'avatar-missing', 'presentation-mode');
       unsubAvatarProgress();
       unsubAvatarError();
       unsubUiModeShortcut();
@@ -431,6 +431,8 @@ export function createApp(canvas: HTMLCanvasElement): AppHandle {
       // Closes the AudioContext (created by AudioEngine in this function), exactly once.
       audioEngine.dispose();
       vignette.remove();
+      exitPresentation.remove();
+      userHost.remove();
       shell.destroy();
       compareController.dispose();
       lastTurnBuffer.dispose();

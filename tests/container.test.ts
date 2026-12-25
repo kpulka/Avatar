@@ -292,6 +292,18 @@ describe('createApp (container smoke, jsdom)', () => {
     app.dispose();
   });
 
+  it('dispose() leaves no presentation mode, no user layer and no class of the avatar on the page', () => {
+    const canvas = setupDom();
+    const app = createApp(canvas);
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'h' }));
+    document.body.classList.add('avatar-missing', 'avatar-ready');
+    app.dispose();
+    expect(document.querySelector('.btn-exit-presentation, .user-layer')).toBeNull();
+    for (const name of ['presentation-mode', 'avatar-missing', 'avatar-ready']) {
+      expect(document.body.classList.contains(name), name).toBe(false);
+    }
+  });
+
   describe('focus in presentation mode', () => {
     const press = (key: string): boolean => window.dispatchEvent(new KeyboardEvent('keydown', { key }));
     const find = (selector: string): HTMLElement => defined(document.querySelector<HTMLElement>(selector) ?? undefined, selector);

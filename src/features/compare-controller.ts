@@ -18,7 +18,7 @@ import type { Playback, SpeechOutput } from './speech-output';
 import type { TypedEventBus, Unsub } from '../app/events';
 import type { AppEvents, CompareResultEvent } from '../app/app-types';
 import { t } from '../app/copy';
-import { safeError, safeUrl } from '../app/safe-url';
+import { errorKind, safeUrl } from '../app/safe-url';
 
 export type CompareState = 'idle' | 'ready' | 'predicting' | 'playing-a' | 'playing-b' | 'done' | 'error';
 
@@ -216,12 +216,15 @@ export class CompareController {
       return { clip: parsed.clip, predictMs };
     } catch (error) {
       if (!playback.active) return null;
-      console.warn('[CompareController] /predict failed:', safeError(error));
-      return this.failRun(t('compare.a2fDownToast', { url: safeUrl(this.deps.getA2fUrl()) }));
+      const url = safeUrl(this.deps.getA2fUrl());
+      console.warn('[CompareController] /predict failed:', errorKind(error), url);
+      return this.failRun(t('compare.a2fDownToast', { url }));
     }
   }
 
+  /** A run reports one failure: a second one of the same moment says nothing. */
   private failRun(message: string): null {
+    if (this.state === 'error') return null;
     this.setState('error');
     this.deps.events.emit('toast', { message, type: 'error' });
     return null;

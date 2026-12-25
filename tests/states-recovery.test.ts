@@ -145,6 +145,17 @@ describe('conversation feedback hygiene and recovery (15-05)', () => {
     }
   });
 
+  it('connection banner: a demo that starts takes it away, the news that there is a demo does not', () => {
+    const fixture = createUiFixture();
+    createConnectionBanner().mount(fixture.ctx);
+    const banner = fixture.host.querySelector('.conn-error') as HTMLElement;
+    fixture.events.emit('voice:error', 'mic-denied');
+    fixture.events.emit('demo:state', 'off');
+    expect(banner.classList.contains('hidden')).toBe(false);
+    fixture.events.emit('demo:state', 'loading');
+    expect(banner.classList.contains('hidden')).toBe(true);
+  });
+
   it('connection banner: when it goes away with the focus inside, the dock gets the focus', () => {
     const fixture = createUiFixture();
     createConversationDock().mount(fixture.ctx);

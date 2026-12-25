@@ -7,7 +7,7 @@ import type { CharAlignment, FramesClip } from '../types/avatar';
 import type { TypedEventBus } from '../app/events';
 import type { A2fStatsEvent, AppEvents, StudioSamplesService } from '../app/app-types';
 import { t, type CopySlot } from '../app/copy';
-import { safeError } from '../app/safe-url';
+import { errorKind, safeUrl } from '../app/safe-url';
 import type { Playback, PlaybackHooks, SpeechOutput } from './speech-output';
 
 const PHRASES = {
@@ -197,7 +197,7 @@ export class StudioSamples implements StudioSamplesService {
       });
       return parsed.clip.frames.length ? { clip: parsed.clip, predictMs } : null;
     } catch (error) {
-      if (!signal.aborted) console.warn('[StudioSamples] The local A2F server did not answer:', safeError(error));
+      if (!signal.aborted) console.warn('[StudioSamples] The local A2F server did not answer:', errorKind(error), safeUrl(url));
       return null;
     }
   }

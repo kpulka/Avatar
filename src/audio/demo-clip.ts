@@ -18,14 +18,17 @@ export function parseWavPcm16(file: ArrayBuffer): DemoSound {
   const view = new DataView(file);
   const id = (at: number): string => String.fromCharCode(...new Uint8Array(file, at, 4));
   if (file.byteLength < 12 || id(0) !== 'RIFF' || id(8) !== 'WAVE') throw new Error('Not a WAV file');
+  if (8 + view.getUint32(4, true) !== file.byteLength) throw new Error('A WAV file of another length than it says');
   let sampleRate = 0;
   let sound: DemoSound | null = null;
   // Every chunk is looked at, also after the sound: a file that is cut off must not be kept.
-  for (let at = 12; at + 8 <= file.byteLength;) {
+  for (let at = 12; at < file.byteLength;) {
+    const body = at + 8;
+    if (body > file.byteLength) throw new Error('A WAV file that is cut off');
     const name = id(at);
     const size = view.getUint32(at + 4, true);
-    const body = at + 8;
-    if (body + size > file.byteLength) throw new Error('A WAV file that is cut off');
+    const next = body + size + (size % 2); // a chunk of odd length has a padding byte
+    if (next > file.byteLength) throw new Error('A WAV file that is cut off');
     if (name === 'fmt ') {
       if (size < 16) throw new Error('A WAV file with a broken format chunk');
       const [format, channels, bits] = [view.getUint16(body, true), view.getUint16(body + 2, true), view.getUint16(body + 14, true)];
@@ -35,7 +38,7 @@ export function parseWavPcm16(file: ArrayBuffer): DemoSound {
       if (size % 2) throw new Error('A WAV file with half a sample');
       sound ??= { sampleRate, pcm: new Uint8Array(file.slice(body, body + size)) };
     }
-    at = body + size + (size % 2); // a chunk of odd length has a padding byte
+    at = next;
   }
   if (!sound) throw new Error('A WAV file without sound');
   return sound;

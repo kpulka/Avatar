@@ -207,7 +207,9 @@ export class MicCapture {
   /** The browser took the microphone away (never after our own stop): one new start with what is connected now. */
   private async recover(onPcm: (pcm: Int16Array) => void): Promise<void> {
     this.stop();
+    const run = this.run;
     this.onDropped();
+    if (run !== this.run) return; // the listener ended or restarted the capture
     try {
       await this.open(onPcm);
     } catch (error) {

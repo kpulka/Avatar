@@ -52,6 +52,24 @@ describe('parseWavPcm16', () => {
   });
 });
 
+describe('parseWavPcm16: the length in the header', () => {
+  /** The file of `wav()` with `tail` behind it; `declared` bytes more are announced than it had. */
+  const longer = (tail: string, declared: number): ArrayBuffer => {
+    const file = Buffer.concat([Buffer.from(wav()), Buffer.from(tail)]);
+    file.writeUInt32LE(file.readUInt32LE(4) + declared, 4);
+    return new Uint8Array(file).buffer;
+  };
+
+  it.each([
+    ['half a chunk header, the rest announced', longer('LIST', 8)],
+    ['half a chunk header', longer('LIST', 4)],
+    ['more announced than there is', longer('', 2)],
+    ['an odd chunk without its padding byte', longer('LIST\x01\x00\x00\x00x', 9)],
+  ])('throws for %s', (_name, file) => {
+    expect(() => parseWavPcm16(file)).toThrow();
+  });
+});
+
 // R03
 describe('parseWavPcm16: a file that is cut off or wrong', () => {
   const bytes = (): Uint8Array => new Uint8Array(wav());
