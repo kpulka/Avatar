@@ -4,10 +4,11 @@
  */
 import { PanelContext, PanelDefinition, PanelHandle } from '../panel-registry';
 import { el, uid } from '../../shared/dom';
+import { showLock } from '../../shared/setting-controls';
 import { CALIBRATION_PRESETS, CalibrationPresetName, CalibrationProfile } from '../../../lipsync/calibration';
 import { AnimationMode } from '../../../types/avatar';
 import { t } from '../../../app/copy';
-import { LipSyncEngine, parseLipSyncEngine } from '../../../lipsync/lipsync-engine';
+import { parseLipSyncEngine } from '../../../lipsync/lipsync-engine';
 
 interface SliderSpec {
   key: keyof CalibrationProfile;
@@ -93,7 +94,7 @@ export function createAnimationPanel(): PanelDefinition {
         el('option', { value: 'phoneme-pl', text: t('animation.enginePl') }),
         el('option', { value: 'char', text: t('animation.engineChar') })
       );
-      engineSelect.value = store.getEffective<LipSyncEngine>('lipSyncEngine');
+      engineSelect.value = store.getEffective('lipSyncEngine');
       engineSelect.addEventListener('change', () => {
         services.animation.setLipSyncEngine(parseLipSyncEngine(engineSelect.value) ?? 'phoneme-en');
       });
@@ -110,10 +111,13 @@ export function createAnimationPanel(): PanelDefinition {
         el('option', { value: 'viseme', text: t('animation.sourceViseme') }),
         el('option', { value: 'frames', text: t('animation.sourceFrames') })
       );
-      sourceSelect.value = store.getEffective<string>('animationSource') === 'frames' ? 'frames' : 'viseme';
+      sourceSelect.value = store.getEffective('animationSource') === 'frames' ? 'frames' : 'viseme';
       sourceSelect.addEventListener('change', () => {
         services.animation.setSource(sourceSelect.value === 'frames' ? 'frames' : 'viseme');
       });
+      const renderLock = (): void => showLock(store, sourceSelect, 'animationSource');
+      renderLock();
+      const unsubStore = store.subscribe(renderLock);
       root.append(
         el('div', { className: 'drawer-section' }, [
           el('label', { className: 'engine-toggle column' }, [el('span', { text: t('animation.sourceLabel') }), sourceSelect]),
@@ -253,6 +257,7 @@ export function createAnimationPanel(): PanelDefinition {
       return {
         destroy(): void {
           unsubSource();
+          unsubStore();
           root.remove();
         },
       };

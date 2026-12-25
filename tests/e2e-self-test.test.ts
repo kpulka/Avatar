@@ -8,7 +8,6 @@ import { FaceController } from '../src/lipsync/face-controller';
 import { AudioEngine } from '../src/audio/audio-engine';
 import { TelemetryManager } from '../src/prod/telemetry';
 import { SettingsStore } from '../src/app/store/settings-store';
-import { attachLegacyBridge } from '../src/app/store/legacy-bridge';
 import { createMemoryStorage } from './helpers/memory-storage';
 
 class MockAudioBufferSourceNode {
@@ -148,17 +147,16 @@ describe('Automated E2E Self-Test (complete system audit)', () => {
     expect(emotions.analyzeText('What an extraordinary question!')).toBe('surprised');
     expect(emotions.analyzeText('We must analyze and solve this issue.')).toBe('focused');
 
-    // Settings write test (F11: SettingsStore + write-through to legacy)
+    // Settings write test (only the present entry is written)
     const storage = createMemoryStorage();
     const store = new SettingsStore(storage);
-    attachLegacyBridge(store, storage);
     store.setStudio('agentId', 'self-test-agent-99');
     store.setUser('theme', 'light');
     store.setUser('volume', 0.9);
-    expect(storage.getItem('elevenlabs_agent_id')).toBeNull();
-    expect(store.getEffective<string>('agentId')).toBe('self-test-agent-99');
-    expect(storage.getItem('avatar_settings_theme')).toBe('light');
-    expect(store.getEffective<number>('volume')).toBeCloseTo(0.9);
+    expect(Object.keys(storage.dump())).toEqual(['avatar_settings_v1']);
+    expect(store.getEffective('agentId')).toBe('self-test-agent-99');
+    expect(store.getEffective('theme')).toBe('light');
+    expect(store.getEffective('volume')).toBeCloseTo(0.9);
 
     // Telemetry
     const telemetry = new TelemetryManager();

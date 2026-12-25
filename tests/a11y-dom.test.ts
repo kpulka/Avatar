@@ -243,7 +243,7 @@ describe('reading the answers aloud can be switched off (24-02)', () => {
 
   it('is on by default; off, the log gets nothing and announces nothing, and the captions stay visible', () => {
     const { store, events, log, answer, host } = mount();
-    expect(store.getEffective<boolean>('readAnswers')).toBe(true);
+    expect(store.getEffective('readAnswers')).toBe(true);
     answer('One.');
     expect(log.childElementCount).toBe(1);
     store.setUser('readAnswers', false);
@@ -270,7 +270,7 @@ describe('reading the answers aloud can be switched off (24-02)', () => {
     expect(box.checked).toBe(true);
     document.body.append(form); // a checkbox outside of the page sends no `change`
     box.click();
-    expect(fixture.store.getEffective<boolean>('readAnswers')).toBe(false);
+    expect(fixture.store.getEffective('readAnswers')).toBe(false);
   });
 });
 

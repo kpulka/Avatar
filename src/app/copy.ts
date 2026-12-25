@@ -94,6 +94,8 @@ export const COPY = {
   'settings.agentIdLabel': 'Your ElevenLabs agent ID:',
   'settings.agentIdHint':
     'Enter the ID of a public agent from your own ElevenLabs account. Your account pays for the conversations. The ID is saved only in this browser.',
+  'settings.agentFromAddress': 'The address of this page chooses the agent.',
+  'settings.followTheme': 'Follow the theme',
   'settings.lockTooltip': 'Locked by studio ({key})',
   'presentation.show': 'Show controls',
   'presentation.showAria': 'Show controls (H or Esc)',

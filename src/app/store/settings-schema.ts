@@ -1,12 +1,9 @@
 /**
- * Application settings schema and validation (Phase 11 — SettingsStore v1).
+ * The settings in one table: group, default and check of each. Types, defaults, reading and the lists of keys come
+ * from it, so a new setting is one new line.
  *
- * Rules:
- * - a single source of truth for the localStorage keys (the `avatar_settings_v1` blob),
- * - reads are treated as UNTRUSTED: key whitelist, clamps, map limits, rejection of
- *   reserved keys (`__proto__`/`constructor`/`prototype`) — protection against
- *   prototype pollution and DoS via import (ASVS L1, T-11-01/T-11-02),
- * - no dead microphone-sensitivity field (removed in F11, UI-05).
+ * What is stored counts as untrusted: unknown keys are left out, numbers are limited, reserved keys
+ * (`__proto__`/`constructor`/`prototype`) are refused (prototype pollution and DoS via import, T-11-01/T-11-02).
  */
 import { CalibrationProfile, DEFAULT_CALIBRATION_PROFILE, LEGACY_SYNC_OFFSETS, SYNC_CLOCK_VERSION } from '../../lipsync/calibration';
 import { VisemeOverrideMap } from '../../lipsync/viseme-overrides';
@@ -25,66 +22,11 @@ export type UiMode = 'user' | 'studio';
 export type ThemeMode = 'dark' | 'light';
 export type { LipSyncEngine };
 
-export interface UserSettings {
-  uiMode: UiMode;
-  volume: number;
-  theme: ThemeMode;
-  scenePreset: string;
-  scenePresetManual: boolean;
-  animationSource: string;
-  micDeviceId: string | null;
-  /** A screen reader announces what is said in a conversation and in the demo (captions.ts). */
-  readAnswers: boolean;
-}
-
-export interface StudioSettings {
-  agentId: string;
-  a2fUrl: string;
-  lipSyncEngine: LipSyncEngine;
-  calibration: CalibrationProfile;
-  visemeOverrides: VisemeOverrideMap;
-  /** Key = setting path (e.g. 'volume'); true = the user cannot change it. */
-  locks: Record<string, boolean>;
-}
-
-export interface SettingsStateV1 {
-  schemaVersion: 1;
-  user: UserSettings;
-  studio: StudioSettings;
-}
-
 /** localStorage-compatible interface (injected — tests run in a node env). */
 export interface StorageLike {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
   removeItem(key: string): void;
-}
-
-export const DEFAULT_SETTINGS: SettingsStateV1 = {
-  schemaVersion: 1,
-  user: {
-    uiMode: 'user',
-    volume: 1.0,
-    theme: 'dark',
-    scenePreset: 'studio-dark',
-    scenePresetManual: false,
-    animationSource: 'viseme',
-    micDeviceId: null,
-    readAnswers: true,
-  },
-  studio: {
-    agentId: DEFAULT_AGENT_CONFIG.agentId,
-    a2fUrl: DEFAULT_A2F_URL,
-    lipSyncEngine: DEFAULT_LIP_SYNC_ENGINE,
-    calibration: { ...DEFAULT_CALIBRATION_PROFILE },
-    visemeOverrides: {},
-    locks: {},
-  },
-};
-
-function clampVolume(value: number): number {
-  if (!Number.isFinite(value)) return DEFAULT_SETTINGS.user.volume;
-  return Math.max(0, Math.min(1, value));
 }
 
 export function isValidA2fUrl(value: string): boolean {
@@ -178,8 +120,88 @@ function sanitizeLocks(value: unknown): Record<string, boolean> {
   return locks;
 }
 
+/** The visitor sets it, or the Studio does. */
+type Group = 'user' | 'studio';
+
+interface Setting<G extends Group, T> {
+  group: G;
+  /** The default. */
+  initial: T;
+  /** The value to use for what is stored, or undefined when nothing usable is there: then the default counts. */
+  read: (raw: unknown) => T | undefined;
+}
+
+const user = <T>(initial: T, read: (raw: unknown) => T | undefined): Setting<'user', T> => ({ group: 'user', initial, read });
+const studio = <T>(initial: T, read: (raw: unknown) => T | undefined): Setting<'studio', T> => ({ group: 'studio', initial, read });
+
+const text = (raw: unknown): string | undefined => (typeof raw === 'string' && raw.trim() !== '' ? raw.trim() : undefined);
+const flag = (raw: unknown): boolean | undefined => (typeof raw === 'boolean' ? raw : undefined);
+const oneOf =
+  <T extends string>(...values: readonly T[]) =>
+  (raw: unknown): T | undefined =>
+    values.find((value) => value === raw);
+
+const SETTINGS = {
+  uiMode: user<UiMode>('user', oneOf('user', 'studio')),
+  volume: user<number>(1, (raw) => (typeof raw === 'number' && Number.isFinite(raw) ? Math.max(0, Math.min(1, raw)) : undefined)),
+  theme: user<ThemeMode>('dark', oneOf('dark', 'light')),
+  /** Which scene is seen says `seenScene`: without a choice by hand the theme brings its own. */
+  scenePreset: user<string>('studio-dark', text),
+  scenePresetManual: user<boolean>(false, flag),
+  animationSource: user<string>('viseme', text),
+  micDeviceId: user<string | null>(null, text),
+  /** A screen reader announces what is said in a conversation and in the demo (captions.ts). */
+  readAnswers: user<boolean>(true, flag),
+
+  agentId: studio<string>(DEFAULT_AGENT_CONFIG.agentId, text),
+  a2fUrl: studio<string>(DEFAULT_A2F_URL, (raw) => (typeof raw === 'string' && isValidA2fUrl(raw) ? raw.trim() : undefined)),
+  lipSyncEngine: studio<LipSyncEngine>(DEFAULT_LIP_SYNC_ENGINE, parseLipSyncEngine), // 'phoneme' of before 17-04 is 'phoneme-en'
+  calibration: studio<CalibrationProfile>({ ...DEFAULT_CALIBRATION_PROFILE }, sanitizeCalibration),
+  visemeOverrides: studio<VisemeOverrideMap>({}, sanitizeVisemeOverrides),
+  /** Name of a setting → true: its value cannot be changed. */
+  locks: studio<Record<string, boolean>>({}, sanitizeLocks),
+};
+
+export type SettingKey = keyof typeof SETTINGS;
+type ValueOf<K extends SettingKey> = (typeof SETTINGS)[K]['initial'];
+type KeyOf<G extends Group> = { [K in SettingKey]: (typeof SETTINGS)[K]['group'] extends G ? K : never }[SettingKey];
+export type UserKey = KeyOf<'user'>;
+export type StudioKey = KeyOf<'studio'>;
+/** What can have a lock. The two halves of the choice of a scene have one lock, `scenePreset`. */
+export type LockableKey = Exclude<SettingKey, 'locks' | 'scenePresetManual'>;
+
+export type UserSettings = { [K in UserKey]: ValueOf<K> };
+export type StudioSettings = { [K in StudioKey]: ValueOf<K> };
+export type SettingValues = UserSettings & StudioSettings;
+
+export interface SettingsStateV1 {
+  schemaVersion: 1;
+  user: UserSettings;
+  studio: StudioSettings;
+}
+
+/** The group of a setting; undefined for a name that is none. */
+export function groupOf(key: string): Group | undefined {
+  return Object.hasOwn(SETTINGS, key) ? SETTINGS[key as SettingKey].group : undefined;
+}
+
+function build(valueOf: (key: SettingKey, group: Group) => unknown): SettingsStateV1 {
+  const state = { schemaVersion: 1, user: {} as Record<string, unknown>, studio: {} as Record<string, unknown> };
+  for (const [key, { group }] of Object.entries(SETTINGS)) state[group][key] = valueOf(key as SettingKey, group);
+  return state as unknown as SettingsStateV1; // each key of the table has got its value
+}
+
+export const DEFAULT_SETTINGS: SettingsStateV1 = build((key) => SETTINGS[key].initial);
+
+/** The scene on the stage: the one chosen by hand, otherwise the one that belongs to the theme. */
+export function seenScene({ theme, scenePreset, scenePresetManual }: UserSettings): string {
+  if (scenePresetManual) return scenePreset;
+  if (theme === 'light') return 'light';
+  return scenePreset === 'light' ? DEFAULT_SETTINGS.user.scenePreset : scenePreset;
+}
+
 /**
- * Validates an unknown object into a full v1 state (merge with defaults, clamps, whitelist).
+ * Turns an unknown object into a complete state: defaults for what is missing or not usable.
  * Returns an error only when the input is not an object or the schemaVersion is unsupported
  * or reserved keys are detected at the top level.
  */
@@ -196,49 +218,20 @@ export function validateSettings(raw: unknown): { ok: true; value: SettingsState
     return { ok: false, error: `Unsupported schema version: ${version}.` };
   }
 
-  const userRaw = isRecord(raw.user) && !hasReservedKeys(raw.user) ? raw.user : {};
-  const studioRaw = isRecord(raw.studio) && !hasReservedKeys(raw.studio) ? raw.studio : {};
+  const usable = (group: unknown): Record<string, unknown> => (isRecord(group) && !hasReservedKeys(group) ? group : {});
+  const stored = { user: usable(raw.user), studio: usable(raw.studio) };
+  const value = build((key, group) => {
+    const read = SETTINGS[key].read(stored[group][key]);
+    return read === undefined ? DEFAULT_SETTINGS[group][key as never] : read;
+  });
 
-  const user: UserSettings = { ...DEFAULT_SETTINGS.user };
-  if (userRaw.uiMode === 'user' || userRaw.uiMode === 'studio') user.uiMode = userRaw.uiMode;
-  if (typeof userRaw.volume === 'number') user.volume = clampVolume(userRaw.volume);
-  if (userRaw.theme === 'dark' || userRaw.theme === 'light') user.theme = userRaw.theme;
-  if (typeof userRaw.scenePreset === 'string' && userRaw.scenePreset.trim() !== '') {
-    user.scenePreset = userRaw.scenePreset.trim();
+  // A lock keeps the scene that is seen when it comes, also the one of the theme. The entries of older versions,
+  // where the theme changed a locked scene all the same, show the same picture as before.
+  if (value.studio.locks.scenePreset === true) {
+    value.user.scenePreset = seenScene(value.user);
+    value.user.scenePresetManual = true;
   }
-  if (typeof userRaw.scenePresetManual === 'boolean') user.scenePresetManual = userRaw.scenePresetManual;
-  if (typeof userRaw.animationSource === 'string' && userRaw.animationSource.trim() !== '') {
-    user.animationSource = userRaw.animationSource.trim();
-  }
-  if (typeof userRaw.micDeviceId === 'string' && userRaw.micDeviceId.trim() !== '') {
-    user.micDeviceId = userRaw.micDeviceId.trim();
-  } else if (userRaw.micDeviceId === null) {
-    user.micDeviceId = null;
-  }
-  if (typeof userRaw.readAnswers === 'boolean') user.readAnswers = userRaw.readAnswers;
-
-  const studio: StudioSettings = {
-    agentId: DEFAULT_SETTINGS.studio.agentId,
-    a2fUrl: DEFAULT_SETTINGS.studio.a2fUrl,
-    lipSyncEngine: DEFAULT_SETTINGS.studio.lipSyncEngine,
-    calibration: { ...DEFAULT_CALIBRATION_PROFILE },
-    visemeOverrides: nullProtoRecord<VisemeOverrideMap>(),
-    locks: nullProtoRecord<Record<string, boolean>>(),
-  };
-  if (typeof studioRaw.agentId === 'string' && studioRaw.agentId.trim() !== '') {
-    studio.agentId = studioRaw.agentId.trim();
-  }
-  if (typeof studioRaw.a2fUrl === 'string' && isValidA2fUrl(studioRaw.a2fUrl)) {
-    studio.a2fUrl = studioRaw.a2fUrl.trim();
-  }
-  // Legacy 'phoneme' (pre 17-04) -> 'phoneme-en'; unknown values keep the default.
-  const engine = parseLipSyncEngine(studioRaw.lipSyncEngine);
-  if (engine !== undefined) studio.lipSyncEngine = engine;
-  studio.calibration = sanitizeCalibration(studioRaw.calibration);
-  studio.visemeOverrides = sanitizeVisemeOverrides(studioRaw.visemeOverrides);
-  studio.locks = sanitizeLocks(studioRaw.locks);
-
-  return { ok: true, value: { schemaVersion: 1, user, studio } };
+  return { ok: true, value };
 }
 
 /**

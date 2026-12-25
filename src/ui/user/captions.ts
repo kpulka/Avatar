@@ -40,7 +40,7 @@ export function createCaptions(): PanelDefinition {
       };
       const isShown = (line: HTMLElement): boolean => !line.classList.contains('hidden');
 
-      const isRead = (): boolean => store.getEffective<boolean>('readAnswers');
+      const isRead = (): boolean => store.getEffective('readAnswers');
       const applySetting = (): void => {
         log.setAttribute('aria-live', isRead() ? 'polite' : 'off');
         if (!isRead()) log.replaceChildren();

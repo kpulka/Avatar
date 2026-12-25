@@ -82,7 +82,7 @@ These calls reach your real agent and cost money. Without `agent_id` the frame s
 |---|---|---|
 | `agent_id` | `agent_…` | The agent that answers. **Required in a frame**: the agent of the build and one saved in the browser do not count there |
 | `parent_origin` | `https://www.customer.example` | The origin of your page: scheme, host and port, no path. Several with commas. Without it a page of another origin gets no events and its commands are ignored |
-| `studio` | `1` | Opens the developer tools. Without it no visitor can open them in a frame. An agent id saved there does not count in a frame |
+| `studio` | `1` | Opens the developer tools. Without it no visitor can open them in a frame. The agent cannot be changed there: only the address chooses it |
 
 Encode the values, as `searchParams.set` does.
 
