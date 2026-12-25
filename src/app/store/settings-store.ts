@@ -7,8 +7,20 @@
  *          : (user[key] ?? studio[key] ?? default)
  *
  * `setUser` on a locked key is a no-op (UI-05).
+ *
+ * The stored entry holds only what differs from the defaults (`changedSettings`); an exported file is complete,
+ * so it keeps its values on another version of the app.
  */
-import { DEFAULT_SETTINGS, SettingsStateV1, StorageLike, UserSettings, StudioSettings, validateSettings } from './settings-schema';
+import {
+  changedSettings,
+  DEFAULT_SETTINGS,
+  isRecord,
+  SettingsStateV1,
+  StorageLike,
+  UserSettings,
+  StudioSettings,
+  validateSettings,
+} from './settings-schema';
 import { BLOB_KEY, migrateLegacy } from './migrate';
 import { Unsub } from '../events';
 
@@ -25,6 +37,8 @@ const USER_KEYS: ReadonlyArray<keyof UserSettings> = [
 ];
 
 const STUDIO_KEYS: ReadonlyArray<keyof StudioSettings> = ['agentId', 'a2fUrl', 'lipSyncEngine', 'calibration', 'visemeOverrides', 'locks'];
+
+const NOT_A_PROFILE = 'Import rejected: this file is not an avatar profile.';
 
 function cloneState(state: SettingsStateV1): SettingsStateV1 {
   return JSON.parse(JSON.stringify(state)) as SettingsStateV1;
@@ -159,13 +173,22 @@ export class SettingsStore {
         ? (parsed as Record<string, unknown>).profile
         : parsed;
 
+    // validateSettings fills every gap with a default, so any other JSON file would reset all settings.
+    if (!isRecord(candidate) || !Object.hasOwn(candidate, 'schemaVersion')) return { ok: false, error: NOT_A_PROFILE };
     const result = validateSettings(candidate);
     if (!result.ok) {
       return { ok: false, error: `Import rejected: ${result.error}` };
     }
+    // `schemaVersion` is a common name; an exported profile always has both groups.
+    if (!isRecord(candidate.user) || !isRecord(candidate.studio)) return { ok: false, error: NOT_A_PROFILE };
 
+    const previous = this.state;
     this.state = result.value;
-    this.persist();
+    if (!this.persist()) {
+      // The page reloads after an import, so a profile that is not stored would be lost without a word.
+      this.state = previous;
+      return { ok: false, error: 'Import rejected: this browser does not store settings for this page.' };
+    }
     this.notify();
     return { ok: true, value: this.getState() };
   }
@@ -189,11 +212,14 @@ export class SettingsStore {
     this.notify();
   }
 
-  private persist(): void {
+  /** Returns whether the browser took the entry. */
+  private persist(): boolean {
     try {
-      this.storage.setItem(BLOB_KEY, JSON.stringify(this.state));
+      this.storage.setItem(BLOB_KEY, JSON.stringify(changedSettings(this.state)));
+      return true;
     } catch (error) {
       console.warn('[SettingsStore] Could not save settings:', error);
+      return false;
     }
   }
 

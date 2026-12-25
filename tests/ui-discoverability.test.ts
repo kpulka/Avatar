@@ -1,19 +1,23 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createUserSettings } from '../src/ui/user/user-settings';
-import { createUiFixture, FixtureOptions } from './helpers/ui-fixtures';
+import { createUiFixture, FixtureOptions, UiFixture } from './helpers/ui-fixtures';
 import type { AppServices, UiModeService } from '../src/app/app-types';
 import { defined } from './helpers/defined';
 
-async function openSettings(options: FixtureOptions = {}) {
-  const fixture = createUiFixture(options);
-  createUserSettings().mount(fixture.ctx);
+async function clickGear(fixture: UiFixture): Promise<HTMLElement> {
   (fixture.host.querySelector('.user-settings-btn') as HTMLButtonElement).click();
   await new Promise((resolve) => setTimeout(resolve, 0));
   expect(fixture.modalCalls).toHaveLength(1);
   const form = defined(fixture.modalCalls[0]).content;
   document.body.append(form);
-  return { fixture, form };
+  return form;
+}
+
+async function openSettings(options: FixtureOptions = {}) {
+  const fixture = createUiFixture(options);
+  createUserSettings().mount(fixture.ctx);
+  return { fixture, form: await clickGear(fixture) };
 }
 
 describe('studio discoverability (15-06)', () => {
@@ -48,6 +52,30 @@ describe('studio discoverability (15-06)', () => {
     checkbox.dispatchEvent(new Event('change'));
     expect(fixture.spies.uiModeSet).toHaveBeenLastCalledWith('user');
     expect(fixture.spies.modalClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('the dialog shows the values and locks of this moment and reads the microphones only when it opens', async () => {
+    const fixture = createUiFixture();
+    const listInputDevices = vi.fn(async () => [{ id: 'mic-1', label: 'Mic 1' }]);
+    fixture.ctx.services.conversation.listInputDevices = listInputDevices;
+    createUserSettings().mount(fixture.ctx);
+    expect(listInputDevices).not.toHaveBeenCalled();
+
+    // All of this can happen in the Studio, after the page has loaded.
+    fixture.store.setUser('volume', 0.3);
+    fixture.store.setUser('theme', 'light');
+    fixture.store.setUser('micDeviceId', 'mic-1');
+    fixture.store.setLock('volume', true);
+
+    const form = await clickGear(fixture);
+    expect(listInputDevices).toHaveBeenCalledTimes(1);
+    const volume = form.querySelector('input[type="range"]') as HTMLInputElement;
+    expect(volume.value).toBe('0.3');
+    expect(volume.disabled).toBe(true);
+    expect(volume.title).toContain('volume');
+    expect(form.textContent).toContain('30%');
+    expect((form.querySelector('select[id^="a15-theme"]') as HTMLSelectElement).value).toBe('light');
+    expect((form.querySelector('select[id^="a15-mic"]') as HTMLSelectElement).value).toBe('mic-1');
   });
 
   it('a locked uiMode disables the switch and explains why', async () => {

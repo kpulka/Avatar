@@ -12,7 +12,7 @@ import { createSessionPanel } from '../src/ui/studio/panels/session-panel';
 import { createA2fPanel } from '../src/ui/studio/panels/a2f-panel';
 import { createAnimationPanel } from '../src/ui/studio/panels/animation-panel';
 import { ICON_NAMES, icon } from '../src/ui/shared/icons';
-import { createUiFixture } from './helpers/ui-fixtures';
+import { createUiFixture, UiFixture } from './helpers/ui-fixtures';
 import { defined } from './helpers/defined';
 
 function dummyPanel(id: string): PanelDefinition {
@@ -31,7 +31,7 @@ function dummyPanel(id: string): PanelDefinition {
   };
 }
 
-function mountShell(): { tabs: HTMLButtonElement[]; panel: HTMLElement } {
+function mountShell(): { fixture: UiFixture; tabs: HTMLButtonElement[]; panel: HTMLElement } {
   const fixture = createUiFixture();
   const registry = new PanelRegistry();
   for (const id of ['one', 'two', 'three']) registry.register(dummyPanel(id));
@@ -43,7 +43,7 @@ function mountShell(): { tabs: HTMLButtonElement[]; panel: HTMLElement } {
   shell.open();
   const tabs = [...fixture.host.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
   const panel = fixture.host.querySelector('[role="tabpanel"]') as HTMLElement;
-  return { tabs, panel };
+  return { fixture, tabs, panel };
 }
 
 function key(target: HTMLElement, name: string): void {
@@ -87,6 +87,17 @@ describe('studio tablist (WAI-ARIA Tabs)', () => {
     key(defined(tabs[2]), 'Home');
     expect(document.activeElement).toBe(tabs[0]);
     expect(defined(tabs[0]).getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('the X leaves the Studio mode and does not only hide the drawers', () => {
+    const { fixture } = mountShell();
+    const shell = fixture.host.querySelector('.studio-shell') as HTMLElement;
+    expect(shell.classList.contains('hidden')).toBe(false);
+
+    (fixture.host.querySelector('.right-drawer .btn-drawer-close') as HTMLButtonElement).click();
+    expect(fixture.spies.uiModeSet).toHaveBeenCalledTimes(1);
+    expect(fixture.spies.uiModeSet).toHaveBeenCalledWith('user');
+    expect(shell.classList.contains('hidden')).toBe(true);
   });
 });
 

@@ -112,4 +112,34 @@ describe('UiMode', () => {
     expect(uiMode.getMode()).toBe('user');
     warn.mockRestore();
   });
+
+  it('locked: a visit starts in the user layer, also when "studio" was stored before the lock', () => {
+    const storage = createMemoryStorage();
+    const store = new SettingsStore(storage);
+    store.setUser('uiMode', 'studio');
+    store.setLock('uiMode', true);
+
+    const env = makeEnv('');
+    expect(createUiMode(new SettingsStore(storage), env).getMode()).toBe('user');
+    expect(env.attrs['data-mode']).toBe('user');
+  });
+
+  it('locked: ?studio=1 opens the Studio, leaving works, and nothing else opens it again', () => {
+    const store = new SettingsStore(createMemoryStorage());
+    store.setLock('uiMode', true);
+    const env = makeEnv('?studio=1');
+    const uiMode = createUiMode(store, env);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    expect(uiMode.getMode()).toBe('studio');
+
+    uiMode.set('user');
+    expect(uiMode.getMode()).toBe('user');
+    expect(env.attrs['data-mode']).toBe('user');
+    expect(warn).not.toHaveBeenCalled();
+
+    uiMode.toggle();
+    expect(uiMode.getMode()).toBe('user');
+    expect(env.attrs['data-mode']).toBe('user');
+    warn.mockRestore();
+  });
 });

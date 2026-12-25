@@ -1,6 +1,7 @@
 /**
  * UserSettings (Phase 11, 11-06): gear in the user layer — volume, microphone (deviceId),
  * theme, scene preset. Locked keys (studio.locks) are disabled with a tooltip (UI-05).
+ * The form is built when the dialog opens, so it shows the values and locks of that moment.
  */
 import { PanelContext, PanelDefinition, PanelHandle } from '../studio/panel-registry';
 import { el, uid } from '../shared/dom';
@@ -28,76 +29,6 @@ export function createUserSettings(): PanelDefinition {
       );
       container.append(gear);
 
-      const volumeValue = el('span', { text: `${Math.round(store.getEffective<number>('volume') * 100)}%` });
-      const volumeSlider = el('input', {
-        id: uid('volume'),
-        type: 'range',
-        attrs: { min: '0', max: '1', step: '0.05' },
-      });
-      volumeSlider.value = String(store.getEffective<number>('volume'));
-      volumeSlider.addEventListener('input', () => {
-        const value = parseFloat(volumeSlider.value);
-        volumeValue.textContent = `${Math.round(value * 100)}%`;
-        store.setUser('volume', value);
-      });
-      applyLock(volumeSlider, 'volume');
-
-      const micSelect = el('select', { id: uid('mic'), className: 'engine-select' });
-      micSelect.append(el('option', { value: '', text: t('settings.defaultDevice') }));
-      const refreshDevices = async (): Promise<void> => {
-        const devices = await services.conversation.listInputDevices();
-        const current = store.getEffective<string | null>('micDeviceId') ?? '';
-        micSelect.replaceChildren(el('option', { value: '', text: t('settings.defaultDevice') }));
-        for (const device of devices) {
-          micSelect.append(el('option', { value: device.id, text: device.label }));
-        }
-        micSelect.value = current;
-      };
-      micSelect.addEventListener('change', () => {
-        store.setUser('micDeviceId', micSelect.value || null);
-        services.conversation.setInputDevice(micSelect.value || null);
-      });
-      void refreshDevices();
-      applyLock(micSelect, 'micDeviceId');
-
-      const themeSelect = el('select', { id: uid('theme'), className: 'engine-select' });
-      themeSelect.append(
-        el('option', { value: 'dark', text: t('settings.themeDark') }),
-        el('option', { value: 'light', text: t('settings.themeLight') })
-      );
-      themeSelect.value = store.getEffective<'dark' | 'light'>('theme');
-      themeSelect.addEventListener('change', () => {
-        store.setUser('theme', themeSelect.value === 'light' ? 'light' : 'dark');
-      });
-      applyLock(themeSelect, 'theme');
-
-      const presetSelect = el('select', { id: uid('preset'), className: 'engine-select' });
-      const availablePresets = services.scenePresets.list();
-      if (availablePresets.length >= 2) {
-        for (const preset of availablePresets) {
-          presetSelect.append(el('option', { value: preset.id, text: preset.label }));
-        }
-        presetSelect.value = services.scenePresets.getCurrentId();
-        presetSelect.addEventListener('change', () => {
-          store.setUser('scenePreset', presetSelect.value);
-          store.setUser('scenePresetManual', true);
-          services.scenePresets.apply(presetSelect.value);
-        });
-      } else {
-        presetSelect.disabled = true;
-      }
-      applyLock(presetSelect, 'scenePreset');
-
-      // Studio mode switch (15-06): routed through AppServices.uiMode, lock-respecting.
-      const studioToggle = el('input', { id: uid('studio-mode'), type: 'checkbox' });
-      studioToggle.checked = services.uiMode.getMode() === 'studio';
-      studioToggle.addEventListener('change', () => {
-        services.uiMode.set(studioToggle.checked ? 'studio' : 'user');
-        // The studio shell appears immediately: get the dialog out of the way.
-        if (studioToggle.checked) ui.modal.close();
-      });
-      applyLock(studioToggle, 'uiMode');
-
       function applyLock(control: HTMLInputElement | HTMLSelectElement, key: string): void {
         if (store.isLocked(key)) {
           control.disabled = true;
@@ -105,7 +36,71 @@ export function createUserSettings(): PanelDefinition {
         }
       }
 
-      function buildForm(): HTMLElement {
+      function buildForm(devices: Array<{ id: string; label: string }>): HTMLElement {
+        const volumeValue = el('span', { text: `${Math.round(store.getEffective<number>('volume') * 100)}%` });
+        const volumeSlider = el('input', {
+          id: uid('volume'),
+          type: 'range',
+          attrs: { min: '0', max: '1', step: '0.05' },
+        });
+        volumeSlider.value = String(store.getEffective<number>('volume'));
+        volumeSlider.addEventListener('input', () => {
+          const value = parseFloat(volumeSlider.value);
+          volumeValue.textContent = `${Math.round(value * 100)}%`;
+          store.setUser('volume', value);
+        });
+        applyLock(volumeSlider, 'volume');
+
+        const micSelect = el('select', { id: uid('mic'), className: 'engine-select' });
+        micSelect.append(el('option', { value: '', text: t('settings.defaultDevice') }));
+        for (const device of devices) {
+          micSelect.append(el('option', { value: device.id, text: device.label }));
+        }
+        micSelect.value = store.getEffective<string | null>('micDeviceId') ?? '';
+        micSelect.addEventListener('change', () => {
+          store.setUser('micDeviceId', micSelect.value || null);
+          services.conversation.setInputDevice(micSelect.value || null);
+        });
+        applyLock(micSelect, 'micDeviceId');
+
+        const themeSelect = el('select', { id: uid('theme'), className: 'engine-select' });
+        themeSelect.append(
+          el('option', { value: 'dark', text: t('settings.themeDark') }),
+          el('option', { value: 'light', text: t('settings.themeLight') })
+        );
+        themeSelect.value = store.getEffective<'dark' | 'light'>('theme');
+        themeSelect.addEventListener('change', () => {
+          store.setUser('theme', themeSelect.value === 'light' ? 'light' : 'dark');
+        });
+        applyLock(themeSelect, 'theme');
+
+        const presetSelect = el('select', { id: uid('preset'), className: 'engine-select' });
+        const availablePresets = services.scenePresets.list();
+        if (availablePresets.length >= 2) {
+          for (const preset of availablePresets) {
+            presetSelect.append(el('option', { value: preset.id, text: preset.label }));
+          }
+          presetSelect.value = services.scenePresets.getCurrentId();
+          presetSelect.addEventListener('change', () => {
+            store.setUser('scenePreset', presetSelect.value);
+            store.setUser('scenePresetManual', true);
+            services.scenePresets.apply(presetSelect.value);
+          });
+        } else {
+          presetSelect.disabled = true;
+        }
+        applyLock(presetSelect, 'scenePreset');
+
+        // Studio mode switch (15-06): routed through AppServices.uiMode, lock-respecting.
+        const studioToggle = el('input', { id: uid('studio-mode'), type: 'checkbox' });
+        studioToggle.checked = services.uiMode.getMode() === 'studio';
+        studioToggle.addEventListener('change', () => {
+          services.uiMode.set(studioToggle.checked ? 'studio' : 'user');
+          // The studio shell appears immediately: get the dialog out of the way.
+          if (studioToggle.checked) ui.modal.close();
+        });
+        applyLock(studioToggle, 'uiMode');
+
         return el('div', { className: 'user-settings-form' }, [
           el('div', { className: 'form-group' }, [
             el('label', { attrs: { for: volumeSlider.id } }, [el('span', { text: t('settings.volumeLabel') }), volumeValue]),
@@ -131,9 +126,7 @@ export function createUserSettings(): PanelDefinition {
       }
 
       gear.addEventListener('click', () => {
-        void refreshDevices().then(() => {
-          ui.modal.open(t('settings.title'), buildForm());
-        });
+        void services.conversation.listInputDevices().then((devices) => ui.modal.open(t('settings.title'), buildForm(devices)));
       });
 
       return {

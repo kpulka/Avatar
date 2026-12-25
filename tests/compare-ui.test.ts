@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAlgorithmSwitcher } from '../src/ui/user/algorithm-switcher';
 import { CompareResultEvent } from '../src/app/app-types';
+import { CompareController, CompareControllerDeps } from '../src/features/compare-controller';
+import { LastTurnBuffer } from '../src/features/last-turn-buffer';
 import { createUiFixture, UiFixture } from './helpers/ui-fixtures';
 import { defined } from './helpers/defined';
 
@@ -107,28 +109,143 @@ describe('compare UI (15-05)', () => {
   });
 
   it('A2F segment option is disabled with a reason tooltip when the service is unreachable, but stays usable otherwise', async () => {
+    const segment = (fixture: UiFixture, name: string): HTMLButtonElement =>
+      [...fixture.host.querySelectorAll<HTMLButtonElement>('.segment-btn')].find((b) => b.textContent === name)!;
+    const fixture = mount();
+    const a2f = segment(fixture, 'A2F');
+    expect(a2f.disabled).toBe(false);
+
+    // A failed comparison is the first sign that the service does not answer.
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => {
         throw new TypeError('network');
       })
     );
-    const down = mount();
+    fixture.events.emit('compare:state', 'error');
     await vi.waitFor(() => {
-      const a2f = [...down.host.querySelectorAll<HTMLButtonElement>('.segment-btn')].find((b) => b.textContent === 'A2F')!;
       expect(a2f.disabled).toBe(true);
       expect(a2f.title).toContain('not reachable');
     });
-    const live = [...down.host.querySelectorAll<HTMLButtonElement>('.segment-btn')].find((b) => b.textContent === 'LIVE')!;
-    expect(live.disabled).toBe(false);
+    expect(segment(fixture, 'LIVE').disabled).toBe(false);
 
+    // The service is back: a finished comparison proves it.
+    fixture.events.emit('compare:state', 'done');
+    expect(a2f.disabled).toBe(false);
+    expect(a2f.classList.contains('unavailable')).toBe(false);
+    expect(a2f.title).toBe('A2F frames');
+  });
+
+  it('asks no server when it is mounted', () => {
+    mount();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { random: 0.1, heard: ['LIVE', 'A2F'] },
+    { random: 0.9, heard: ['A2F', 'LIVE'] },
+  ])('the lit chip is the track that is heard, and "Show order" names it ($heard)', async ({ random, heard }) => {
+    const fixture = createUiFixture();
+    const { events } = fixture;
+    const buffer = new LastTurnBuffer({ events });
+    events.emit('audio:chunk', {
+      bytes: new Uint8Array(4),
+      alignment: { chars: ['a'], char_start_times_ms: [0], char_durations_ms: [50] },
+      epoch: 0,
+      startTime: 0,
+      sampleRate: 16000,
+    });
+    const litChip = (): string => fixture.host.querySelector('.compare-chip[aria-current="true"]')?.textContent ?? 'none';
+    const seen: string[] = [];
+    let mode = 'viseme';
+    fixture.ctx.services.compare = new CompareController({
+      buffer,
+      events,
+      audioEngine: {
+        ctx: { currentTime: 0 },
+        playChunk: () => 0.1,
+        hardStop: () => undefined,
+        getEpoch: () => 0,
+        getTailTime: () => 0,
+        hasPendingAudio: () => false,
+      } as unknown as CompareControllerDeps['audioEngine'],
+      getFaceController: () =>
+        ({
+          getState: () => 'IDLE',
+          getAnimationMode: () => mode,
+          setAnimationMode: (next: string) => (mode = next),
+          onAudioChunk: () => seen.push(`${litChip()}: LIVE`),
+          feedFrames: () => seen.push(`${litChip()}: A2F`),
+        }) as unknown as ReturnType<CompareControllerDeps['getFaceController']>,
+      getA2fUrl: () => 'http://127.0.0.1:8000',
+      sleep: async () => undefined,
+      random: () => random,
+      predict: async () => ({
+        parsed: { clip: { frames: [{ timeSec: 0, weights: {} }], fps: 30, shapes: [], carriesEyes: false } } as never,
+        predictMs: 5,
+      }),
+    });
+    createAlgorithmSwitcher().mount(fixture.ctx);
+
+    expect(await fixture.ctx.services.compare.run({ blind: true })).toBe(true);
+    expect(seen).toEqual([`A: ${heard[0]}`, `B: ${heard[1]}`]);
+
+    q<HTMLButtonElement>(fixture, '.compare-reveal').click();
+    expect([...fixture.host.querySelectorAll('.compare-chip')].map((chip) => chip.textContent)).toEqual(seen);
+  });
+});
+
+describe('compare UI at rest (20-04)', () => {
+  const compareButton = (fixture: UiFixture): HTMLButtonElement => q<HTMLButtonElement>(fixture, '.compare-actions .btn-small');
+  const line = (fixture: UiFixture): string => q(fixture, '.algo-status').textContent;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => ({}))
     );
-    const up = mount();
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    const a2fUp = [...up.host.querySelectorAll<HTMLButtonElement>('.segment-btn')].find((b) => b.textContent === 'A2F')!;
-    expect(a2fUp.disabled).toBe(false);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('notices without an event that a comparison has become possible', () => {
+    const options = { canCompare: false };
+    const fixture = mount(options);
+    expect(compareButton(fixture).disabled).toBe(true);
+    expect(line(fixture)).toContain('Nothing to compare');
+
+    // The face comes to rest shortly after the last sound, and nothing announces it.
+    options.canCompare = true;
+    vi.advanceTimersByTime(500);
+    expect(compareButton(fixture).disabled).toBe(false);
+    expect(line(fixture)).toBe('');
+  });
+
+  it('a failed comparison does not leave "processing" behind', () => {
+    const fixture = mount();
+    fixture.events.emit('compare:state', 'predicting');
+    expect(line(fixture)).toContain('processing');
+    fixture.events.emit('compare:state', 'error');
+    expect(line(fixture)).toBe('');
+  });
+
+  it('a cancelled comparison keeps its explanation', () => {
+    const fixture = mount({ canCompare: false });
+    fixture.events.emit('compare:state', 'idle');
+    fixture.events.emit('compare:cancelled', undefined);
+    expect(line(fixture)).toContain('interrupted');
+    vi.advanceTimersByTime(1000);
+    expect(line(fixture)).toContain('interrupted');
+  });
+
+  it('destroy leaves no timer behind', () => {
+    const fixture = createUiFixture();
+    const handle = createAlgorithmSwitcher().mount(fixture.ctx);
+    expect(vi.getTimerCount()).toBeGreaterThan(0);
+    handle.destroy();
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

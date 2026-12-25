@@ -20,7 +20,6 @@ export interface StudioShell {
   close(): void;
   isOpen(): boolean;
   openTab(id: string): void;
-  toggleLeft(id: string): void;
   destroy(): void;
 }
 
@@ -126,7 +125,6 @@ export function createStudioShell(options: StudioShellOptions): StudioShell {
   // ---- left drawers (Visemes, Inspector)
   const root = el('div', { className: 'studio-shell hidden' });
   const leftColumn = el('div', { className: 'studio-left-toggles' });
-  const leftDrawers = new Map<string, { drawer: HTMLElement; mounted: boolean }>();
 
   for (const panel of leftPanels) {
     const drawerEl = el('aside', { className: 'side-drawer left-drawer hidden' });
@@ -159,8 +157,7 @@ export function createStudioShell(options: StudioShellOptions): StudioShell {
       [el('span', { className: 'btn-icon', text: panel.icon }), el('span', { className: 'icon-label', text: panel.title })]
     );
 
-    const entry = { drawer: drawerEl, mounted: false };
-    leftDrawers.set(panel.id, entry);
+    let mounted = false;
 
     const close = (): void => {
       drawerEl.classList.add('hidden');
@@ -170,9 +167,9 @@ export function createStudioShell(options: StudioShellOptions): StudioShell {
     toggleButton.addEventListener('click', () => {
       const hidden = drawerEl.classList.toggle('hidden');
       toggleButton.classList.toggle('active', !hidden);
-      if (!hidden && !entry.mounted) {
+      if (!hidden && !mounted) {
         registry.mount(panel.id, contextFactory(panelBody));
-        entry.mounted = true;
+        mounted = true;
       }
     });
     panelClose.addEventListener('click', close);
@@ -188,7 +185,10 @@ export function createStudioShell(options: StudioShellOptions): StudioShell {
     drawer.classList.add('hidden');
     root.classList.add('hidden');
   };
-  closeButton.addEventListener('click', close);
+  closeButton.addEventListener('click', () => {
+    contextFactory(body).services.uiMode.set('user');
+    close(); // A locked uiMode is not written to the store, so nobody else would close the shell.
+  });
 
   return {
     el: root,
@@ -205,12 +205,6 @@ export function createStudioShell(options: StudioShellOptions): StudioShell {
       return !root.classList.contains('hidden');
     },
     openTab,
-    toggleLeft(id: string): void {
-      const entry = leftDrawers.get(id);
-      if (entry) {
-        entry.drawer.classList.toggle('hidden');
-      }
-    },
     destroy(): void {
       registry.destroyAll();
       root.remove();

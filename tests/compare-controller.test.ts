@@ -154,6 +154,19 @@ describe('LastTurnBuffer sample rate', () => {
     expect(turn.chunks.reduce((sum, chunk) => sum + chunk.bytes.byteLength, 0) / 2 / turn.sampleRate).toBe(2);
     expect(buffer.getDurationSec()).toBe(2);
   });
+
+  it('starts again when the rate changes: a turn has one rate, or the replay gets the wrong pitch', () => {
+    const events = new TypedEventBus<AppEvents>();
+    const buffer = new LastTurnBuffer({ events });
+    // An answer of the agent (16 kHz), then a sample phrase of the Studio (44.1 kHz).
+    for (const sampleRate of [16000, 16000, 44100]) {
+      events.emit('audio:chunk', { bytes: new Uint8Array(sampleRate * 2), alignment: ALIGNMENT, epoch: 0, startTime: 0, sampleRate });
+    }
+    const turn = buffer.getLastTurn()!;
+    expect(turn.chunks).toHaveLength(1);
+    expect(turn.sampleRate).toBe(44100);
+    expect(buffer.getDurationSec()).toBe(1);
+  });
 });
 
 describe('CompareController', () => {
@@ -217,29 +230,77 @@ describe('CompareController', () => {
     expect(harness.faceController.feedFrames).toHaveBeenCalledTimes(1);
   });
 
-  it('an interruption cancels the replay before predict starts', async () => {
-    let release = null as (() => void) | null;
-    const harness = makeHarness({
-      sleep: () =>
-        new Promise<void>((resolve) => {
-          release = resolve;
-        }),
+  it.each([
+    { first: 'live', random: 0.1 },
+    { first: 'a2f', random: 0.9 },
+  ])('asks A2F before any sound; track A is the track that is heard first ($first)', async ({ first, random }) => {
+    const harness = makeHarness({ random: () => random });
+    const states: string[] = [];
+    harness.events.on('compare:state', (state) => states.push(state));
+    const stateAtSound: string[] = [];
+    const play = harness.engine.playChunk.getMockImplementation()!;
+    harness.engine.playChunk.mockImplementation((bytes, sampleRate) => {
+      stateAtSound.push(harness.controller.getState());
+      return play(bytes, sampleRate);
     });
 
-    const running = harness.controller.run();
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(harness.engine.playChunk).toHaveBeenCalledTimes(2);
+    await harness.controller.run({ blind: true });
 
+    expect(states).toEqual(['ready', 'predicting', 'playing-a', 'playing-b', 'done']);
+    expect(stateAtSound).toEqual(['playing-a', 'playing-a', 'playing-b', 'playing-b']);
+    expect(harness.sequence[0]).toBe(first);
+    expect(defined(harness.results[0]).order[0]).toBe(first);
+  });
+
+  it('an interruption during the prediction ends the comparison before any sound', async () => {
+    let answer!: () => void;
+    const predict = vi.fn(
+      () =>
+        new Promise((resolve) => {
+          answer = () => resolve({ parsed: { clip: CLIP }, predictMs: 120 });
+        })
+    );
+    const harness = makeHarness({ predict });
+
+    const running = harness.controller.run();
+    expect(harness.controller.getState()).toBe('predicting');
     harness.events.emit('speech:interruption', 'user');
     expect(harness.controller.getState()).toBe('idle');
-    const hardStops = harness.engine.hardStop.mock.calls.length;
 
-    release?.();
-    await running;
+    answer();
+    expect(await running).toBe(true);
+    expect(harness.engine.playChunk).not.toHaveBeenCalled();
+    expect(harness.controller.getState()).toBe('idle');
+  });
 
-    expect(harness.predict).not.toHaveBeenCalled();
-    expect(harness.engine.hardStop.mock.calls.length).toBe(hardStops);
+  it.each([
+    { order: 'LIVE first', random: 0.1, during: 'playing-a', track: 1 },
+    { order: 'LIVE first', random: 0.1, during: 'playing-b', track: 2 },
+    { order: 'A2F first', random: 0.9, during: 'playing-a', track: 1 },
+    { order: 'A2F first', random: 0.9, during: 'playing-b', track: 2 },
+  ])('an interruption during $during ($order) is the last word: no later state, no later sound', async ({ random, during, track }) => {
+    const releases: Array<() => void> = [];
+    const harness = makeHarness({ random: () => random, sleep: () => new Promise<void>((resolve) => releases.push(resolve)) });
+    const states: string[] = [];
+    harness.events.on('compare:state', (state) => states.push(state));
+
+    const running = harness.controller.run({ blind: true });
+    for (let i = 0; i < 20 && releases.length < 1; i++) await Promise.resolve();
+    if (track === 2) {
+      defined(releases[0])();
+      for (let i = 0; i < 20 && releases.length < 2; i++) await Promise.resolve();
+    }
+    expect(states.at(-1)).toBe(during);
+    expect(harness.engine.playChunk).toHaveBeenCalledTimes(2 * track);
+
+    harness.events.emit('speech:interruption', 'user');
+    for (const release of releases) release();
+    expect(await running).toBe(true);
+    expect(states.at(-1)).toBe('idle');
+    expect(states.filter((state) => state === 'idle')).toHaveLength(1);
+    expect(harness.engine.playChunk).toHaveBeenCalledTimes(2 * track);
+    expect(harness.results).toHaveLength(0);
+    expect(harness.faceController.mode).toBe('viseme');
   });
 
   it('a new audio:chunk (LIVE turn) cancels the replay — hardStop is the safety net', async () => {
@@ -287,6 +348,17 @@ describe('CompareController', () => {
     expect(harness.results).toHaveLength(0);
   });
 
+  it('predict offline → nothing is played, also not the LIVE track that would come first', async () => {
+    const harness = makeHarness({
+      predict: vi.fn(async () => {
+        throw new Error('ECONNREFUSED');
+      }),
+    });
+    expect(await harness.controller.run()).toBe(false);
+    expect(harness.engine.playChunk).not.toHaveBeenCalled();
+    expect(harness.controller.getState()).toBe('error');
+  });
+
   it('live lane renders visemes even when A2F mode is selected', async () => {
     const harness = makeHarness({ initialMode: 'frames' });
     expect(await harness.controller.run()).toBe(true);
@@ -328,7 +400,7 @@ describe('CompareController', () => {
         }),
     });
     const running = harness.controller.run();
-    await Promise.resolve();
+    for (let i = 0; i < 10 && !release; i++) await Promise.resolve();
     harness.controller.cancel('test');
     release();
     expect(await running).toBe(true);
@@ -337,7 +409,7 @@ describe('CompareController', () => {
 
   it.each([
     { initialMode: 'viseme' as const, random: (): number => 0.1, finalMode: 'frames', finalState: 'playing-b' },
-    { initialMode: 'frames' as const, random: (): number => 0.9, finalMode: 'viseme', finalState: 'playing-a' },
+    { initialMode: 'frames' as const, random: (): number => 0.9, finalMode: 'viseme', finalState: 'playing-b' },
   ])('keeps the final lane active until its audio finishes ($finalMode)', async ({ initialMode, random, finalMode, finalState }) => {
     const releases: Array<() => void> = [];
     const harness = makeHarness({ initialMode, random, sleep: () => new Promise<void>((resolve) => releases.push(resolve)) });

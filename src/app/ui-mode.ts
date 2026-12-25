@@ -2,7 +2,10 @@
  * UI mode: `user` (default) and `studio` (tools) — Phase 11.
  *
  * Studio access: `?studio=1` or the Ctrl+Shift+D shortcut; the choice persists in `user.uiMode`.
- * Effect: `body[data-mode]` (layer visibility via CSS). The `uiMode` lock is respected.
+ * Effect: `body[data-mode]` (layer visibility via CSS).
+ *
+ * A locked `uiMode` keeps visitors in the user layer: a stored `studio` and the shortcut do not count, only the
+ * address `?studio=1` opens the Studio. Leaving the Studio always works.
  */
 import { SettingsStore } from './store/settings-store';
 import { UiMode } from './store/settings-schema';
@@ -48,8 +51,10 @@ export function isEditableTarget(target: unknown): boolean {
 
 export function createUiMode(store: SettingsStore, env: UiModeEnv): UiModeController {
   const fromUrl = new URLSearchParams(env.search).get('studio') === '1';
+  const isLocked = (): boolean => store.isLocked('uiMode');
   // ?studio=1 is session-only (Phase 11.2): a shared link must not turn later visits into Studio.
-  let mode: UiMode = fromUrl ? 'studio' : store.getEffective<UiMode>('uiMode');
+  // Locked: only ?studio=1 opens the Studio. That is also the way back to the lock itself.
+  let mode: UiMode = fromUrl ? 'studio' : isLocked() ? 'user' : store.getEffective<UiMode>('uiMode');
 
   const apply = (): void => {
     env.body.setAttribute('data-mode', mode);
@@ -60,12 +65,12 @@ export function createUiMode(store: SettingsStore, env: UiModeEnv): UiModeContro
       apply();
       return;
     }
-    if (store.isLocked('uiMode')) {
+    if (next === 'studio' && isLocked()) {
       console.warn('[UiMode] Mode switching is locked by the studio — ignoring.');
       return;
     }
     mode = next;
-    store.setUser('uiMode', next);
+    if (!isLocked()) store.setUser('uiMode', next);
     apply();
   };
 

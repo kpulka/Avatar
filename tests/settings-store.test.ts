@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import { DEFAULT_SETTINGS, MAX_VISEME_OVERRIDES, validateSettings } from '../src/app/store/settings-schema';
+import { DEFAULT_SETTINGS, MAX_VISEME_OVERRIDES, SettingsStateV1, validateSettings } from '../src/app/store/settings-schema';
 import { BLOB_KEY, LEGACY_KEYS, migrateLegacy } from '../src/app/store/migrate';
 import { SettingsStore } from '../src/app/store/settings-store';
 import { attachLegacyBridge } from '../src/app/store/legacy-bridge';
 import { DEFAULT_CALIBRATION_PROFILE, CALIBRATION_PRESETS } from '../src/lipsync/calibration';
-import { createMemoryStorage } from './helpers/memory-storage';
+import { createMemoryStorage, MemoryStorage } from './helpers/memory-storage';
 
 function buildOverrides(count: number): Record<string, Record<string, number>> {
   const map: Record<string, Record<string, number>> = {};
@@ -12,6 +12,11 @@ function buildOverrides(count: number): Record<string, Record<string, number>> {
     map[`V${i}`] = { jawOpen: 0.5 };
   }
   return map;
+}
+
+/** What the browser really holds, read back from the storage. */
+function storedEntry(storage: MemoryStorage): unknown {
+  return JSON.parse(storage.getItem(BLOB_KEY) ?? 'null') as unknown;
 }
 
 describe('validateSettings (schema)', () => {
@@ -184,6 +189,26 @@ describe('migrateLegacy', () => {
     expect(state?.studio.agentId).toBe('agent_ok');
     expect(state?.user.volume).toBe(0.8);
   });
+
+  it('old keys alone give the same state on the first and on every later start (20-05)', () => {
+    const storage = seedLegacy();
+    const first = new SettingsStore(storage).getState();
+    expect(first.studio.agentId).toBe('agent_legacy');
+
+    // From the second start on only the new entry is read, and it holds nothing that equals a default.
+    expect(new SettingsStore(storage).getState()).toEqual(first);
+    expect(storedEntry(storage)).toEqual({
+      schemaVersion: 1,
+      user: { volume: 0.5, theme: 'light', animationSource: 'frames' },
+      studio: {
+        agentId: 'agent_legacy',
+        a2fUrl: 'http://localhost:9000',
+        lipSyncEngine: 'char',
+        calibration: fullProfile,
+        visemeOverrides: { AA: { jawOpen: 0.5, mouthPucker: 0.25 } },
+      },
+    });
+  });
 });
 
 describe('SettingsStore', () => {
@@ -295,6 +320,231 @@ describe('SettingsStore', () => {
     store.reset();
     expect(store.getEffective('volume')).toBe(1);
     expect(store.isLocked('volume')).toBe(false);
+  });
+});
+
+describe('stored entry: only what differs from the defaults (20-05)', () => {
+  /** Every setting with a value that is not its default. The type makes a new setting join this list. */
+  const ALL_CHANGED: SettingsStateV1 = {
+    schemaVersion: 1,
+    user: {
+      uiMode: 'studio',
+      volume: 0.35,
+      theme: 'light',
+      scenePreset: 'cinema',
+      scenePresetManual: true,
+      animationSource: 'frames',
+      micDeviceId: 'mic-7',
+    },
+    studio: {
+      agentId: 'agent_of_the_owner',
+      a2fUrl: 'http://192.168.0.5:8000',
+      lipSyncEngine: 'char',
+      calibration: { ...CALIBRATION_PRESETS.expressive, syncOffsetMs: 180 },
+      visemeOverrides: { AA: { jawOpen: 0.4 } },
+      locks: { volume: true },
+    },
+  };
+
+  it('a first visit stores no value', () => {
+    const storage = createMemoryStorage();
+    expect(new SettingsStore(storage).getState()).toEqual(DEFAULT_SETTINGS);
+    expect(storedEntry(storage)).toEqual({ schemaVersion: 1, user: {}, studio: {} });
+  });
+
+  it('holds a changed value, and the value of a locked key even when it equals the default', () => {
+    const storage = createMemoryStorage();
+    const store = new SettingsStore(storage);
+    store.setUser('volume', 0.7);
+    expect(storedEntry(storage)).toEqual({ schemaVersion: 1, user: { volume: 0.7 }, studio: {} });
+
+    store.setLock('theme', true);
+    expect(storedEntry(storage)).toEqual({
+      schemaVersion: 1,
+      user: { volume: 0.7, theme: 'dark' },
+      studio: { locks: { theme: true } },
+    });
+
+    store.setLock('theme', false);
+    store.setUser('volume', DEFAULT_SETTINGS.user.volume);
+    expect(storedEntry(storage)).toEqual({ schemaVersion: 1, user: {}, studio: {} });
+  });
+
+  it('a later default reaches a visitor who changed only the volume', () => {
+    const storage = createMemoryStorage();
+    new SettingsStore(storage).setUser('volume', 0.7);
+
+    const today = DEFAULT_SETTINGS.studio.a2fUrl;
+    DEFAULT_SETTINGS.studio.a2fUrl = 'http://later-default.example:8000';
+    try {
+      const later = new SettingsStore(storage);
+      expect(later.getEffective('a2fUrl')).toBe('http://later-default.example:8000');
+      expect(later.getEffective('volume')).toBe(0.7);
+    } finally {
+      DEFAULT_SETTINGS.studio.a2fUrl = today;
+    }
+  });
+
+  it('each setting survives a reload on its own', () => {
+    for (const [key, value] of Object.entries({ ...ALL_CHANGED.user, ...ALL_CHANGED.studio })) {
+      const storage = createMemoryStorage();
+      const store = new SettingsStore(storage);
+      if (key in ALL_CHANGED.user) store.setUser(key, value);
+      else store.setStudio(key, value);
+
+      const reloaded = new SettingsStore(storage);
+      expect(reloaded.getEffective(key), key).toEqual(value);
+      expect(reloaded.getState(), key).toEqual(store.getState());
+    }
+  });
+
+  it('a complete entry of an older version loads with its values and is short after the next change', () => {
+    // What the first version of the app stored: all keys, the engine id of that time, no clockVersion.
+    const old = {
+      schemaVersion: 1,
+      user: {
+        uiMode: 'user',
+        volume: 0.35,
+        theme: 'dark',
+        scenePreset: 'cinema',
+        scenePresetManual: true,
+        animationSource: 'viseme',
+        micDeviceId: null,
+      },
+      studio: {
+        agentId: 'agent_of_the_owner',
+        a2fUrl: 'http://127.0.0.1:8000',
+        lipSyncEngine: 'phoneme',
+        calibration: {
+          jawScale: 1,
+          closeScale: 0.6,
+          puckerScale: 1,
+          funnelScale: 1,
+          rollScale: 1,
+          teethExposureScale: 1,
+          smileScale: 1,
+          coarticulationSpeed: 22,
+          syncOffsetMs: 100,
+        },
+        visemeOverrides: {},
+        locks: {},
+      },
+    };
+    const calibration = { ...old.studio.calibration, syncOffsetMs: 30, clockVersion: 2 };
+    const storage = createMemoryStorage({ [BLOB_KEY]: JSON.stringify(old) });
+
+    const store = new SettingsStore(storage);
+    const loaded = store.getState();
+    expect(loaded).toEqual({ ...old, studio: { ...old.studio, lipSyncEngine: 'phoneme-en', calibration } });
+    expect(storage.getItem(BLOB_KEY)).toBe(JSON.stringify(old)); // reading writes nothing
+
+    store.setUser('volume', 0.4);
+    expect(storedEntry(storage)).toEqual({
+      schemaVersion: 1,
+      user: { volume: 0.4, scenePreset: 'cinema', scenePresetManual: true },
+      studio: { agentId: 'agent_of_the_owner', calibration },
+    });
+    expect(new SettingsStore(storage).getState()).toEqual({ ...loaded, user: { ...loaded.user, volume: 0.4 } });
+  });
+
+  it('a broken entry loads the defaults and is not touched before the next change', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const broken = '{"schemaVersion":1,"user":{"volu';
+    const storage = createMemoryStorage({ [BLOB_KEY]: broken });
+    const store = new SettingsStore(storage);
+    expect(store.getState()).toEqual(DEFAULT_SETTINGS);
+    expect(storage.getItem(BLOB_KEY)).toBe(broken);
+
+    store.setUser('volume', 0.7);
+    expect(storedEntry(storage)).toEqual({ schemaVersion: 1, user: { volume: 0.7 }, studio: {} });
+    warn.mockRestore();
+  });
+
+  it('a storage that throws stops neither the start nor a change for this visit', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const blocked = (): never => {
+      throw new Error('storage is blocked');
+    };
+    const store = new SettingsStore({ getItem: blocked, setItem: blocked, removeItem: blocked });
+    expect(store.getState()).toEqual(DEFAULT_SETTINGS);
+
+    store.setUser('volume', 0.7);
+    expect(store.getEffective('volume')).toBe(0.7);
+    warn.mockRestore();
+  });
+});
+
+describe('import of a profile (20-05)', () => {
+  it.each([
+    ['the package.json of another project', '{"name":"my-app","version":"1.0.0"}'],
+    ['a profile of something else', '{"profile":{"name":"Anna"}}'],
+    ['a list', '[]'],
+    ['an empty profile', '{"schemaVersion":1,"exportedAt":"2026-01-01T00:00:00.000Z","profile":null}'],
+    ['a file that only shares the version field', '{"schemaVersion":1,"name":"other"}'],
+    ['groups that are not objects', '{"schemaVersion":1,"user":[],"studio":3}'],
+  ])('refuses %s and changes nothing', (_name, json) => {
+    const storage = createMemoryStorage();
+    const store = new SettingsStore(storage);
+    store.setUser('volume', 0.42);
+    const state = store.getState();
+    const entry = storage.getItem(BLOB_KEY);
+    const listener = vi.fn();
+    store.subscribe(listener);
+
+    expect(store.importProfile(json)).toEqual({ ok: false, error: 'Import rejected: this file is not an avatar profile.' });
+    expect(store.getState()).toEqual(state);
+    expect(storage.getItem(BLOB_KEY)).toBe(entry);
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it('names the version of a profile that is too new', () => {
+    const store = new SettingsStore(createMemoryStorage());
+    expect(store.importProfile('{"schemaVersion":99}').error).toContain('Unsupported schema version');
+  });
+
+  it('accepts a file that an older version of the app exported', () => {
+    const store = new SettingsStore(createMemoryStorage());
+    const result = store.importProfile(
+      JSON.stringify({
+        schemaVersion: 1,
+        exportedAt: '2026-09-02T10:00:00.000Z',
+        profile: {
+          schemaVersion: 1,
+          user: { uiMode: 'user', volume: 0.5, theme: 'light', scenePreset: 'cinema', scenePresetManual: true },
+          studio: { agentId: 'agent_of_the_owner', lipSyncEngine: 'phoneme', calibration: { jawScale: 1.1, syncOffsetMs: 100 } },
+        },
+      })
+    );
+    expect(result.ok).toBe(true);
+    expect(store.getEffective('volume')).toBe(0.5);
+    expect(store.getEffective('scenePreset')).toBe('cinema');
+    expect(store.getEffective('agentId')).toBe('agent_of_the_owner');
+    expect(store.getEffective('lipSyncEngine')).toBe('phoneme-en');
+    expect(store.getEffective('calibration')).toEqual({ ...DEFAULT_CALIBRATION_PROFILE, jawScale: 1.1, syncOffsetMs: 30 });
+  });
+
+  it('refuses a profile that the browser cannot store, because the page reloads after an import', () => {
+    const author = new SettingsStore(createMemoryStorage());
+    author.setUser('volume', 0.42);
+
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const storage = createMemoryStorage();
+    const store = new SettingsStore(storage);
+    store.setUser('volume', 0.7);
+    const state = store.getState();
+    const listener = vi.fn();
+    store.subscribe(listener);
+    storage.setItem = () => {
+      throw new Error('the quota is used up');
+    };
+
+    expect(store.importProfile(author.exportProfile())).toEqual({
+      ok: false,
+      error: 'Import rejected: this browser does not store settings for this page.',
+    });
+    expect(store.getState()).toEqual(state);
+    expect(listener).not.toHaveBeenCalled();
+    warn.mockRestore();
   });
 });
 
