@@ -162,7 +162,7 @@ An answer is over when everything was **heard** (not only sent to the sound card
 
 ### Which audio is dropped
 
-After an interruption chunks of the old answer can still arrive. `VoiceSession` decides for each chunk whether it may be heard. The server marks its own interruptions with an event id. It does not know about the "Interrupt" button and goes on sending, so after the button the client drops the rest of the answer until it sees its end (a *skip*). It never compares ids for a skip, because the protocol does not say which ids belong to one answer.
+After an interruption chunks of the old answer can still arrive. `VoiceSession` decides for each chunk whether it may be heard. The server marks its own interruptions with an event id. It does not know about the "Skip" button and goes on sending, so after the button the client drops the rest of the answer until it sees its end (a *skip*). It never compares ids for a skip, because the protocol does not say which ids belong to one answer.
 
 | Event | Effect |
 | :--- | :--- |
@@ -171,11 +171,11 @@ After an interruption chunks of the old answer can still arrive. `VoiceSession` 
 | `audio` during a skip | dropped. `is_final` ends the skip, so do 2 s without a chunk |
 | other `audio` | played |
 | `audio` without samples | never played; only its `is_final` counts |
-| somebody else speaks (a sample, a comparison) | like the "Interrupt" button |
+| somebody else speaks (a sample, a comparison) | like the "Skip" button |
 | `interruption` | the sound stops, its id becomes the lowest valid one, a skip ends |
 | `agent_response_complete`, `user_transcript` | a skip ends |
 | `agent_response` | nothing: the text of a skipped answer can arrive late |
-| the "Interrupt" button | the sound stops. A skip begins when the end of the answer was not seen yet; otherwise the next answer plays at once |
+| the "Skip" button | the sound stops. A skip begins when the end of the answer was not seen yet; otherwise the next answer plays at once |
 | the end of the call | a skip ends |
 
 ### set_emotion

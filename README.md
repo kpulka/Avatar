@@ -26,7 +26,7 @@ Requires **Node.js 20.19 or newer** (ESLint 10 sets that floor; CI runs Node 22)
 <details>
 <summary>Troubleshooting</summary>
 
-- **The conversation does not start?** The connection banner shows "The conversation could not start" with the error text. The client connects without a signed URL, so the agent must allow public connections. Check the agent ID in Studio → Session.
+- **The conversation does not start?** The banner says why: the microphone is blocked or missing, the voice service did not answer, or the agent is not available. The client connects without a signed URL, so the agent must allow public connections. Check the agent ID in Studio → Session.
 - **Port 5310 busy?** The port is pinned in `vite.config.ts` (`strictPort: true`), so Vite fails instead of picking another port. Change `server.port` there.
 - **Mic blocked?** The browser gates microphone access per origin. Check the permission in the address bar. The app shows the microphone error in the connection banner.
 - **No WebGL?** The app shows a fallback card ("WebGL not supported") instead of a black canvas.

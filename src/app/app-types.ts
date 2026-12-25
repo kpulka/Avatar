@@ -59,6 +59,8 @@ export interface AppEvents {
   'voice:state': VoiceState;
   /** Comes after `voice:session` with `off`, in the same task. */
   'voice:error': VoiceErrorCode;
+  /** Loudness of the microphone, 0 to 1, about 10 per second while the visitor can speak. One 0 when that ends. */
+  'mic:level': number;
   'transcript:user': string;
   'transcript:agent': string;
   'audio:chunk': AudioChunkEvent;
@@ -92,6 +94,8 @@ export interface ConversationService {
   toggleMute(): void;
   /** Stops what the avatar says now and leaves the call open. */
   skip(): void;
+  /** An agent id is known: from the address, the settings or the build. Without one, `start()` only reports `rejected`. */
+  hasAgent(): boolean;
   setInputDevice(deviceId: string | null): void;
   listInputDevices(): Promise<Array<{ id: string; label: string }>>;
 }

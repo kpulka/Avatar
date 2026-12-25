@@ -9,7 +9,7 @@ In Mode A ([docs/2](2-elevenlabs-wss-integration.md)) **the server detects the i
 3. Clean-up of scheduled but not yet played chunks.
 4. **Dropping audio of the old answer that arrives late** ([docs/2](2-elevenlabs-wss-integration.md#which-audio-is-dropped)).
 
-The "Interrupt" button does the same without the server, which then goes on sending the old answer.
+The "Skip" button does the same without the server, which then goes on sending the old answer.
 
 In Mode B (our own pipeline) we additionally need our own VAD and closing of the TTS stream — see the section at the end.
 
@@ -158,7 +158,7 @@ class FaceController {
 ### Interruption sequence (end-to-end)
 
 ```
-User starts speaking while the agent's       User presses "Interrupt"
+User starts speaking while the agent's       User presses "Skip"
 utterance is in progress                        │
         │ (detection on the ElevenAgents        │
         │  side — server VAD/turn-taking)       │
@@ -251,7 +251,7 @@ The epoch invalidates everything that was **scheduled before** the interruption:
 That decision is made on arrival, in `VoiceSession`, before anything is scheduled:
 
 * **Interruption by the server**: its `event_id` is the first valid one. Audio with a lower id is dropped.
-* **"Interrupt" button**: the rest of the answer is dropped, and the same happens when a sample phrase or a comparison cuts an answer, until its end is seen (`is_final`, `agent_response_complete`, the next `user_transcript`, an interruption by the server), or until no chunk has come for 2 s.
+* **"Skip" button**: the rest of the answer is dropped, and the same happens when a sample phrase or a comparison cuts an answer, until its end is seen (`is_final`, `agent_response_complete`, the next `user_transcript`, an interruption by the server), or until no chunk has come for 2 s.
 
 The complete table is in [docs/2](2-elevenlabs-wss-integration.md#which-audio-is-dropped). When both ways are possible, an old word that is still heard is better than a new answer that is lost.
 

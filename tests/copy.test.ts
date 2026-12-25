@@ -44,14 +44,14 @@ describe('copy registry (English UI strings)', () => {
 
   it('keeps representative slots stable (snapshot of 5 slots)', () => {
     expect({
-      status: t('status.idle'),
-      dock: t('dock.interruptAria'),
+      status: t('status.thinking'),
+      dock: t('dock.skipAria'),
       studio: t('studio.subtitle'),
       panel: t('panel.errorTitle', { title: 'Scene' }),
       webgl: t('webgl.title'),
     }).toEqual({
-      status: 'Ready',
-      dock: "Interrupt the agent's speech",
+      status: 'Thinking…',
+      dock: 'Skip: stop the avatar and take your turn',
       studio: 'Avatar configuration & diagnostics',
       panel: 'Panel "Scene" failed to load.',
       webgl: '⚠️ WebGL not supported',
@@ -112,7 +112,6 @@ describe('copy registry (English UI strings)', () => {
  */
 const PHASE15_SLOTS = [
   'brand.title',
-  'status.idle',
   'status.listening',
   'status.speaking',
   'status.thinking',
@@ -122,8 +121,6 @@ const PHASE15_SLOTS = [
   'dock.unmute',
   'dock.muteAria',
   'dock.unmuteAria',
-  'dock.interrupt',
-  'dock.interruptAria',
   'captions.you',
   'captions.agent',
   'captions.empty',
@@ -155,12 +152,6 @@ const PHASE15_SLOTS = [
   'presentation.showAria',
   'loader.default',
   'loader.model',
-  'toast.conversationEnded',
-  'toast.conversationStarting',
-  'toast.connectionError',
-  'toast.micMuted',
-  'toast.micUnmuted',
-  'toast.bargeIn',
   'toast.agentChanged',
   'poc.start',
   'poc.interrupt1',

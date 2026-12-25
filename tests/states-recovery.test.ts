@@ -7,7 +7,6 @@ import { TypedEventBus } from '../src/app/events';
 import { AppEvents } from '../src/app/app-types';
 import { createConnectionBanner } from '../src/ui/user/connection-banner';
 import { createConversationDock } from '../src/ui/user/conversation-dock';
-import { createStatusPill } from '../src/ui/user/status-pill';
 import { createCaptions } from '../src/ui/user/captions';
 import { createSessionPanel } from '../src/ui/studio/panels/session-panel';
 import { createVisemesPanel } from '../src/ui/studio/panels/visemes-panel';
@@ -35,6 +34,7 @@ function makeController(options: { micError?: string } = {}) {
     events,
     say: vi.fn(),
     hasAvatar: () => true,
+    hasAgent: () => true,
   });
   const seen: Array<[string, unknown]> = [];
   for (const name of ['toast', 'voice:error', 'voice:session', 'voice:state', 'transcript:agent'] as const) {
@@ -85,68 +85,160 @@ describe('conversation feedback hygiene and recovery (15-05)', () => {
     const fixture = createUiFixture();
     createConnectionBanner().mount(fixture.ctx);
     const banner = fixture.host.querySelector('.conn-error') as HTMLElement;
+    const title = (): string => banner.querySelector('.conn-error-title')?.textContent ?? '';
+    const button = banner.querySelector('button') as HTMLButtonElement;
     expect(banner.classList.contains('hidden')).toBe(true);
     expect(banner.getAttribute('role')).toBe('alert');
 
-    fixture.events.emit('voice:error', 'mic-denied');
-    expect(banner.classList.contains('hidden')).toBe(false);
-    expect(banner.textContent).toContain(t('errors.mic.denied'));
+    for (const [code, slot] of [
+      ['mic-denied', 'errors.mic.denied'],
+      ['mic-missing', 'errors.mic.missing'],
+      ['unreachable', 'errors.agent.unreachable'],
+      ['rejected', 'errors.agent.rejected'],
+    ] as const) {
+      fixture.events.emit('voice:error', code);
+      expect(banner.classList.contains('hidden')).toBe(false);
+      expect(banner.textContent).toContain(t(slot));
+    }
+    expect(title()).toBe(t('errors.connection.title'));
+    expect(button.textContent).toBe(t('panel.retry'));
 
-    (banner.querySelector('button') as HTMLButtonElement).click();
+    button.click();
     expect(fixture.spies.conversationStart).toHaveBeenCalledTimes(1);
     expect(banner.classList.contains('hidden')).toBe(true);
 
     for (const phase of ['mic-prompt', 'connecting', 'live', 'reconnecting'] as const) {
       fixture.events.emit('voice:error', 'unreachable');
       expect(banner.classList.contains('hidden')).toBe(false);
-      expect(banner.textContent).toContain(t('errors.agent.unreachable'));
       fixture.events.emit('voice:session', session({ phase }));
       expect(banner.classList.contains('hidden'), phase).toBe(true);
     }
   });
 
-  it('dock: interrupt and mute are disabled at idle, enabled while a session runs; mute exposes aria-pressed', () => {
+  it.each([
+    ['connecting', false],
+    ['live', true],
+    ['reconnecting', true],
+  ] as const)('connection banner: an error after "%s" says that a running conversation stopped: %s', (phase, wasRunning) => {
     const fixture = createUiFixture();
-    createConversationDock().mount(fixture.ctx);
-    const dockButtons = [...fixture.host.querySelectorAll<HTMLButtonElement>('.dock-btn')];
-    const primary = defined(dockButtons[0]);
-    const mute = defined(dockButtons[1]);
-    const interrupt = defined(dockButtons[2]);
-    expect(mute.disabled).toBe(true);
-    expect(interrupt.disabled).toBe(true);
-    fixture.events.emit('voice:state', 'speaking'); // a sample phrase is not a call
-    expect(interrupt.disabled).toBe(true);
-    primary.click();
-    expect(fixture.spies.conversationStart).toHaveBeenCalledTimes(1);
-    fixture.events.emit('voice:session', session({ phase: 'mic-prompt' }));
-    expect(mute.disabled).toBe(false);
-    expect(interrupt.disabled).toBe(false);
-    expect(mute.getAttribute('aria-pressed')).toBe('false');
-    fixture.events.emit('voice:session', session({ muted: true }));
-    expect(mute.getAttribute('aria-pressed')).toBe('true');
-    interrupt.click();
-    expect(fixture.spies.conversationSkip).toHaveBeenCalledTimes(1);
-    primary.click();
-    expect(fixture.spies.conversationStop).toHaveBeenCalledTimes(1);
+    createConnectionBanner().mount(fixture.ctx);
+    const read = (): string[] =>
+      ['.conn-error-title', 'button'].map((part) => fixture.host.querySelector(`.conn-error ${part}`)?.textContent ?? '');
+    const notStarted = [t('errors.connection.title'), t('panel.retry')];
+    fixture.events.emit('voice:session', session({ phase }));
     fixture.events.emit('voice:session', session({ phase: 'off' }));
-    expect(interrupt.disabled).toBe(true);
-    expect(primary.getAttribute('aria-label')).toBe(t('dock.start'));
+    fixture.events.emit('voice:error', 'unreachable');
+    expect(read()).toEqual(wasRunning ? [t('errors.connection.stoppedTitle'), t('errors.connection.startAgain')] : notStarted);
+    fixture.events.emit('voice:error', 'rejected'); // the next error belongs to a new try
+    expect(read()).toEqual(notStarted);
   });
 
-  it.each([
-    [{ phase: 'off' }, 'status.idle'],
-    [{ phase: 'mic-prompt' }, 'status.micPrompt'],
-    [{ phase: 'connecting' }, 'status.connecting'],
-    [{}, 'status.listening'],
-    [{ muted: true }, 'status.muted'],
-    [{ turn: 'thinking' }, 'status.thinking'],
-    [{ turn: 'agent', muted: true }, 'status.speaking'],
-    [{ phase: 'reconnecting', turn: 'agent' }, 'status.reconnecting'],
-  ] as const)('status pill: %j reads %s', (state, slot) => {
+  it('connection banner: when it goes away with the focus inside, the dock gets the focus', () => {
     const fixture = createUiFixture();
-    createStatusPill().mount(fixture.ctx);
-    fixture.events.emit('voice:session', session(state));
-    expect(fixture.host.querySelector('.status-pill')?.textContent).toBe(t(slot));
+    createConversationDock().mount(fixture.ctx);
+    createConnectionBanner().mount(fixture.ctx);
+    fixture.events.emit('voice:error', 'unreachable');
+    const retry = fixture.host.querySelector('.conn-error button') as HTMLButtonElement;
+    retry.focus();
+    retry.click();
+    expect(document.activeElement).toBe(fixture.host.querySelector('.user-dock'));
+  });
+
+  describe('dock', () => {
+    function dock(options: Parameters<typeof createUiFixture>[0] = {}) {
+      const fixture = createUiFixture(options);
+      createConversationDock().mount(fixture.ctx);
+      const root = fixture.host.querySelector('.user-dock') as HTMLElement;
+      const button = (name: string): HTMLButtonElement => root.querySelector(`.btn-${name}`) as HTMLButtonElement;
+      const label = (name: string): string => button(name).querySelector('.btn-label')?.textContent ?? '';
+      /** Labels of the visible buttons; `*` is the main one, `-` one without effect. */
+      const shown = (): string[] =>
+        ['call', 'mute', 'skip']
+          .filter((name) => !button(name).classList.contains('hidden'))
+          .map((name) => {
+            const mark = button(name).classList.contains('is-primary') ? '*' : '';
+            return `${label(name)}${mark}${button(name).getAttribute('aria-disabled') === 'true' ? '-' : ''}`;
+          });
+      return { ...fixture, root, button, shown };
+    }
+
+    it.each([
+      [{ phase: 'off' }, ['Start conversation*']],
+      [{ phase: 'mic-prompt' }, ['End']],
+      [{ phase: 'connecting' }, ['End']],
+      [{ turn: 'user' }, ['End', 'Mute', 'Skip-']],
+      [{ turn: 'user', muted: true }, ['End', 'Unmute', 'Skip-']],
+      [{ turn: 'thinking' }, ['End', 'Mute', 'Skip-']],
+      [{ turn: 'agent' }, ['End', 'Mute', 'Skip']],
+      [{ phase: 'reconnecting', turn: 'agent', muted: true }, ['End', 'Unmute', 'Skip-']],
+    ] as const)('%j shows %j', (state, buttons) => {
+      const { events, shown, button } = dock();
+      events.emit('voice:session', session(state));
+      expect(shown()).toEqual(buttons);
+      expect(button('call').classList.contains('active')).toBe(buttons[0] === 'End');
+      expect(button('call').getAttribute('aria-label')).toBe(buttons[0] === 'End' ? t('dock.endAria') : t('dock.start'));
+      expect(button('mute').hasAttribute('aria-pressed')).toBe(false); // the name says it
+    });
+
+    it('is one named group', () => {
+      const { root } = dock();
+      expect(root.getAttribute('role')).toBe('group');
+      expect(root.getAttribute('aria-label')).toBe(t('dock.regionAria'));
+    });
+
+    it('the buttons call the service, also while the connection is being opened again', () => {
+      const { events, button, spies } = dock();
+      button('call').click();
+      expect(spies.conversationStart).toHaveBeenCalledTimes(1);
+      events.emit('voice:session', session({ turn: 'agent' }));
+      button('skip').click();
+      expect(spies.conversationSkip).toHaveBeenCalledTimes(1);
+
+      events.emit('voice:session', session({ phase: 'reconnecting', turn: 'agent' }));
+      button('skip').click();
+      expect(spies.conversationSkip).toHaveBeenCalledTimes(1);
+      button('mute').click();
+      expect(spies.conversationToggleMute).toHaveBeenCalledTimes(1);
+      button('call').click();
+      expect(spies.conversationStop).toHaveBeenCalledTimes(1);
+      expect(spies.conversationStart).toHaveBeenCalledTimes(1);
+    });
+
+    it('a double click does not end what it has started', () => {
+      const { events, button, spies } = dock();
+      button('call').dispatchEvent(new MouseEvent('click', { detail: 1 }));
+      events.emit('voice:session', session({ phase: 'mic-prompt' }));
+      button('call').dispatchEvent(new MouseEvent('click', { detail: 2 }));
+      expect(spies.conversationStart).toHaveBeenCalledTimes(1);
+      expect(spies.conversationStop).not.toHaveBeenCalled();
+    });
+
+    it('a sample phrase is not a call', () => {
+      const { events, shown } = dock();
+      events.emit('voice:state', 'speaking');
+      expect(shown()).toEqual(['Start conversation*']);
+    });
+
+    it('when the button with the focus goes away, the dock gets the focus', () => {
+      const { events, root, button } = dock();
+      events.emit('voice:session', session());
+      button('mute').focus();
+      events.emit('voice:session', session({ turn: 'agent' }));
+      expect(document.activeElement).toBe(button('mute'));
+      events.emit('voice:session', session({ phase: 'off' }));
+      expect(document.activeElement).toBe(root);
+    });
+
+    it('without an agent there is no "Start conversation", and an agent id in the settings brings it back', () => {
+      const options = { hasAgent: false };
+      const { root, shown, store } = dock(options);
+      expect(shown()).toEqual([]);
+      expect(root.classList.contains('hidden')).toBe(true);
+      options.hasAgent = true;
+      store.setStudio('agentId', 'agent_test');
+      expect(shown()).toEqual(['Start conversation*']);
+      expect(root.classList.contains('hidden')).toBe(false);
+    });
   });
 
   it('captions flash on interruption', () => {

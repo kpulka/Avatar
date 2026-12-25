@@ -27,6 +27,7 @@ export interface UiFixture {
     conversationStart: ReturnType<typeof vi.fn>;
     conversationStop: ReturnType<typeof vi.fn>;
     conversationSkip: ReturnType<typeof vi.fn>;
+    conversationToggleMute: ReturnType<typeof vi.fn>;
     loadDemo: ReturnType<typeof vi.fn>;
     uiModeSet: ReturnType<typeof vi.fn>;
   };
@@ -41,6 +42,8 @@ export interface FixtureOptions {
   source?: 'viseme' | 'frames';
   uiMode?: 'user' | 'studio';
   locks?: string[];
+  /** An agent id is known. Default: yes. */
+  hasAgent?: boolean;
 }
 
 export function createUiFixture(options: FixtureOptions = {}): UiFixture {
@@ -62,6 +65,7 @@ export function createUiFixture(options: FixtureOptions = {}): UiFixture {
     conversationStart: vi.fn(async () => undefined),
     conversationStop: vi.fn(async () => undefined),
     conversationSkip: vi.fn(),
+    conversationToggleMute: vi.fn(),
     loadDemo: vi.fn(),
     uiModeSet: vi.fn(),
   };
@@ -73,7 +77,8 @@ export function createUiFixture(options: FixtureOptions = {}): UiFixture {
     conversation: {
       start: spies.conversationStart,
       stop: spies.conversationStop,
-      toggleMute: vi.fn(),
+      toggleMute: spies.conversationToggleMute,
+      hasAgent: () => options.hasAgent ?? true,
       skip: spies.conversationSkip,
       setInputDevice: vi.fn(),
       listInputDevices: vi.fn(async () => [{ id: 'mic-1', label: 'Mic 1' }]),

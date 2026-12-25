@@ -52,6 +52,7 @@ import { createScenePanel } from '../ui/studio/panels/scene-panel';
 import { createComparePanel } from '../ui/studio/panels/compare-panel';
 import { createConversationDock } from '../ui/user/conversation-dock';
 import { createStatusPill } from '../ui/user/status-pill';
+import { createStateChip } from '../ui/user/state-chip';
 import { createCaptions } from '../ui/user/captions';
 import { createUserSettings } from '../ui/user/user-settings';
 
@@ -162,8 +163,9 @@ export function createApp(canvas: HTMLCanvasElement): AppHandle {
     getA2fUrl: () => store.getEffective<string>('a2fUrl'),
     decode: (file) => audioEngine.ctx.decodeAudioData(file),
   });
+  const getAgentId = (): string => resolveAgentId(store.getEffective<string>('agentId')).id;
   const conversationController = new ConversationController({
-    backend: new ElevenLabsBackend(() => resolveAgentId(store.getEffective<string>('agentId')).id),
+    backend: new ElevenLabsBackend(getAgentId),
     mic: new MicCapture(audioEngine.ctx),
     output: speechOutput,
     tools: [setEmotionTool((emotion) => animationController.setEmotion(emotion))],
@@ -171,6 +173,7 @@ export function createApp(canvas: HTMLCanvasElement): AppHandle {
     events,
     say: (text) => void samples.say(text),
     hasAvatar: () => sceneController.getAvatarInfo() !== null,
+    hasAgent: () => getAgentId() !== '',
   });
   const telemetryController = new TelemetryController(telemetryManager, events);
 
@@ -265,6 +268,7 @@ export function createApp(canvas: HTMLCanvasElement): AppHandle {
   const userHost = el('div', { className: 'user-layer' });
   hostRoot.append(userHost);
   registry.register(createStatusPill());
+  registry.register(createStateChip());
   registry.register(createConversationDock());
   registry.register(createCaptions());
   registry.register(createConnectionBanner());

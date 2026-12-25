@@ -2,7 +2,7 @@
    TABLE OF CONTENTS
    0. Tokens (design tokens, dark default + light theme token swap)
    1. Reset & base
-   2. User layer (status pill, dock, captions, settings button)
+   2. User layer (brand, state chip, dock, captions, settings button)
    3. Studio layer (shell, tabs, drawers, presentation mode)
    4. Panels (animation, visemes, inspector, scene, session, compare, telemetry)
    5. Primitives (buttons, forms, dialog, toast, loader, overlay)
@@ -112,6 +112,12 @@
   --space-5: 20px;
   --space-6: 24px;
   --space-8: 32px;
+
+  /* User layer, from the bottom up. Dock: 44px buttons + 2 x 8px padding + 2 x 1px border. The chip stands one step
+     above the dock, the captions one step above the chip. */
+  --dock-height: 62px;
+  --chip-height: 32px;
+  --above-dock: calc(var(--space-6) + var(--dock-height) + var(--space-2));
 
   /* Radii */
   --radius-sm: 6px;
@@ -237,6 +243,7 @@ body, html {
 .transcript-box,
 .user-dock,
 .user-status,
+.state-chip,
 .btn-exit-presentation {
   background: var(--glass-bg);
   backdrop-filter: blur(16px);
@@ -257,20 +264,6 @@ body, html {
   color: var(--text-primary);
 }
 
-.pulse-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background-color: var(--success);
-  box-shadow: 0 0 10px var(--success);
-  animation: pulse 2s infinite;
-}
-
-@keyframes pulse {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.4; transform: scale(0.8); }
-}
-
 .status-pill {
   font-size: var(--text-label);
   font-weight: var(--fw-semibold);
@@ -281,10 +274,6 @@ body, html {
   background: var(--surface-hover);
 }
 
-.voice-idle { color: var(--text-secondary); }
-.voice-listening { color: var(--success); background: var(--success-soft); box-shadow: 0 0 8px var(--success-glow); }
-.voice-speaking { color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 8px var(--accent-glow); }
-.voice-thinking { color: var(--warning); background: var(--warning-soft); }
 .lipsync-chip { color: var(--warning); background: var(--warning-soft); }
 
 .user-status {
@@ -297,6 +286,69 @@ body, html {
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-pill);
   z-index: var(--z-dock);
+}
+
+/* Whose turn it is (state-chip.ts) */
+.state-chip {
+  position: fixed;
+  left: 50%;
+  bottom: var(--above-dock);
+  transform: translateX(-50%);
+  z-index: var(--z-dock);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--chip-height);
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-pill);
+  white-space: nowrap;
+  font-size: var(--text-body);
+  font-weight: var(--fw-semibold);
+  color: var(--text-primary);
+  pointer-events: none;
+  transition: opacity var(--motion-fast) ease;
+}
+
+.state-chip[data-state='off'] {
+  opacity: 0;
+}
+
+.chip-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.state-chip[data-state='your-turn'] .chip-dot {
+  background: var(--success);
+}
+
+.state-chip[data-state='muted'] .chip-dot,
+.state-chip[data-state='reconnecting'] .chip-dot {
+  background: var(--warning);
+}
+
+.chip-hint {
+  font-size: var(--text-label);
+  font-weight: var(--fw-regular);
+  color: var(--text-secondary);
+}
+
+.chip-meter {
+  width: 40px;
+  height: 4px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--border-ctrl);
+}
+
+.chip-meter > span {
+  display: block;
+  height: 100%;
+  background: var(--success);
+  transform: scaleX(0);
+  transform-origin: left;
 }
 
 .user-dock {
@@ -348,27 +400,21 @@ body.avatar-missing .user-dock {
   flex: none;
 }
 
-.btn-call {
+.dock-btn.is-primary {
   background: var(--accent-strong);
   color: var(--text-on-accent);
   border-color: var(--accent);
   box-shadow: 0 0 12px var(--accent-glow);
 }
 
-.btn-call:hover {
+.dock-btn.is-primary:hover {
   background: var(--accent-strong-hover);
 }
 
 .btn-call.active {
   background: var(--danger-strong);
+  color: var(--text-on-accent);
   border-color: var(--danger-text);
-  box-shadow: 0 0 14px var(--danger-glow-hi);
-  animation: pulse-border 1.5s infinite;
-}
-
-@keyframes pulse-border {
-  0%, 100% { box-shadow: 0 0 10px var(--danger-glow-lo); }
-  50% { box-shadow: 0 0 20px var(--danger-glow-hi); }
 }
 
 .btn-subtle {
@@ -382,15 +428,11 @@ body.avatar-missing .user-dock {
   color: var(--text-primary);
 }
 
-.btn-danger-subtle {
-  background: var(--danger-soft);
-  color: var(--danger-text);
-  border: 1px solid var(--danger);
-}
-
-.btn-danger-subtle:hover {
-  background: var(--danger-strong);
-  color: var(--text-on-accent);
+.btn:disabled,
+.dock-btn:disabled,
+.dock-btn[aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .dock-icon-btn {
@@ -509,20 +551,24 @@ body.avatar-missing .user-dock {
 /* Connection error banner (consumes voice:error) */
 .conn-error {
   position: fixed;
-  top: 72px;
+  top: 64px;
   left: 50%;
   transform: translateX(-50%);
   z-index: var(--z-dock);
   display: flex;
   align-items: center;
   gap: var(--space-4);
-  max-width: min(560px, calc(100vw - 32px));
+  max-width: min(760px, calc(100vw - 32px));
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-lg);
   border: 1px solid var(--danger-border);
   background: var(--glass-bg);
   box-shadow: var(--shadow-panel);
   font-size: var(--text-label);
+}
+
+.conn-error .btn {
+  flex: none;
 }
 
 .conn-error-text {
@@ -556,8 +602,7 @@ body.avatar-missing .user-dock {
 }
 
 .user-captions {
-  /* dock = 40px buttons + 2x8px padding = 56px, offset 24px: captions sit one step above it */
-  bottom: calc(80px + var(--space-2));
+  bottom: calc(var(--above-dock) + var(--chip-height) + var(--space-2));
 }
 
 .transcript-box {
@@ -1420,7 +1465,8 @@ dialog.settings-dialog::backdrop {
 
 /* ===== 7. RESPONSIVE ===== */
 /* Desktop-first. Supported minimum: 1152x648. Tiers verified: 1920x1080, 1440x900, 1280x720, 1152x648.
-   Invariants at every tier: captions stay clear of the dock,
+   Below that the page stays usable down to a phone, also in landscape (last two queries).
+   Invariants at every tier: dock, state, captions and messages cover neither each other nor the face,
    drawers are never clipped, every control stays operable (nothing is removed from the a11y tree). */
 @media (max-width: 1440px) {
   .right-drawer { width: 340px; }
@@ -1434,10 +1480,22 @@ dialog.settings-dialog::backdrop {
 }
 
 @media (max-width: 1152px) {
-  /* Emergency collapse: icon-only dock (aria-labels stay), narrower captions. */
-  .dock-btn .btn-label { display: none; }
-  .dock-btn { padding: var(--space-2) var(--space-3); }
   .cinema-captions { max-width: 480px; }
+}
+
+@media (max-width: 900px), (max-height: 480px) and (orientation: landscape) {
+  .chip-hint, .brand-title { display: none; }
+  .user-status { padding: 0; border: 0; background: none; box-shadow: none; backdrop-filter: none; }
+  .conn-error { top: 56%; left: var(--space-4); right: var(--space-4); transform: none; max-width: none; flex-wrap: wrap; }
+  .toast-stack { top: 72px; bottom: auto; left: var(--space-4); right: var(--space-4); max-width: none; }
+}
+
+/* A phone on its side: messages left of the face, controls right of it */
+@media (max-height: 480px) and (orientation: landscape) {
+  .user-dock { left: auto; right: var(--space-4); bottom: var(--space-4); transform: none; }
+  .state-chip { left: auto; right: var(--space-4); bottom: calc(var(--space-4) + var(--dock-height) + var(--space-2)); transform: none; }
+  .user-captions { left: var(--space-4); bottom: var(--space-4); transform: none; width: calc(50vw - 10vh - 32px); max-width: 320px; }
+  .conn-error { top: auto; bottom: var(--space-4); right: auto; width: calc(50vw - 10vh - 32px); }
 }
 
 /* ===== 8. REDUCED MOTION ===== */
@@ -1451,14 +1509,12 @@ dialog.settings-dialog::backdrop {
   .toast,
   .toast-stack,
   .loader-overlay,
-  .btn-call,
+  .state-chip,
   .dock-btn,
   .dock-icon-btn {
     transition: none !important;
     animation: none !important;
   }
-  .pulse-dot,
-  .btn-call.active,
   .transcript-line.caption-flash,
   .spinner {
     animation: none !important;

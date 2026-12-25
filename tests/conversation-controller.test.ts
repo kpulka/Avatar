@@ -16,7 +16,7 @@ const flush = async (): Promise<void> => {
   for (let i = 0; i < 10; i++) await Promise.resolve();
 };
 
-function app(options: { avatar?: boolean; micError?: string } = {}) {
+function app(options: { avatar?: boolean; agent?: boolean; micError?: string } = {}) {
   const speech = speechFixture({ onSounding: () => controller.onSounding() });
   let server: VoiceBackendEvents | undefined;
   const backend = {
@@ -27,7 +27,7 @@ function app(options: { avatar?: boolean; micError?: string } = {}) {
   const mic = {
     onLost: (_error: unknown): void => undefined,
     setMuted: vi.fn(),
-    start: vi.fn(async () => {
+    start: vi.fn(async (_onPcm: (pcm: Int16Array) => void) => {
       if (options.micError) throw Object.assign(new Error('x'), { name: options.micError });
     }),
     stop: vi.fn(),
@@ -55,6 +55,7 @@ function app(options: { avatar?: boolean; micError?: string } = {}) {
     events: speech.events,
     say,
     hasAvatar: () => options.avatar !== false,
+    hasAgent: () => options.agent !== false,
   });
   return {
     ...speech,
@@ -78,6 +79,52 @@ describe('ConversationController', () => {
     expect(a.mic.start).not.toHaveBeenCalled();
     expect(a.backend.connect).not.toHaveBeenCalled();
     expect(a.log).toEqual([]);
+  });
+
+  it('without an agent id nothing is opened: the page and an embedding page hear the reason', async () => {
+    const a = app({ agent: false });
+    expect(a.controller.hasAgent()).toBe(false);
+    await a.controller.start();
+    expect(a.log).toEqual(['error: rejected', 'page: error rejected']);
+    a.log.length = 0;
+    a.page().onConnect?.();
+    await flush();
+    expect(a.log).toEqual(['error: rejected', 'page: error rejected']);
+    expect(a.mic.start).not.toHaveBeenCalled();
+    expect(a.backend.connect).not.toHaveBeenCalled();
+  });
+
+  it('mic:level comes only while the visitor can speak, and ends with one 0', async () => {
+    const a = app();
+    const levels: number[] = [];
+    a.events.on('mic:level', (level) => levels.push(Math.round(level * 100) / 100));
+    const speak = (): void => {
+      // 100 ms at 16 kHz, in the blocks of the worklet
+      for (let i = 0; i < 4; i++) a.mic.start.mock.calls[0]?.[0](new Int16Array(400).fill(5828));
+    };
+    void a.controller.start();
+    await flush();
+    speak(); // the connection does not stand yet
+    expect(levels).toEqual([]);
+
+    a.server().ready();
+    speak();
+    speak();
+    expect(levels).toEqual([1, 1]);
+    a.server().reconnecting();
+    speak();
+    expect(levels).toEqual([1, 1, 0]);
+
+    a.server().ready();
+    a.controller.toggleMute();
+    speak();
+    expect(levels).toEqual([1, 1, 0, 0]);
+    a.controller.toggleMute();
+    speak();
+    a.server().audio({ pcm: sound(100), sampleRate: RATE, alignment: letters(), eventId: 1, isLast: true });
+    speak();
+    expect(levels).toEqual([1, 1, 0, 0, 1, 0]);
+    expect(a.backend.sendMic).toHaveBeenCalled(); // the meter only listens
   });
 
   it('voice:state follows the session, only when it changes', async () => {
