@@ -61,8 +61,7 @@ const call = await visit('/');
 
 await check('loads-clean', async () => {
   await call.waitForAvatar();
-  const problems = [...call.problems, ...server.notFound.map((path) => `404 for ${path}`)];
-  assert(problems.length === 0, problems.join(' | '));
+  assertClean(call);
 });
 
 await check('mouth-rests', async () => {
@@ -93,6 +92,7 @@ await check('mouth-follows-speech', async () => {
 
 await check('interrupt-stops-speech', async () => {
   const agent = call.agent();
+  assert((await call.look()).soundsPlaying > 0, 'no sound was playing before the click');
   await call.button(/interrupt|skip/i).click();
   assert(await until(async () => (await call.look()).soundsPlaying === 0, 10_000), 'the sound goes on after the click');
 
@@ -119,6 +119,8 @@ await check('hang-up-is-final', async () => {
   const isOver = call.connections.length === 1 && openMicrophones === 0;
   assert(isOver, `${call.connections.length} connections, ${openMicrophones} open microphones`);
 });
+
+await staysClean(call);
 
 await call.page.close();
 
@@ -156,6 +158,8 @@ await check('demo-is-not-a-call', async () => {
   assert(spoke && !offeredEnd, `the mouth ${spoke ? 'moved' : 'did not move'}, the dock offered ${offeredEnd ? 'End' : 'Start'}`);
 });
 
+await staysClean(studio);
+
 console.log(`SMOKE: ${asExpected ? 'as expected' : 'NOT as expected'}, ${((Date.now() - startedAt) / 1000).toFixed(0)} s`);
 await browser.close();
 process.exit(asExpected ? 0 : 1);
@@ -165,6 +169,17 @@ process.exit(asExpected ? 0 : 1);
 function cannotRun(why) {
   console.error(`smoke: ${why}`);
   process.exit(2);
+}
+
+/** No error in the console and no failed request on this page, and no 404 since the start. */
+function assertClean(visited) {
+  const problems = [...visited.problems, ...server.notFound.map((path) => `404 for ${path}`)];
+  assert(problems.length === 0, problems.join(' | '));
+}
+
+/** The last check of a visit: what went wrong after the page had loaded. */
+function staysClean(visited) {
+  return check('stays-clean', () => assertClean(visited));
 }
 
 /** Runs one check and prints its line. A check passes when it throws no error. The error says what was seen instead. */
@@ -282,6 +297,7 @@ async function visit(path) {
 
   const problems = [];
   page.on('pageerror', (error) => problems.push(error.message));
+  page.on('requestfailed', (request) => problems.push(`failed request to ${request.url()}: ${request.failure()?.errorText}`));
   page.on('console', (entry) => {
     if (entry.type() === 'error') problems.push(entry.text());
   });
