@@ -45,8 +45,9 @@ class AudioEngine {
     const buffer = this.ctx.createBuffer(1, pcmBytes.length / 2, sampleRate); // mono, 16-bit
     buffer.copyToChannel(this.toFloat32(pcmBytes), 0);
 
-    // Gapless: start = max(now, end of previous) — with a small prebuffer
-    const start = Math.max(this.ctx.currentTime + 0.06, this.tailTime);
+    // Gapless: exactly at the end of the queue. The prebuffer is only for a queue that has run empty
+    const now = this.ctx.currentTime;
+    const start = this.tailTime > now + 0.005 ? this.tailTime : now + 0.08;
     this.tailTime = start + buffer.duration;
 
     const node = this.ctx.createBufferSource();
@@ -71,7 +72,7 @@ class AudioEngine {
 }
 ```
 
-**Prebuffering**: do not start the first chunk immediately — wait for 2–3 chunks (~100–200 ms) from the first `audio` event, then play gaplessly. This absorbs network jitter and prevents "choppy" starts (recommendation from the ElevenLabs documentation: adaptive buffering).
+**Prebuffering**: the first chunk of a queue starts 80 ms after it arrives (`PREBUFFER_SEC` in `src/audio/audio-engine.ts`), which absorbs small network jitter. Every further chunk starts exactly at the end of the queue, also when less than 80 ms are left: a second prebuffer would be heard as a gap. The buffer does not adapt to the network. When a chunk comes too late, the queue runs empty and the next chunk is a first one again.
 
 ---
 
@@ -132,9 +133,10 @@ class FaceController {
   render(dt) {
     if (this.state === 'SPEAKING') {
       // algorithm from docs/3: sum of active visemes + damping, on the AUDIBLE audio clock
-      this.renderSpeaking(this.audibleClock(), dt);
-      if (this.queue.length === 0 && !this.engine.hasPendingAudio()) {
-        this.state = 'RELAXING';                     // natural fade-out at the end of the sentence
+      const heardSec = this.audibleClock();
+      this.renderSpeaking(heardSec, dt);
+      if (this.queue.length === 0 && !this.engine.hasPendingAudio(heardSec)) {
+        this.state = 'RELAXING';                     // natural fade-out when the last sound was heard
         this.relaxStartedAt = this.nowMs();          // injectable wall clock (see "Timebase contract")
       }
     } else if (this.state === 'RELAXING') {
@@ -224,10 +226,10 @@ One clock per concern, **no arithmetic across clocks**:
 | Clock | Owns | Why |
 | :--- | :--- | :--- |
 | Audio clock (`audibleClock`: `AudioContext` time compensated for output latency) | viseme scheduling, frames playback (`baseSec + timeSec`), the end-of-turn test | lips must match what is *heard*, not what is queued |
-| Wall clock (`nowMs`, default `performance.now`, injectable) | `RELAXING`, turn-boundary re-anchoring | the 150 ms ease-out is a UI-time ramp, not an audio event; injectable so tests drive it by hand |
-| rAF timestamp / `dt` (capped at 0.1 s by the render loop) | damping `1 − exp(−λ·dt)`, emotion cross-fade, gaze/saccade scheduling | FPS-independent by construction; the cap makes integrators run in deliberate slow motion under very long frames |
+| Wall clock (`nowMs`, default `performance.now`, injectable) | `RELAXING`, turn-boundary re-anchoring, blinking | the 150 ms ease-out is a UI-time ramp and a blink is not lip-synced: neither may stand still while the audio context is suspended, as it is before the first click; injectable so tests drive it by hand |
+| rAF timestamp / `dt` (capped at 0.1 s by the render loop) | damping `1 − exp(−λ·dt)`, the part of the ease-out that one frame applies (`ease^(60·dt)`), emotion cross-fade, gaze/saccade scheduling | FPS-independent by construction; the cap makes integrators run in deliberate slow motion under very long frames |
 
-Blink deliberately uses the raw `ctx.currentTime` (monotonic, not lip-synced). All tuning constants live in `src/realism/anim-config.ts` ([docs/3](3-lip-sync-and-coarticulation.md)).
+All tuning constants live in `src/realism/anim-config.ts` ([docs/3](3-lip-sync-and-coarticulation.md)).
 
 ### Late audio: what the epoch does and what it cannot do
 
@@ -255,6 +257,6 @@ Without ElevenAgents we have to do the following ourselves:
 
 - [ ] `AudioContext` unlocked by a user gesture (autoplay policy).
 - [ ] PCM chunks 44.1 kHz mono 16-bit (`agent_output_audio_format` read from the metadata).
-- [ ] Prebuffer of 2–3 chunks before the first sound.
+- [x] 80 ms prebuffer before the first chunk of a queue, no gap between the chunks after it (`tests/audio-engine.test.ts`).
 - [ ] All `AudioBufferSourceNode`s cleaned up in `onended` (no leaks in a 10-minute conversation).
-- [x] Interruption: audio stop < 50 ms, face neutral < 300 ms, zero "trapped" chunks — verified by automated tests: `hardStop()` stops and disconnects every node synchronously (`tests/barge-in-pipeline.test.ts`), the face reaches `IDLE` at the 150 ms relax duration on the injected wall clock (`tests/face-controller-clock.test.ts`), stale-epoch chunks are dropped (`tests/race-condition-epoch.test.ts`). Real-device latency (output device buffers) and the "interrupt 10× at random moments" feel check remain a manual UAT item.
+- [x] Interruption: audio stop < 50 ms, face neutral < 300 ms, zero "trapped" chunks — verified by automated tests: `hardStop()` stops and disconnects every node synchronously (`tests/barge-in-pipeline.test.ts`), the face reaches `IDLE` at the 150 ms relax duration on the injected wall clock (`tests/face-controller-clock.test.ts`), stale-epoch chunks are dropped (`tests/race-condition-epoch.test.ts`), and so is audio of the old answer that arrives late (`tests/speech-backend.test.ts`). Real-device latency (output device buffers) and the "interrupt 10× at random moments" feel check remain a manual UAT item.

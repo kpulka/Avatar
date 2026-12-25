@@ -1,33 +1,29 @@
 /**
- * Rescales the character alignment onto the chunk's audio timeline (docs/3, v1.1; Phase 17 anchors).
+ * Puts the character alignment onto the chunk's audio timeline (docs/3).
  *
- * Observation from the live agent (2026-09-02): the text span in the ElevenLabs alignment chunk
- * often does NOT match the audio length of that chunk (ratio 0.56-2.5x). Text slices are
- * disjoint and sequential across the utterance, so an unrescaled error ACCUMULATES —
- * the mouth drifts apart in long sentences and at word boundaries. This function scales character
- * times linearly onto the audio (proportions inside the chunk preserved). Overall text ≈ audio of
- * the whole utterance, so the rescale keeps the global timeline consistent without drift.
+ * The server sends the times relative to the start of the chunk, pauses included: a pause belongs to
+ * the space or the punctuation, silence at the start to the start time of the first letter. When the
+ * text covers the chunk, these times are right and stay untouched.
  *
- * Two anchorings:
- *  - whole chunk (default): 0 -> 0 and end of the last character -> end of the audio chunk;
- *  - speech bounds (17-03, when `bounds` is given and the spoken span is at least 100 ms): start of the
- *    first character -> speech onset, end of the last character -> speech offset. Leading silence is no
- *    longer smeared into the first words and trailing silence no longer stretches all of the speech.
+ * Observation from the live agent (2026-09-02): the text span can also miss the audio length of its
+ * chunk by far (ratio 0.56-2.5x). Text slices are disjoint and sequential across the utterance, so that
+ * error ACCUMULATES — the mouth drifts apart in long sentences and at word boundaries. Then the times
+ * are scaled linearly onto the audio: 0 stays 0, and the last character ends with the chunk.
  */
 
 import { CharAlignment } from '../types/avatar';
-import type { SpeechBounds } from './energy-fallback';
 
+/** Text that covers 90 to 110 % of the audio: the delivered times are kept. */
+const KEEP_FROM = 0.9;
+const KEEP_TO = 1.1;
 /** The scale factor is CLAMPED to this range (a ratio outside it is too pathological to trust). */
 const MIN_FACTOR = 0.5;
 /** Header observation: ratios up to 2.5x occur on the live agent. */
 const MAX_FACTOR = 2.5;
-/** A spoken span shorter than this is not trusted as an anchor (keeps the whole-chunk behavior). */
-const MIN_BOUNDED_SPAN_MS = 100;
 
 const clampFactor = (raw: number): number => Math.min(MAX_FACTOR, Math.max(MIN_FACTOR, raw));
 
-export function rescaleAlignmentToAudio(alignment: CharAlignment, audioDurMs: number, bounds?: SpeechBounds | null): CharAlignment {
+export function rescaleAlignmentToAudio(alignment: CharAlignment, audioDurMs: number): CharAlignment {
   const { chars, char_start_times_ms: starts, char_durations_ms: durs } = alignment;
   if (!Array.isArray(starts) || starts.length === 0) return alignment;
   if (!Array.isArray(durs) || durs.length !== starts.length) return alignment;
@@ -36,30 +32,17 @@ export function rescaleAlignmentToAudio(alignment: CharAlignment, audioDurMs: nu
   if (!Number.isFinite(audioDurMs) || audioDurMs <= 0) return alignment;
 
   const lastIdx = starts.length - 1;
-  const firstStartMs = starts[0] ?? 0;
   const lastCharEndMs = (starts[lastIdx] ?? 0) + (durs[lastIdx] ?? 0);
   if (lastCharEndMs <= 0) return alignment;
 
-  let anchorMs = 0; // where the first character lands
-  let originMs = 0; // text time that maps to anchorMs
-  let rawFactor: number;
+  // Two comparisons instead of Math.abs(coverage - 1): in floating point 1.1 - 1 is a little more than 0.1.
+  const coverage = lastCharEndMs / audioDurMs;
+  if (coverage >= KEEP_FROM && coverage <= KEEP_TO) return alignment;
 
-  const onsetMs = bounds ? bounds.onsetSec * 1000 : NaN;
-  const offsetMs = bounds ? bounds.offsetSec * 1000 : NaN;
-  const textSpanMs = lastCharEndMs - firstStartMs;
-  if (bounds && Number.isFinite(onsetMs) && Number.isFinite(offsetMs) && offsetMs - onsetMs >= MIN_BOUNDED_SPAN_MS && textSpanMs > 0) {
-    anchorMs = onsetMs;
-    originMs = firstStartMs;
-    rawFactor = (offsetMs - onsetMs) / textSpanMs;
-  } else {
-    rawFactor = audioDurMs / lastCharEndMs;
-  }
-  if (!Number.isFinite(rawFactor)) return alignment;
-  const factor = clampFactor(rawFactor);
-
+  const factor = clampFactor(audioDurMs / lastCharEndMs);
   return {
     chars,
-    char_start_times_ms: starts.map((s) => Math.max(0, anchorMs + (s - originMs) * factor)),
+    char_start_times_ms: starts.map((s) => Math.max(0, s * factor)),
     char_durations_ms: durs.map((d) => Math.max(0, d * factor)),
     source: alignment.source,
   };

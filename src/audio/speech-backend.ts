@@ -4,7 +4,7 @@ import { MicCapture } from './mic-capture';
 import { AudioEngine } from './audio-engine';
 import { base64ToPcmBytes, int16ToBase64 } from './pcm-resampler';
 import { AudioEventPayload } from '../types/audio';
-import { generateEnergyFallbackAlignment, detectSpeechBounds } from './energy-fallback';
+import { generateEnergyFallbackAlignment } from './energy-fallback';
 import { normalizeAlignmentPayload } from './alignment-normalize';
 import { rescaleAlignmentToAudio } from './alignment-rescale';
 import { ulawToPcm16 } from './ulaw';
@@ -149,19 +149,16 @@ export class ElevenAgentsSpeechBackend implements SpeechBackend {
         // 1. Normalize the alignment metadata (aliases, units, guards) — pure function, unit-tested.
         let alignment: CharAlignment | null = normalizeAlignmentPayload(payload);
 
-        // 1b. RESCALE to the audio axis (v1.1): the text span in the EL alignment chunk often does NOT equal
-        // the audio length of the chunk (observed ratio 0.56-2.5x). Text slices are disjoint, so the
-        // error accumulates → drift in long sentences. We scale character times so that the end of the
-        // last character coincides with the end of the audio chunk (inner proportions preserved).
+        // 1b. RESCALE to the audio axis (v1.1), only when the text span of the EL alignment chunk misses the
+        // audio length of the chunk (observed ratio 0.56-2.5x). Text slices are disjoint, so the
+        // error accumulates → drift in long sentences. Times that cover the chunk are used as they are.
         // The ratio BEFORE the rescale is the honest telemetry number: after it the ratio is ~1.0 by
         // construction and can never flag anything (17-05 reads rawRatio from the AlignDiag log).
         let rawRatio = -1;
         if (alignment && alignment.source === 'elevenlabs') {
           const audioDurMs = (pcmBytes.byteLength / 2 / sampleRate) * 1000;
           rawRatio = alignmentSpanMs(alignment) / audioDurMs;
-          // Anchor on the audible speech (onset/offset) when it can be detected; leading and trailing
-          // silence are then not smeared into the words. Falls back to the whole chunk otherwise.
-          alignment = rescaleAlignmentToAudio(alignment, audioDurMs, detectSpeechBounds(pcmBytes, sampleRate));
+          alignment = rescaleAlignmentToAudio(alignment, audioDurMs);
         }
 
         // 2. FALLBACK: if the ElevenLabs server did not attach alignment metadata or it is empty,

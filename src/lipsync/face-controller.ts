@@ -68,11 +68,11 @@ export interface FaceControllerOptions {
  * TIMEBASE CONTRACT — one clock per concern, no arithmetic across clocks:
  *   - AUDIO clock (`audibleClock`, AudioContext seconds compensated for output latency) owns
  *     everything that must agree with what is heard: viseme scheduling, frames playback
- *     (baseSec + timeSec), the end-of-turn test (`hasPendingAudio`). Blink uses the raw
- *     `ctx.currentTime` on purpose (it is not lip-synced, only needs a monotonic time).
- *   - WALL clock (`nowMs`, default performance.now) owns RELAXING and the turn-boundary
- *     re-anchoring: the 150 ms ease-out is a UI-time ramp, not an audio event, so it must not
- *     stall when the audio context is suspended. Injectable so tests drive it by hand.
+ *     (baseSec + timeSec), the end-of-turn test (`hasPendingAudio`).
+ *   - WALL clock (`nowMs`, default performance.now) owns RELAXING, the turn-boundary
+ *     re-anchoring and blinking: the 150 ms ease-out is a UI-time ramp and a blink is not
+ *     lip-synced, so neither may stall when the audio context is suspended (before the first
+ *     click it always is). Injectable so tests drive it by hand.
  *   - rAF timestamp / `dt` (seconds, capped at 0.1 s by the render loop) owns damping
  *     (`1 - exp(-lambda * dt)`, FPS independent), emotion cross-fade and gaze/saccade scheduling.
  *     The dt cap makes integrators run in deliberate slow motion under very long frames.
@@ -160,7 +160,7 @@ export class FaceController {
     });
     this.blinker = new ProceduralBlink();
     this.emotionLayer = new EmotionLayer();
-    this.blinkProvider = () => this.blinker.update(this.engine.ctx.currentTime);
+    this.blinkProvider = () => this.blinker.update(this.nowMs() / 1000);
 
     // EN phoneme layer (docs/3 v1.1): lazy, dynamic load of the CMUdict lexicon.
     // For the first ~1-2 s of a session FaceController runs on the char path; once loaded
@@ -573,7 +573,7 @@ export class FaceController {
     const base = this.frameBaseSec;
 
     if (!meta || this.frameBuffer.length === 0) {
-      this.endTurnIfDrained();
+      this.endTurnIfDrained(nowSec);
       return;
     }
 
@@ -626,12 +626,12 @@ export class FaceController {
     }
 
     // End of turn: audio has finished -> frames consumed -> RELAXING from the last pose.
-    this.endTurnIfDrained();
+    this.endTurnIfDrained(nowSec);
   }
 
-  /** Frames track end-of-turn: once the audio has drained, commit a pending mode or relax. */
-  private endTurnIfDrained(): void {
-    if (this.engine.hasPendingAudio()) return;
+  /** Frames track end-of-turn: once the last sound has been heard, commit a pending mode or relax. */
+  private endTurnIfDrained(nowSec: number): void {
+    if (this.engine.hasPendingAudio(nowSec)) return;
     if (this.commitPendingMode()) return;
     this.state = 'RELAXING';
     this.relaxStartedAt = this.nowMs();
@@ -647,7 +647,7 @@ export class FaceController {
    *   4. emotion mix      emotion.mixFactorSpeaking on speech shapes + the non-speech emotion shapes
    *      (or, in frames mode: clip-absolute shapes first, then the same emotion mix on the rest)
    *   5. manual overrides HUD sliders / previews, only while not SPEAKING
-   * Clocks: speech/frames use the audible audio clock, RELAXING the wall clock (see 16-03).
+   * Clocks: speech/frames use the audible audio clock, RELAXING and blinking the wall clock (see 16-03).
    */
   public render(dt: number): void {
     const nowSec = this.audibleClock();
@@ -719,8 +719,8 @@ export class FaceController {
           this.driver.applyWeight(shape, w);
         }
 
-        // If the viseme queue has run out and the audio stopped playing -> transition to relaxation
-        if (this.scheduler.getQueueLength() === 0 && !this.engine.hasPendingAudio()) {
+        // If the viseme queue has run out and the last sound has been heard -> transition to relaxation
+        if (this.scheduler.getQueueLength() === 0 && !this.engine.hasPendingAudio(nowSec)) {
           if (this.commitPendingMode()) break;
           this.state = 'RELAXING';
           this.relaxStartedAt = this.nowMs();
@@ -731,8 +731,10 @@ export class FaceController {
       case 'RELAXING': {
         const elapsedMs = this.nowMs() - this.relaxStartedAt;
         const progress = Math.min(1, elapsedMs / relax.durationMs);
-        // Cosine ease of the return to neutral
-        const relaxFactor = 1 - Math.sin((progress * Math.PI) / 2);
+        // Cosine ease of the return to neutral. Tuned at 60 fps, where it is applied once per frame; the
+        // exponent keeps that speed at every frame rate. The end is checked on its own: Math.pow(0, 0) is 1.
+        const ease = 1 - Math.sin((progress * Math.PI) / 2);
+        const relaxFactor = progress >= 1 ? 0 : Math.pow(ease, dt * 60);
 
         let maxWeight = 0;
         const availableShapes = this.driver.listAvailableShapes();

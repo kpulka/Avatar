@@ -83,44 +83,34 @@ describe('rescaleAlignmentToAudio (chunk-local alignment drift)', () => {
     });
   });
 
-  describe('speech-bounds anchoring (17-03 task 3a)', () => {
-    const SPOKEN = {
-      chars: ['a', 'b', 'c', 'd'],
-      char_start_times_ms: [0, 100, 200, 300],
-      char_durations_ms: [100, 100, 100, 100],
-      source: 'elevenlabs' as const,
+  describe('delivered times are kept when they cover the chunk (SIG-05)', () => {
+    /** Ten letters without a pause, from `startMs` to `endMs`. */
+    const text = (startMs: number, endMs: number) => {
+      const step = (endMs - startMs) / 10;
+      return {
+        chars: [...'abcdefghij'],
+        char_start_times_ms: Array.from({ length: 10 }, (_, i) => startMs + i * step),
+        char_durations_ms: Array.from({ length: 10 }, () => step),
+        source: 'elevenlabs' as const,
+      };
     };
 
-    it('leading silence: the first character lands on the speech onset, not at 0', () => {
-      // 1000 ms chunk, speech from 300 ms to 800 ms
-      const out = rescaleAlignmentToAudio(SPOKEN, 1000, { onsetSec: 0.3, offsetSec: 0.8 });
-      expect(out.char_start_times_ms[0]).toBeGreaterThanOrEqual(280);
-      expect(out.char_start_times_ms[0]).toBeCloseTo(300, 6);
+    it.each([900, 920, 1000, 1080, 1100])('%d ms of text over 1000 ms of audio: the same object', (endMs) => {
+      const alignment = text(0, endMs);
+      expect(rescaleAlignmentToAudio(alignment, 1000)).toBe(alignment);
     });
 
-    it('trailing silence: the last character ends at the speech offset, not at the chunk end', () => {
-      // 1500 ms chunk, speech 0..1000 ms, 500 ms of trailing silence
-      const out = rescaleAlignmentToAudio(SPOKEN, 1500, { onsetSec: 0, offsetSec: 1.0 });
-      const lastEnd = defined(out.char_start_times_ms[3]) + defined(out.char_durations_ms[3]);
-      expect(lastEnd).toBeLessThanOrEqual(1000 + 30);
-      expect(lastEnd).toBeCloseTo(1000, 6);
+    it.each([850, 1110])('%d ms of text over 1000 ms of audio: scaled to the whole chunk', (endMs) => {
+      const out = rescaleAlignmentToAudio(text(0, endMs), 1000);
+      expect(defined(out.char_start_times_ms[9]) + defined(out.char_durations_ms[9])).toBeCloseTo(1000, 6);
+      expect(out.char_start_times_ms[5]).toBeCloseTo(500, 6);
     });
 
-    it('proportions inside the spoken span are preserved (linear)', () => {
-      const out = rescaleAlignmentToAudio(SPOKEN, 1000, { onsetSec: 0.2, offsetSec: 0.8 });
-      const f = 600 / 400;
-      expect(out.char_start_times_ms[2]).toBeCloseTo(200 + 200 * f, 6);
-      expect(out.char_durations_ms[1]).toBeCloseTo(100 * f, 6);
-    });
-
-    it('a spoken span shorter than 100 ms falls back to the whole-chunk rescale', () => {
-      const whole = rescaleAlignmentToAudio(SPOKEN, 600);
-      const out = rescaleAlignmentToAudio(SPOKEN, 600, { onsetSec: 0.25, offsetSec: 0.3 });
-      expect(out).toEqual(whole);
-    });
-
-    it('null bounds keep the whole-chunk behavior', () => {
-      expect(rescaleAlignmentToAudio(SPOKEN, 600, null)).toEqual(rescaleAlignmentToAudio(SPOKEN, 600));
+    it('silence at the start belongs to the delivered times', () => {
+      const alignment = text(300, 1000);
+      expect(rescaleAlignmentToAudio(alignment, 1000)).toBe(alignment);
+      // When a chunk has to be scaled, it is scaled around 0 and not around its first letter.
+      expect(rescaleAlignmentToAudio(text(300, 800), 1000).char_start_times_ms[0]).toBeCloseTo(375, 6);
     });
   });
 });

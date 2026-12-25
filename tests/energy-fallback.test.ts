@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { generateEnergyFallbackAlignment, detectSpeechBounds } from '../src/audio/energy-fallback';
+import { generateEnergyFallbackAlignment } from '../src/audio/energy-fallback';
 
 /**
  * Generates raw PCM (Int16) in a byte buffer: for `durationSec` the first half
@@ -69,8 +69,8 @@ describe('Energy Fallback Alignment (jaw-only)', () => {
 });
 
 /** Constant-amplitude PCM of an exact sample count. */
-function constantPcm(samples: number, amplitude = 8000): Uint8Array {
-  const int16 = new Int16Array(samples).fill(amplitude);
+function constantPcm(samples: number): Uint8Array {
+  const int16 = new Int16Array(samples).fill(8000);
   return new Uint8Array(int16.buffer);
 }
 
@@ -107,42 +107,5 @@ describe('Energy fallback edges (17-03)', () => {
     expect(() => generateEnergyFallbackAlignment(new Uint8Array(8), 0)).toThrow(/sample rate/);
     expect(() => generateEnergyFallbackAlignment(new Uint8Array(8), -16000)).toThrow(/sample rate/);
     expect(() => generateEnergyFallbackAlignment(new Uint8Array(8), Number.NaN)).toThrow(/sample rate/);
-  });
-});
-
-describe('detectSpeechBounds (17-03 task 3a)', () => {
-  const SR = 10000;
-  const WINDOW = 700;
-
-  /** silence | tone | silence, each in whole 70 ms windows. */
-  function burst(leadWindows: number, toneWindows: number, tailWindows: number): Uint8Array {
-    const int16 = new Int16Array((leadWindows + toneWindows + tailWindows) * WINDOW);
-    for (let i = leadWindows * WINDOW; i < (leadWindows + toneWindows) * WINDOW; i++) int16[i] = 8000;
-    return new Uint8Array(int16.buffer);
-  }
-
-  it('finds the onset after leading silence and the offset before trailing silence', () => {
-    const bounds = detectSpeechBounds(burst(4, 5, 7), SR); // 280 ms silence, 350 ms tone, 490 ms silence
-    expect(bounds).not.toBeNull();
-    expect(bounds!.onsetSec).toBeCloseTo(0.28, 6);
-    expect(bounds!.offsetSec).toBeCloseTo(0.63, 6);
-  });
-
-  it('speech that fills the whole chunk -> onset 0, offset = chunk length', () => {
-    const bounds = detectSpeechBounds(burst(0, 6, 0), SR);
-    expect(bounds).toEqual({ onsetSec: 0, offsetSec: 0.42 });
-  });
-
-  it('silence or empty input -> null (caller keeps the whole-chunk rescale)', () => {
-    expect(detectSpeechBounds(new Uint8Array(WINDOW * 4 * 2), SR)).toBeNull();
-    expect(detectSpeechBounds(new Uint8Array(0), SR)).toBeNull();
-  });
-
-  it('audio quieter than the threshold -> null', () => {
-    expect(detectSpeechBounds(constantPcm(WINDOW * 3, 300), SR)).toBeNull(); // rms ~0.009 < 0.02
-  });
-
-  it('rejects an invalid sample rate', () => {
-    expect(() => detectSpeechBounds(new Uint8Array(8), 0)).toThrow(/sample rate/);
   });
 });
