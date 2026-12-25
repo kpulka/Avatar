@@ -37,9 +37,9 @@ export function createUserSettings(): PanelDefinition {
         }
       }
 
-      /** A build without an agent lets the visitor bring an own one. */
+      /** A build without an agent lets the visitor bring an own one. In a frame it would not count. */
       function agentField(): HTMLElement[] {
-        if (DEFAULT_SETTINGS.studio.agentId !== '') return [];
+        if (services.isFramed || DEFAULT_SETTINGS.studio.agentId !== '') return [];
         const hint = el('p', { id: uid('agent-hint'), className: 'drawer-subtitle', text: t('settings.agentIdHint') });
         const input = el('input', {
           id: uid('own-agent'),
@@ -55,6 +55,28 @@ export function createUserSettings(): PanelDefinition {
             el('label', { text: t('settings.agentIdLabel'), attrs: { for: input.id } }),
             input,
             hint,
+          ]),
+        ];
+      }
+
+      /** Studio mode switch (15-06): routed through AppServices.uiMode, lock-respecting. */
+      function studioRow(): HTMLElement[] {
+        if (!services.uiMode.canOpenStudio()) return [];
+        const studioToggle = el('input', { id: uid('studio-mode'), type: 'checkbox' });
+        studioToggle.checked = services.uiMode.getMode() === 'studio';
+        studioToggle.addEventListener('change', () => {
+          services.uiMode.set(studioToggle.checked ? 'studio' : 'user');
+          // The studio shell appears immediately: get the dialog out of the way.
+          if (studioToggle.checked) ui.modal.close();
+        });
+        applyLock(studioToggle, 'uiMode');
+        return [
+          el('div', { className: 'form-group settings-studio-row' }, [
+            el('label', { className: 'engine-toggle', attrs: { for: studioToggle.id } }, [
+              studioToggle,
+              el('span', { text: t('settings.studioMode') }),
+            ]),
+            el('p', { className: 'drawer-subtitle', text: t('settings.studioModeHint') }),
           ]),
         ];
       }
@@ -114,16 +136,6 @@ export function createUserSettings(): PanelDefinition {
         }
         applyLock(presetSelect, 'scenePreset');
 
-        // Studio mode switch (15-06): routed through AppServices.uiMode, lock-respecting.
-        const studioToggle = el('input', { id: uid('studio-mode'), type: 'checkbox' });
-        studioToggle.checked = services.uiMode.getMode() === 'studio';
-        studioToggle.addEventListener('change', () => {
-          services.uiMode.set(studioToggle.checked ? 'studio' : 'user');
-          // The studio shell appears immediately: get the dialog out of the way.
-          if (studioToggle.checked) ui.modal.close();
-        });
-        applyLock(studioToggle, 'uiMode');
-
         const readToggle = el('input', { id: uid('read-answers'), type: 'checkbox' });
         readToggle.checked = store.getEffective<boolean>('readAnswers');
         readToggle.addEventListener('change', () => store.setUser('readAnswers', readToggle.checked));
@@ -150,13 +162,7 @@ export function createUserSettings(): PanelDefinition {
             ]),
           ]),
           ...agentField(),
-          el('div', { className: 'form-group settings-studio-row' }, [
-            el('label', { className: 'engine-toggle', attrs: { for: studioToggle.id } }, [
-              studioToggle,
-              el('span', { text: t('settings.studioMode') }),
-            ]),
-            el('p', { className: 'drawer-subtitle', text: t('settings.studioModeHint') }),
-          ]),
+          ...studioRow(),
         ]);
       }
 

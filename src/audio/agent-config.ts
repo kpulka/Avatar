@@ -14,16 +14,24 @@ export const DEFAULT_AGENT_CONFIG: AgentConfig = {
   wssBaseUrl: 'wss://api.elevenlabs.io/v1/convai/conversation',
 };
 
-export type AgentIdSource = 'url' | 'settings' | 'default';
+export type AgentIdSource = 'url' | 'settings' | 'default' | 'none';
 
-/** Resolve URL, settings, and default agent IDs in order of precedence. */
+/**
+ * The agent that a call would use, and where its id comes from: the address, then the settings, then the build.
+ * In a frame of another page only the address counts. Otherwise the owner of the build would pay for the visitors of
+ * strangers, or an id that somebody saved in this browser would answer on the page of a customer.
+ */
 export function resolveAgentId(
   storeValue: string | undefined,
-  search: string = typeof window !== 'undefined' && window.location ? window.location.search : ''
+  search: string = typeof window !== 'undefined' && window.location ? window.location.search : '',
+  isFramed: boolean = typeof window !== 'undefined' && window.self !== window.top
 ): { id: string; source: AgentIdSource } {
   const fromUrl = new URLSearchParams(search).get('agent_id')?.trim();
   if (fromUrl) return { id: fromUrl, source: 'url' };
+  if (isFramed) return { id: '', source: 'none' };
+  const byDefault = DEFAULT_AGENT_CONFIG.agentId;
   const fromStore = storeValue?.trim();
-  if (fromStore) return { id: fromStore, source: 'settings' };
-  return { id: DEFAULT_AGENT_CONFIG.agentId, source: 'default' };
+  // Without a stored value the settings hand back the default.
+  if (fromStore && fromStore !== byDefault) return { id: fromStore, source: 'settings' };
+  return { id: byDefault, source: byDefault ? 'default' : 'none' };
 }

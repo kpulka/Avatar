@@ -12,10 +12,20 @@ export interface SessionState {
   paused?: boolean;
   /** The answer is long overdue. Only with the turn `thinking`; absent otherwise. The call goes on. */
   slow?: boolean;
+  /** The service has ended the call because of its time limit. Only with the phase `off`, until the next call; absent otherwise. */
+  timeUp?: boolean;
 }
 
 /** Why a call failed. `src/app/copy.ts` holds the sentences. */
 export type VoiceErrorCode = 'mic-denied' | 'mic-missing' | 'unreachable' | 'rejected' | 'sound-lost';
+
+/** Why a conversation is over. `agent`: the service or the agent has hung up. `connection-lost`: the next greeting begins a new one. */
+export type ConversationEnd = 'visitor' | 'host' | 'agent' | 'connection-lost' | VoiceErrorCode;
+
+/** One conversation is one greeting of the service: it bills and stores by it. Each has exactly one start and one end. */
+export type ConversationReport =
+  | { state: 'started'; conversationId: string | null }
+  | { state: 'ended'; conversationId: string | null; reason: ConversationEnd; durationSec: number };
 
 export interface VoiceAudioChunk {
   /** 16-bit PCM, mono, little endian. Empty when only `isLast` is reported. */
@@ -38,8 +48,8 @@ export interface VoiceToolCall {
 
 /** What a voice provider reports: facts only. It knows nothing about playback, the face or the page. */
 export interface VoiceBackendEvents {
-  /** A conversation has begun. Comes again after every reconnect. */
-  ready(): void;
+  /** A conversation has begun, with the id that the provider gave it. Comes again after every reconnect. */
+  ready(conversationId?: string): void;
   audio(chunk: VoiceAudioChunk): void;
   /** The provider stopped the answer. Audio with a lower event id belongs to it. */
   interrupted(firstValidEventId: number): void;
@@ -51,8 +61,8 @@ export interface VoiceBackendEvents {
   toolCall(call: VoiceToolCall): void;
   /** The connection was lost and is being opened again. */
   reconnecting(): void;
-  /** The call is over. No event follows. */
-  ended(reason: 'agent' | 'unreachable' | 'rejected'): void;
+  /** The call is over. No event follows. `time-limit`: the provider allows no longer call. */
+  ended(reason: 'agent' | 'time-limit' | 'unreachable' | 'rejected'): void;
 }
 
 /** One voice provider. */

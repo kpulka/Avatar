@@ -51,7 +51,11 @@ export function createWelcome(): PanelDefinition {
           body.textContent = t('hero.body');
         } else {
           title.textContent = t('hero.titleDemo');
-          body.textContent = hasClip ? `${t('hero.demoHint')} ${t('hero.ownAgent')}` : t('hero.ownAgent');
+          const hints = hasClip ? [t('hero.demoHint')] : [];
+          // In a frame the visitor cannot bring an agent.
+          if (!services.isFramed) hints.push(t('hero.ownAgent'));
+          else if (!hasClip) hints.push(t('hero.noAgent'));
+          body.textContent = hints.join(' ');
         }
         notice.textContent = hasAgent || !hasClip ? t('hero.notice') : t('hero.noticeDemo');
         if (privacy) notice.append(' ', privacy);

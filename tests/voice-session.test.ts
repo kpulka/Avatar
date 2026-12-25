@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ANSWER_GRACE_MS, ANSWER_WAIT_MS, SKIP_QUIET_MS, VoiceSession } from '../src/features/voice-session';
 import { PAUSE_NOTICE_MS, SOUND_LOST_MS } from '../src/features/sound-watch';
-import type { ClientTool, VoiceBackend, VoiceBackendEvents } from '../src/types/voice';
+import type { ClientTool, ConversationReport, VoiceBackend, VoiceBackendEvents } from '../src/types/voice';
 import { letters, pageStub, RATE, sound, speechFixture } from './helpers/speech-fixture';
 
 beforeEach(() => {
@@ -32,6 +32,7 @@ function call(options: { latencySec?: number; tools?: ClientTool[]; holdMic?: bo
   const muteMic = vi.fn<(muted: boolean) => void>();
   /** Times at which the session said that nobody hears the answer in preparation. */
   const unheard: number[] = [];
+  const reports: ConversationReport[] = [];
   const session = new VoiceSession({
     backend,
     output: speech.output,
@@ -49,6 +50,7 @@ function call(options: { latencySec?: number; tools?: ClientTool[]; holdMic?: bo
     onError: (code) => log.push(`error ${code}`),
     onText: (role, text) => log.push(`${role}: ${text}`),
     onUnheard: () => void unheard.push(performance.now()),
+    onConversation: (report) => void reports.push(report),
   });
   speech.events.on('speech:interruption', (reason) => log.push(reason));
   const last = <T>(list: T[]): T => list[list.length - 1] as T;
@@ -60,6 +62,7 @@ function call(options: { latencySec?: number; tools?: ClientTool[]; holdMic?: bo
     mics,
     connections,
     log,
+    reports,
     unheard,
     get server() {
       return last(connections).events;
@@ -1046,5 +1049,76 @@ describe('VoiceSession: a late sign of an answer that was cut', () => {
     c.say(100, 1, { isLast: true });
     c.server.replyDone(); // the second end of the same answer
     expect(c.unheard).toHaveLength(2);
+  });
+});
+
+describe('VoiceSession: conversations', () => {
+  const brief = (reports: ConversationReport[]): string[] =>
+    reports.map((r) => (r.state === 'started' ? `+${r.conversationId}` : `-${r.conversationId} ${r.reason} ${r.durationSec}`));
+
+  it('one greeting is one conversation: a lost connection ends it, the next greeting begins another', async () => {
+    const c = call();
+    void c.session.start();
+    await flush();
+    vi.advanceTimersByTime(3000); // waiting for the greeting does not count
+    c.server.ready('a');
+    vi.advanceTimersByTime(4000);
+    c.server.reconnecting();
+    vi.advanceTimersByTime(5000);
+    c.server.reconnecting(); // the next attempt
+    c.server.ready('b');
+    vi.advanceTimersByTime(1240);
+    c.session.stop('host');
+    c.session.stop();
+    expect(brief(c.reports)).toEqual(['+a', '-a connection-lost 4', '+b', '-b host 1.2']);
+  });
+
+  it('a conversation without an id is reported too', async () => {
+    const c = call();
+    await c.live();
+    c.session.stop();
+    expect(c.reports).toEqual([
+      { state: 'started', conversationId: null },
+      { state: 'ended', conversationId: null, reason: 'visitor', durationSec: 0 },
+    ]);
+  });
+
+  it('a second greeting on the same connection leaves no conversation open', async () => {
+    const c = call();
+    await c.live();
+    c.server.ready('b');
+    c.server.ended('agent');
+    expect(c.reports.map(({ state }) => state)).toEqual(['started', 'ended', 'started', 'ended']);
+  });
+
+  it('a call without a greeting is no conversation, and a lost one that never comes back ends only once', async () => {
+    const c = call();
+    void c.session.start();
+    await flush();
+    c.server.ended('rejected');
+    expect(c.reports).toEqual([]);
+    await c.live();
+    c.server.reconnecting();
+    c.server.ended('unreachable');
+    expect(brief(c.reports)).toEqual(['+null', '-null connection-lost 0']);
+    expect(c.log.at(-1)).toBe('error unreachable');
+  });
+
+  it('an error ends it with its code', async () => {
+    const c = call();
+    await c.live();
+    c.session.fail('mic-missing');
+    expect(brief(c.reports)).toEqual(['+null', '-null mic-missing 0']);
+  });
+
+  it('the time limit of the service: the last sentence is heard, the state says why, the next call forgets it', async () => {
+    const c = call();
+    await c.live();
+    c.say(500, 1);
+    c.server.ended('time-limit');
+    expect([c.session.getState().phase, c.session.getState().timeUp, c.output.sounding]).toEqual(['off', true, true]);
+    expect(brief(c.reports).at(-1)).toBe('-null agent 0');
+    void c.session.start();
+    expect(c.session.getState().timeUp).toBeUndefined();
   });
 });

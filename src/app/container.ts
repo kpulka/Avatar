@@ -89,11 +89,12 @@ export function createApp(canvas: HTMLCanvasElement, renderer = new AppRenderer(
   // ---- Audio + speech
   const audioEngine = new AudioEngine();
   const embedBridge = new EmbedBridge();
+  const isFramed = window.self !== window.top;
 
   // ---- State (F11): settings store + legacy mirror + UI mode
   const store = new SettingsStore(localStorage);
   const unsubLegacyBridge = attachLegacyBridge(store, localStorage);
-  const uiMode = createUiMode(store, { search: window.location.search, body: document.body });
+  const uiMode = createUiMode(store, { search: window.location.search, body: document.body, isFramed });
   const unsubUiModeShortcut = uiMode.attachShortcut(window);
 
   // Theme and volume from the profile — also on store changes (Session panel, import).
@@ -144,7 +145,8 @@ export function createApp(canvas: HTMLCanvasElement, renderer = new AppRenderer(
     avatarReady = true;
     loaderUi.error(t('errors.avatarBody'));
     document.body.classList.add('avatar-missing');
-    embedBridge.notifyError(t('errors.avatarBody'));
+    const sentence = t('errors.avatarBody');
+    embedBridge.notifyError('avatar-missing', sentence, sentence);
   });
 
   const ui: PanelUi = { toast, loader: loaderUi, modal };
@@ -180,9 +182,9 @@ export function createApp(canvas: HTMLCanvasElement, renderer = new AppRenderer(
     getA2fUrl: () => store.getEffective<string>('a2fUrl'),
     decode: (file) => audioEngine.ctx.decodeAudioData(file),
   });
-  const getAgentId = (): string => resolveAgentId(store.getEffective<string>('agentId')).id;
+  const getAgentId = (): string => resolveAgentId(store.getEffective<string>('agentId'), window.location.search, isFramed).id;
   // The build replaces the variable, so the public build does not even contain the recorder.
-  const recorder = import.meta.env.VITE_PUBLIC_DEMO === '1' || window.self !== window.top ? null : new SessionRecorder();
+  const recorder = import.meta.env.VITE_PUBLIC_DEMO === '1' || isFramed ? null : new SessionRecorder();
   const conversationController = new ConversationController({
     backend: new ElevenLabsBackend(getAgentId, (agentId) => recorder?.begin(agentId)),
     mic: new MicCapture(audioEngine.ctx),
@@ -248,6 +250,7 @@ export function createApp(canvas: HTMLCanvasElement, renderer = new AppRenderer(
       getCurrentId: () => scenePresetController.getCurrentId(),
     },
     uiMode,
+    isFramed,
     recorder,
   };
 

@@ -6,6 +6,9 @@ const MAX_RECONNECT_ATTEMPTS = 5;
 /** A connection must have been live this long before the attempts are given back. */
 const STABLE_MS = 10_000;
 
+/** The words of a close message that names the longest duration of a call. Nobody has recorded the real one yet. */
+const TIME_LIMIT = /time[ _-]limit|max(imum)?[ _-](call[ _-]|conversation[ _-])?duration/i;
+
 type EndReason = Parameters<VoiceBackendEvents['ended']>[0];
 
 export type ConnectionState = 'disconnected' | 'connecting' | 'connected' | 'reconnecting';
@@ -24,8 +27,8 @@ export interface WssClientCallbacks {
   onAgentCorrection?: (correctedText: string) => void;
   onVadScore?: (score: number) => void;
   onStateChange?: (state: ConnectionState) => void;
-  /** The agent has greeted: a conversation has begun. The formats can be missing. */
-  onMetadata?: (meta: { outputFormat?: string; inputFormat?: string }) => void;
+  /** The agent has greeted: a conversation has begun. Everything in it can be missing. */
+  onMetadata?: (meta: { conversationId?: string; outputFormat?: string; inputFormat?: string }) => void;
 }
 
 /**
@@ -142,10 +145,11 @@ export class RawWssClient {
         return;
       }
       // The agent has ended the call. A reconnect would be a new conversation that the owner pays for.
-      if (event.code === 1000 && this.liveSinceMs !== null) {
+      const isTimeUp = TIME_LIMIT.test(event.reason);
+      if ((event.code === 1000 || isTimeUp) && this.liveSinceMs !== null) {
         this.tap?.ended('agent');
         this.setState('disconnected');
-        this.callbacks.onEnded?.('agent');
+        this.callbacks.onEnded?.(isTimeUp ? 'time-limit' : 'agent');
         return;
       }
       const fatal = event.code === 1008 || (event.code >= 4000 && event.code < 5000);
@@ -239,7 +243,9 @@ export class RawWssClient {
         this.liveSinceMs = performance.now();
         this.lastSocketError = null;
         const meta = msg.conversation_initiation_metadata_event;
+        const id: unknown = meta?.conversation_id;
         this.callbacks.onMetadata?.({
+          conversationId: typeof id === 'string' && id !== '' ? id : undefined,
           outputFormat: meta?.agent_output_audio_format,
           inputFormat: meta?.user_input_audio_format,
         });

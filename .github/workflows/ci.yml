@@ -95,7 +95,7 @@ jobs:
 
       # The probes that need no agent. With CI set they use software rendering, so what has to happen gets more time.
       - name: Probes
-        run: npm run acceptance -- --pages dist-pages --pages-at-once 2 --only demo-does-not-open-mic,embed-conversation-works,embed-without-avatar-starts-nothing,no-empty-caption-box,clean-load,no-dead-compare-panel,esc-keeps-ui,presentation-focus,idle-explains,idle-explains-in-iframe,avatar-missing-is-honest,progress-is-true,play-demo,studio-clean,sub-path-build
+        run: npm run acceptance -- --pages dist-pages --pages-at-once 2 --only demo-does-not-open-mic,embed-conversation-works,embed-without-avatar-starts-nothing,embed-guide-works,embed-needs-an-own-agent,embed-has-no-studio,no-empty-caption-box,clean-load,no-dead-compare-panel,esc-keeps-ui,presentation-focus,idle-explains,idle-explains-in-iframe,avatar-missing-is-honest,progress-is-true,play-demo,studio-clean,sub-path-build
         env:
           ACCEPTANCE_PATIENCE: 3
         timeout-minutes: 6

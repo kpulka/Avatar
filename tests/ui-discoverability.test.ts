@@ -29,6 +29,7 @@ describe('studio discoverability (15-06)', () => {
       uiMode: {
         getMode: () => 'user',
         set: () => undefined,
+        canOpenStudio: () => true,
         toggle: () => undefined,
         onChange: () => () => undefined,
       } satisfies UiModeService,
@@ -133,6 +134,17 @@ describe('an own agent in Settings (a build without one)', () => {
     enter(input, 'agent_own');
     enter(input, '   ');
     expect(new SettingsStore(storage).getEffective('agentId')).toBe('');
+  });
+
+  it('in a frame there is neither the field nor the switch of the Studio', async () => {
+    DEFAULT_SETTINGS.studio.agentId = '';
+    const outside = createUiFixture();
+    createUserSettings().mount(outside.ctx);
+    expect((await clickGear(outside)).querySelector('.settings-studio-row')).not.toBeNull();
+    const framed = createUiFixture({ framed: true });
+    createUserSettings().mount(framed.ctx);
+    const form = await clickGear(framed);
+    expect([field(form), form.querySelector('.settings-studio-row')]).toEqual([null, null]);
   });
 
   it('there is no such field when the build has an agent', async () => {

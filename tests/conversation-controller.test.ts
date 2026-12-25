@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConversationController } from '../src/features/conversation-controller';
+import { t } from '../src/app/copy';
 import type { VoiceBackend, VoiceBackendEvents } from '../src/types/voice';
 import { PAUSE_NOTICE_MS, SOUND_LOST_MS } from '../src/features/sound-watch';
 import { letters, pageStub, RATE, sound, speechFixture } from './helpers/speech-fixture';
@@ -42,8 +43,10 @@ function app(options: { avatar?: boolean; agent?: boolean; micError?: string } =
   const embedBridge = {
     setCallbacks: (callbacks: typeof page) => (page = { ...page, ...callbacks }),
     notifyStateChange: (state: string) => log.push(`page: ${state}`),
-    notifyError: (code: string) => log.push(`page: error ${code}`),
+    notifyError: vi.fn((code: string, _message: string) => void log.push(`page: error ${code}`)),
     notifyTranscript: vi.fn(),
+    notifyPhase: vi.fn(),
+    notifyConversation: vi.fn(),
   };
   speech.events.on('voice:session', ({ phase }) => log.push(`session: ${phase}`));
   speech.events.on('voice:state', (state) => log.push(`state: ${state}`));
@@ -223,6 +226,51 @@ describe('ConversationController', () => {
     expect(a.log).toEqual(['session: off']);
     vi.advanceTimersByTime(520);
     expect(a.log).toEqual(['session: off', 'state: idle', 'page: idle']);
+  });
+
+  it('an embedding page hears every phase once, and a sentence with every code', async () => {
+    const a = app();
+    void a.controller.start();
+    await flush();
+    a.server().ready();
+    a.controller.toggleMute();
+    a.server().reconnecting();
+    a.server().ready();
+    a.server().ended('unreachable');
+    const phases = a.embedBridge.notifyPhase.mock.calls.map(([phase]) => phase as string);
+    expect(phases).toEqual(['mic-prompt', 'connecting', 'live', 'reconnecting', 'live', 'off']);
+    expect(a.embedBridge.notifyError.mock.calls).toEqual([['unreachable', t('errors.agent.unreachable')]]);
+  });
+
+  it('the sentence of an error names the button that the visitor sees', async () => {
+    const a = app();
+    void a.controller.start();
+    await flush();
+    a.mic.onLost(new Error('gone'));
+    void a.controller.start();
+    await flush();
+    a.server().ready();
+    a.mic.onLost(new Error('gone'));
+    const sentences = a.embedBridge.notifyError.mock.calls.map(([, sentence]) => sentence);
+    expect(sentences[0]).toContain(`press ${t('panel.retry')}`);
+    expect(sentences[1]).toContain(`press ${t('errors.connection.startAgain')}`);
+  });
+
+  it.each([
+    ['visitor', (a: ReturnType<typeof app>) => void a.controller.stop()],
+    ['host', (a: ReturnType<typeof app>) => a.page().onDisconnect?.()],
+    ['agent', (a: ReturnType<typeof app>) => a.server().ended('agent')],
+  ])('an embedding page learns who has ended the conversation: %s', async (reason, end) => {
+    const a = app();
+    void a.controller.start();
+    await flush();
+    a.server().ready('conv_1');
+    vi.advanceTimersByTime(2500);
+    end(a);
+    expect(a.embedBridge.notifyConversation.mock.calls).toEqual([
+      [{ state: 'started', conversationId: 'conv_1' }],
+      [{ state: 'ended', conversationId: 'conv_1', reason, durationSec: 2.5 }],
+    ]);
   });
 
   it('a correction goes only to the embedding page', async () => {

@@ -17,6 +17,7 @@ import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { start, stop, withPages } from './harness.mjs';
 import captions from './probes/captions.mjs';
+import embed from './probes/embed.mjs';
 import pages from './probes/pages.mjs';
 import playback from './probes/playback.mjs';
 import protocol from './probes/protocol.mjs';
@@ -24,7 +25,7 @@ import session from './probes/session.mjs';
 import shell from './probes/shell.mjs';
 import studio from './probes/studio.mjs';
 
-const probes = { ...session, ...protocol, ...playback, ...captions, ...shell, ...studio, ...pages };
+const probes = { ...session, ...protocol, ...playback, ...captions, ...shell, ...studio, ...embed, ...pages };
 
 const opt = (name, fallback) => {
   const i = process.argv.indexOf(`--${name}`);

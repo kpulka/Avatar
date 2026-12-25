@@ -49,6 +49,8 @@ async function page() {
     embedBridge: {
       setCallbacks: (callbacks: EmbedBridgeCallbacks) => (parent = callbacks),
       notifyStateChange: () => undefined,
+      notifyPhase: () => undefined,
+      notifyConversation: () => undefined,
       notifyTranscript: () => undefined,
       notifyError: () => undefined,
     } as never,

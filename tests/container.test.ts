@@ -158,6 +158,8 @@ vi.mock('../src/prod/embed-bridge', () => ({
     }
     setCallbacks = vi.fn();
     notifyStateChange = vi.fn();
+    notifyPhase = vi.fn();
+    notifyConversation = vi.fn();
     notifyTranscript = vi.fn();
     notifyReady = vi.fn();
     notifyError = vi.fn();
@@ -253,6 +255,20 @@ describe('createApp (container smoke, jsdom)', () => {
     vi.unstubAllEnvs();
     const self = vi.spyOn(window, 'self', 'get').mockReturnValue({} as typeof window);
     expect(offers()).toBe(false);
+    self.mockRestore();
+  });
+
+  it('in a frame an agent of the settings or of the build does not count, only the one in the address', () => {
+    const self = vi.spyOn(window, 'self', 'get').mockReturnValue({} as typeof window);
+    const app = createApp(setupDom());
+    app.store.setStudio('agentId', 'agent_test');
+    expect([app.services.isFramed, app.services.conversation.hasAgent()]).toEqual([true, false]);
+    window.history.replaceState(null, '', '?agent_id=agent_of_the_customer');
+    expect(app.services.conversation.hasAgent()).toBe(true);
+    window.history.replaceState(null, '', '/');
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'D', ctrlKey: true, shiftKey: true }));
+    expect(app.shell.isOpen()).toBe(false);
+    app.dispose();
     self.mockRestore();
   });
 
@@ -503,7 +519,7 @@ describe('createApp (container smoke, jsdom)', () => {
       // An embedding page reads the same sentence as the visitor.
       const message = loader.querySelector('.loader-text')?.textContent;
       expect(message).toBe('The 3D avatar could not be loaded.');
-      expect(embed.notifyError.mock.calls).toEqual([[message]]);
+      expect(embed.notifyError.mock.calls).toEqual([['avatar-missing', message, message]]);
       expect(embed.notifyReady).not.toHaveBeenCalled();
 
       const retry = loader.querySelector('button.loader-retry') as HTMLButtonElement;

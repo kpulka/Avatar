@@ -53,6 +53,8 @@ export interface FixtureOptions {
   source?: 'viseme' | 'frames';
   uiMode?: 'user' | 'studio';
   locks?: string[];
+  /** The page stands in a frame, without ?studio=1. */
+  framed?: boolean;
   /** An agent id is known. Default: yes. */
   hasAgent?: boolean;
 }
@@ -161,7 +163,9 @@ export function createUiFixture(options: FixtureOptions = {}): UiFixture {
         frameTimeMs: 16,
       }),
     },
+    isFramed: options.framed ?? false,
     uiMode: {
+      canOpenStudio: () => !options.framed,
       getMode: () => mode,
       set: (next: 'user' | 'studio') => {
         mode = next;

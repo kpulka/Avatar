@@ -197,6 +197,8 @@ export interface UiModeService {
   getMode(): 'user' | 'studio';
   set(mode: 'user' | 'studio'): void;
   toggle(): void;
+  /** False in a frame whose address does not ask for the Studio (`?studio=1`). */
+  canOpenStudio(): boolean;
   /** Reports every change, also while the settings store stays silent because `uiMode` is locked. */
   onChange(listener: (mode: 'user' | 'studio') => void): () => void;
 }
@@ -212,6 +214,8 @@ export interface AppServices {
   lastTurn: LastTurnService;
   scenePresets: ScenePresetService;
   uiMode: UiModeService;
+  /** The page stands in a frame of another page. Then only the address can name the agent (`audio/agent-config.ts`). */
+  isFramed: boolean;
   /** Null in the public build and inside a frame: nobody records the visitors of somebody else's page. */
   recorder: RecorderService | null;
 }

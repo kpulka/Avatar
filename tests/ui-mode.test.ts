@@ -101,6 +101,31 @@ describe('UiMode', () => {
     expect(key.remove).toHaveBeenCalledTimes(1);
   });
 
+  it('in a frame nothing opens the Studio: not the shortcut, not a stored choice', () => {
+    const store = new SettingsStore(createMemoryStorage());
+    store.setUser('uiMode', 'studio');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const uiMode = createUiMode(store, { ...makeEnv(''), isFramed: true });
+    expect([uiMode.getMode(), uiMode.canOpenStudio()]).toEqual(['user', false]);
+    const key = makeKeyTarget();
+    uiMode.attachShortcut(key.target);
+    const preventDefault = vi.fn();
+    key.handler?.({ key: 'D', ctrlKey: true, shiftKey: true, target: null, preventDefault });
+    uiMode.set('studio');
+    uiMode.toggle();
+    expect(uiMode.getMode()).toBe('user');
+    expect(preventDefault).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it('in a frame the address can open the Studio', () => {
+    const uiMode = createUiMode(new SettingsStore(createMemoryStorage()), { ...makeEnv('?studio=1'), isFramed: true });
+    expect([uiMode.getMode(), uiMode.canOpenStudio()]).toEqual(['studio', true]);
+    uiMode.set('user');
+    uiMode.toggle();
+    expect(uiMode.getMode()).toBe('studio');
+  });
+
   it.each([false, true])('onChange hears the Studio opening and closing, also with the lock on (locked: %s)', (locked) => {
     const store = new SettingsStore(createMemoryStorage());
     store.setLock('uiMode', locked);

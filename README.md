@@ -20,7 +20,7 @@ Requires **Node.js 20.19 or newer** (ESLint 10 sets that floor; CI runs Node 22)
 
 - **The avatar appears with no setup.** The MetaPerson model is committed in the repo (`public/models/avatar.glb`, 11.9 MB) and loads at startup.
 - **Hear it right away (no agent, no microphone, no backend):** press **Play demo**. The avatar speaks a short recording (an AI voice, made with ElevenLabs) with captions. For developers: in the Studio (`?studio=1` or Ctrl+Shift+D) **Sample speech (EN)** in the tab **Animation** speaks with generated tones, and **A2F demo (frames)** in the tab **A2F** plays `public/demo/demo-speech.wav` with generated frames.
-- **To talk with it:** in Studio → **Session**, paste the public `agent_id` of an ElevenLabs Conversational AI agent, press **Start conversation** in the dock, and allow microphone access. A `?agent_id=` URL parameter takes priority over the saved value. If neither is set, the app uses the default agent ID bundled in `src/audio/agent-config.ts`. The public build has none: a visitor hears the recorded demo, or enters an own agent ID in Settings.
+- **To talk with it:** in Studio → **Session**, paste the public `agent_id` of an ElevenLabs Conversational AI agent, press **Start conversation** in the dock, and allow microphone access. A `?agent_id=` URL parameter takes priority over the saved value. In a frame of another page only the parameter counts ([docs/8](docs/8-embedding.md)). If neither is set, the app uses the default agent ID bundled in `src/audio/agent-config.ts`. The public build has none: a visitor hears the recorded demo, or enters an own agent ID in Settings.
 - **Presentation mode:** press **H** to hide the controls; **H** or **Esc** brings them back. Captions stay.
 
 <details>
@@ -79,6 +79,7 @@ The server (ElevenAgents) does the AI; the client does the timing. Audio playbac
 | [docs/5-shaders-and-realism.md](docs/5-shaders-and-realism.md) | Skin materials, lighting, tone mapping |
 | [docs/6-opensource-analysis-and-future.md](docs/6-opensource-analysis-and-future.md) | Open-source landscape, agent-driven emotions, later phases |
 | [docs/7-audio2face-cloudrun.md](docs/7-audio2face-cloudrun.md) | Neural track: local PoC to a Cloud Run deployment plan |
+| [docs/8-embedding.md](docs/8-embedding.md) | The avatar on your own page: a page to copy, commands, events, limits, data |
 | [docs/9-directions.md](docs/9-directions.md) | Where the app can go next: showcase, component, one use; cost, models, law, order |
 | [docs/a2f-local-setup.md](docs/a2f-local-setup.md) | Local Audio2Face environment setup |
 | [docs/en-visemes.md](docs/en-visemes.md) | Working notes: English articulation → ARKit parameters |
@@ -106,7 +107,7 @@ npm run lint          # ESLint (typescript-eslint, type-checked), zero warnings,
 npm run format:check  # Prettier over src, tests and the TS config files
 ```
 
-A build reads three optional variables. `VITE_PRIVACY_URL` puts a link "Privacy" behind the AI notice of the first screen. `VITE_NEXT_URL` together with `VITE_NEXT_LABEL` puts a link there after the demo has been heard. Both addresses must begin with `https://`.
+A build reads three optional variables. `VITE_PRIVACY_URL` puts a link "Privacy" behind the AI notice of the first screen. `VITE_NEXT_URL` together with `VITE_NEXT_LABEL` puts a link there after the demo has been heard. Both addresses must begin with `https://`. A fourth one, `VITE_EMBED_ORIGINS`, fixes the pages that may talk to the avatar in a frame ([docs/8](docs/8-embedding.md)).
 
 Two more checks run the app itself. They open the production build in Google Chrome and talk to a scripted voice agent, so they need a build and an installed Chrome:
 

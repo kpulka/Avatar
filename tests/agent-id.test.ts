@@ -14,6 +14,9 @@ describe('resolveAgentId', () => {
   it('ignores blank values and falls back to the default', () => {
     expect(resolveAgentId('   ', '?agent_id=%20')).toEqual({ id: DEFAULT_AGENT_CONFIG.agentId, source: 'default' });
   });
+  it('the default that the settings hand back was not stored by anybody', () => {
+    expect(resolveAgentId(DEFAULT_AGENT_CONFIG.agentId, '').source).toBe('default');
+  });
 });
 
 describe('agent id persistence', () => {
@@ -66,6 +69,27 @@ describe('public build', () => {
     store.setStudio('agentId', '');
     expect(idOf(store).length).toBe(0);
     expect(idOf(new SettingsStore(storage)).length).toBe(0);
+  });
+
+  it.each([
+    ['the public build', '1', ''],
+    ['the public build, an id stored', '1', 'agent_stored'],
+    ['the normal build', '', ''],
+    ['the normal build, an id stored', '', 'agent_stored'],
+  ])('in a frame only the address names the agent: %s', async (_name, publicDemo, stored) => {
+    const { SettingsStore, resolveAgentId } = await load(publicDemo);
+    const store = new SettingsStore(createMemoryStorage());
+    if (stored) store.setStudio('agentId', stored);
+    const inFrame = (search: string) => {
+      const { id, source } = resolveAgentId(store.getEffective<string>('agentId'), search, true);
+      return [id.length, source]; // the length, so that a failure never prints the id of the owner
+    };
+    expect(inFrame('')).toEqual([0, 'none']);
+    expect(inFrame('?agent_id=')).toEqual([0, 'none']);
+    expect(inFrame('?agent_id=%20')).toEqual([0, 'none']);
+    expect(inFrame('?agent_id=agent_url')).toEqual([9, 'url']);
+    const outside = resolveAgentId(store.getEffective<string>('agentId'), '', false).source;
+    expect(outside).toBe(stored ? 'settings' : publicDemo ? 'none' : 'default');
   });
 
   it('keeps the default agent in every other build', async () => {

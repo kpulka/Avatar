@@ -45,7 +45,7 @@ export class ElevenLabsBackend implements VoiceBackend {
     let chunkNo = 0;
     const agentId = this.getAgentId();
     const callbacks: WssClientCallbacks = {
-      onMetadata: ({ outputFormat, inputFormat }) => {
+      onMetadata: ({ conversationId, outputFormat, inputFormat }) => {
         const known = outputFormat ? parseAudioFormat(outputFormat) : format;
         if (!known)
           console.warn(`[ElevenLabs] Unknown audio format '${outputFormat}', reading it as ${format.codec}_${format.sampleRate}.`);
@@ -53,7 +53,7 @@ export class ElevenLabsBackend implements VoiceBackend {
         if (inputFormat && inputFormat !== `pcm_${MIC_RATE}`) {
           console.warn(`[ElevenLabs] The agent expects '${inputFormat}', the microphone sends pcm_${MIC_RATE}.`);
         }
-        events.ready();
+        events.ready(conversationId);
       },
       onAudioChunk: (payload) => events.audio(readChunk(payload, format, chunkNo++)),
       onInterruption: (firstValidEventId) => events.interrupted(firstValidEventId),
