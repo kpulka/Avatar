@@ -7,7 +7,7 @@ import type { CharAlignment, FramesClip } from '../types/avatar';
 import type { TypedEventBus } from '../app/events';
 import type { A2fStatsEvent, AppEvents, StudioSamplesService } from '../app/app-types';
 import { t, type CopySlot } from '../app/copy';
-import type { Playback, SpeechOutput } from './speech-output';
+import type { Playback, PlaybackHooks, SpeechOutput } from './speech-output';
 
 const PHRASES = {
   pl: 'Dzie\u0144 dobry! Ciesz\u0119 si\u0119, \u017ce mog\u0119 z Tob\u0105 dzisiaj porozmawia\u0107.',
@@ -58,15 +58,12 @@ function mixToMono(audio: AudioBuffer): Float32Array {
   return mono;
 }
 
-const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
-
 export class StudioSamples implements StudioSamplesService {
   constructor(private readonly deps: StudioSamplesDeps) {}
 
   public say(text: string): Playback {
-    const playback = this.deps.output.claim('studio');
-    const { pcm, sampleRate, alignment } = sampleSpeech(text);
-    playback.play(pcm, sampleRate, { alignment });
+    const playback = this.claim();
+    this.playSample(playback, text);
     return playback;
   }
 
@@ -77,15 +74,16 @@ export class StudioSamples implements StudioSamplesService {
   }
 
   public async a2f(): Promise<void> {
-    const { output, events } = this.deps;
+    const { events } = this.deps;
     if (!this.deps.hasFace()) {
       events.emit('toast', { message: t('toast.loadAvatarFirst'), type: 'error' });
       return;
     }
-    const playback = output.claim('studio'); // in the click, before the first await
+    const upload = new AbortController();
+    const playback = this.claim({ cancelled: () => upload.abort() }); // in the click, before the first await
     const recording = await this.loadRecording();
     if (!playback.active) return;
-    const real = recording ? await this.predictReal(recording.file) : null;
+    const real = recording ? await this.predictReal(recording.file, upload.signal) : null;
     if (!playback.active) return;
 
     if (recording && real) {
@@ -112,19 +110,21 @@ export class StudioSamples implements StudioSamplesService {
     );
   }
 
-  /** Three sentences, the first two are cut in the middle. Ends when somebody else speaks. */
+  /** Three sentences, the first two are cut in the middle. Ends when somebody else speaks or the output is cancelled. */
   public async stress(): Promise<void> {
     const { output, events } = this.deps;
     const toast = (slot: CopySlot): void => events.emit('toast', { message: t(slot), type: 'success' });
     const cutAfter = async (ms: number, slot: CopySlot, text: string, done: CopySlot): Promise<boolean> => {
       events.emit('transcript:agent', t(slot));
-      const playback = this.say(text);
-      await wait(ms);
-      if (!playback.active) return false;
-      playback.cancel('client_interrupted');
+      const sentence = this.hold();
+      this.playSample(sentence.playback, text);
+      if (!(await sentence.lasted(ms))) return false;
+      sentence.playback.cancel('client_interrupted');
+      if (output.owner() !== null) return false;
+      // The pause holds the output too: whoever speaks in it, even briefly, ends the sequence.
+      const pause = this.hold();
       toast(done);
-      await wait(300);
-      return output.owner() === null;
+      return pause.lasted(300);
     };
     toast('poc.start');
     events.emit('transcript:user', t('poc.transcriptUser'));
@@ -133,6 +133,39 @@ export class StudioSamples implements StudioSamplesService {
     events.emit('transcript:agent', t('poc.phase3'));
     this.say('Final smooth sentence demonstrating natural relaxation.');
     toast('poc.done');
+  }
+
+  /** A claim for a sample. Without sound nothing would ever end it, so a refusal of the browser does. */
+  private claim(hooks?: PlaybackHooks): Playback {
+    const playback = this.deps.output.claim('studio', hooks);
+    playback.unlocked.catch((error: unknown) => {
+      if (!playback.active) return;
+      console.warn('[StudioSamples] The browser does not allow sound:', error);
+      playback.cancel();
+      this.deps.events.emit('toast', { message: t('toast.soundBlocked'), type: 'error' });
+    });
+    return playback;
+  }
+
+  /** A claim with a wait that ends early, with false, as soon as the claim is over. */
+  private hold(): { playback: Playback; lasted: (ms: number) => Promise<boolean> } {
+    let over = (): void => undefined;
+    const playback = this.claim({ cancelled: () => over() });
+    const lasted = (ms: number): Promise<boolean> =>
+      new Promise((resolve) => {
+        if (!playback.active) return resolve(false);
+        const timer = setTimeout(() => resolve(true), ms);
+        over = () => {
+          clearTimeout(timer);
+          resolve(false);
+        };
+      });
+    return { playback, lasted };
+  }
+
+  private playSample(playback: Playback, text: string): void {
+    const { pcm, sampleRate, alignment } = sampleSpeech(text);
+    playback.play(pcm, sampleRate, { alignment });
   }
 
   private report(stats: A2fStatsEvent, message: string): void {
@@ -153,16 +186,17 @@ export class StudioSamples implements StudioSamplesService {
     }
   }
 
-  private async predictReal(file: ArrayBuffer): Promise<{ clip: FramesClip; predictMs: number } | null> {
+  private async predictReal(file: ArrayBuffer, signal: AbortSignal): Promise<{ clip: FramesClip; predictMs: number } | null> {
     const url = this.deps.getA2fUrl().trim();
     if (!url) return null;
     try {
       const { parsed, predictMs } = await (this.deps.predict ?? predictFrames)(url, new Blob([file], { type: 'audio/wav' }), {
         timeoutMs: 20_000,
+        signal,
       });
       return parsed.clip.frames.length ? { clip: parsed.clip, predictMs } : null;
     } catch (error) {
-      console.warn('[StudioSamples] The local A2F server did not answer:', error);
+      if (!signal.aborted) console.warn('[StudioSamples] The local A2F server did not answer:', error);
       return null;
     }
   }

@@ -5,6 +5,7 @@ import { CharAlignment } from '../src/types/avatar';
 import type { SessionPhase } from '../src/types/voice';
 import { LastTurnBuffer } from '../src/features/last-turn-buffer';
 import { CompareController, rmsDiff } from '../src/features/compare-controller';
+import { predictFrames } from '../src/lipsync/a2f-backend';
 import { createDefaultAnimationSources } from '../src/lipsync/animation-sources';
 import { defined } from './helpers/defined';
 import { CLIP, letters, RATE, sound, speechFixture } from './helpers/speech-fixture';
@@ -19,7 +20,7 @@ const ALIGNMENT: CharAlignment = {
 interface HarnessOptions {
   latencySec?: number;
   random?: () => number;
-  predict?: () => Promise<unknown>;
+  predict?: (...args: Parameters<typeof predictFrames>) => Promise<unknown>;
   withTurn?: boolean;
   withFace?: boolean;
 }
@@ -412,6 +413,67 @@ describe('CompareController', () => {
     expect(harness.played).toEqual([1, 2, 1, 2]);
     expect(harness.results).toHaveLength(1);
     expect(harness.states.filter((state) => state === 'cancelled')).toHaveLength(1);
+  });
+
+  /** How `run()` has ended, or 'running' while its promise is open. */
+  const outcome = (running: Promise<boolean>): (() => boolean | 'running') => {
+    let result: boolean | 'running' = 'running';
+    void running.then((value) => (result = value));
+    return () => result;
+  };
+
+  it.each(['ready', 'predicting', 'playing-a', 'playing-b'])('cancel() from inside the news "%s" ends the run', async (when) => {
+    const harness = makeHarness();
+    harness.events.on('compare:state', (state) => {
+      if (state === when) harness.controller.cancel('listener');
+    });
+    const result = outcome(harness.controller.run());
+    await vi.advanceTimersByTimeAsync(WHOLE_RUN_MS);
+    expect(result()).toBe(true);
+    expect(harness.controller.getState()).toBe('idle');
+    expect(harness.states.at(-1)).toBe('cancelled');
+    expect(harness.predict).toHaveBeenCalledTimes(when === 'ready' || when === 'predicting' ? 0 : 1);
+    expect(harness.played).toEqual(when === 'playing-b' ? [1, 2] : []);
+  });
+
+  it.each([
+    ['cancel()', (harness: ReturnType<typeof makeHarness>) => harness.controller.cancel('test')],
+    ['the start of a call', (harness: ReturnType<typeof makeHarness>) => void harness.output.claim('live')],
+    ['the end of the application', (harness: ReturnType<typeof makeHarness>) => harness.output.cancel()],
+  ])('%s stops the upload to a server that does not answer, and run() ends', async (_name, end) => {
+    const signals: AbortSignal[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((_url: string, init: RequestInit) => {
+        const signal = init.signal as AbortSignal;
+        signals.push(signal);
+        return new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason as Error)));
+      })
+    );
+    const harness = makeHarness({ predict: predictFrames });
+    const result = outcome(harness.controller.run());
+    end(harness);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(signals.map((signal) => signal.aborted)).toEqual([true]);
+    expect(result()).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(harness.toasts).toEqual([]);
+    vi.unstubAllGlobals();
+  });
+
+  it('the browser refuses sound: one error, the run ends and nothing is left waiting', async () => {
+    const harness = makeHarness();
+    harness.clock.suspended = true;
+    harness.engine.unlock.mockRejectedValueOnce(new Error('NotAllowedError'));
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const result = outcome(harness.controller.run());
+    await vi.advanceTimersByTimeAsync(WHOLE_RUN_MS);
+    expect(result()).toBe(false);
+    expect(harness.controller.getState()).toBe('error');
+    expect(harness.states).not.toContain('cancelled');
+    expect(harness.toasts).toEqual([expect.objectContaining({ type: 'error' })]);
+    expect(harness.output.owner()).toBeNull();
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it('does not start while audio is playing or when there is no turn', async () => {
