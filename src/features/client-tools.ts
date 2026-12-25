@@ -1,8 +1,6 @@
 /** Things the agent can do in the page. The same names must be registered as client tools of the agent. */
-import type { EmotionType } from '../realism/emotion-layer';
+import { EMOTIONS, type EmotionType } from '../realism/emotion-layer';
 import type { ClientTool } from '../types/voice';
-
-const EMOTIONS: readonly EmotionType[] = ['neutral', 'happy', 'surprised', 'focused'];
 
 /** `set_emotion { emotion }`: the base expression of the face, below the lip movement. */
 export function setEmotionTool(setEmotion: (emotion: EmotionType) => void): ClientTool {

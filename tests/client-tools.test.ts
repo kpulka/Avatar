@@ -5,6 +5,7 @@ import { SettingsStore } from '../src/app/store/settings-store';
 import { AnimationController } from '../src/features/animation-controller';
 import { setEmotionTool } from '../src/features/client-tools';
 import { FaceController } from '../src/lipsync/face-controller';
+import { EMOTIONS, EmotionLayer } from '../src/realism/emotion-layer';
 import type { SessionPhase } from '../src/types/voice';
 import { createMemoryStorage } from './helpers/memory-storage';
 
@@ -13,6 +14,16 @@ describe('set_emotion', () => {
     const setEmotion = vi.fn();
     expect(setEmotionTool(setEmotion).run({ emotion })).toBe('ok');
     expect(setEmotion.mock.calls).toEqual([[emotion]]);
+  });
+
+  it('offers exactly the emotions of the face, each with its own expression', () => {
+    expect(() => setEmotionTool(vi.fn()).run({})).toThrow(`emotion must be one of: ${EMOTIONS.join(', ')}`);
+    const looks = EMOTIONS.map((emotion) => {
+      const layer = new EmotionLayer();
+      layer.setEmotion(emotion);
+      return JSON.stringify([...layer.update(10)]);
+    });
+    expect(new Set(looks).size).toBe(EMOTIONS.length);
   });
 
   it.each([[{ emotion: 'angry' }], [{ emotion: 3 }], [{}], [null], [undefined], ['happy']])(

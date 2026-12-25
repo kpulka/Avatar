@@ -3,7 +3,10 @@ import { allocProbe } from './alloc-probe';
 
 const { emotion: emotionConfig } = ANIM_DEFAULTS;
 
-export type EmotionType = 'neutral' | 'happy' | 'surprised' | 'focused';
+/** The one list of emotions: the type, the profiles below and the agent tool `set_emotion` follow it. */
+export const EMOTIONS = ['neutral', 'happy', 'surprised', 'focused'] as const;
+
+export type EmotionType = (typeof EMOTIONS)[number];
 
 const EMOTION_PROFILES: Record<EmotionType, Map<string, number>> = {
   neutral: new Map(),
