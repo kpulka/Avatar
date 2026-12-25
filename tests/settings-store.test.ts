@@ -482,6 +482,7 @@ describe('import of a profile (20-05)', () => {
     ['an empty profile', '{"schemaVersion":1,"exportedAt":"2026-01-01T00:00:00.000Z","profile":null}'],
     ['a file that only shares the version field', '{"schemaVersion":1,"name":"other"}'],
     ['groups that are not objects', '{"schemaVersion":1,"user":[],"studio":3}'],
+    ['a foreign file with the same group names', '{"schemaVersion":1,"user":{"name":"Alice"},"studio":{"name":"Film"}}'],
   ])('refuses %s and changes nothing', (_name, json) => {
     const storage = createMemoryStorage();
     const store = new SettingsStore(storage);
@@ -495,6 +496,13 @@ describe('import of a profile (20-05)', () => {
     expect(store.getState()).toEqual(state);
     expect(storage.getItem(BLOB_KEY)).toBe(entry);
     expect(listener).not.toHaveBeenCalled();
+  });
+
+  it('takes a profile without any value: it stands for the defaults', () => {
+    const store = new SettingsStore(createMemoryStorage());
+    store.setUser('volume', 0.42);
+    expect(store.importProfile('{"schemaVersion":1,"user":{},"studio":{}}').ok).toBe(true);
+    expect(store.getEffective('volume')).toBe(1);
   });
 
   it('names the version of a profile that is too new', () => {
