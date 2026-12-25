@@ -90,7 +90,7 @@ It returns an `src/app/container.ts#AppHandle` with the services, the store and 
 | Subscriptions | the container's own handlers on the bus and on the settings store, the UI-mode keyboard shortcut, the legacy bridge |
 | Embed bridge | `src/prod/embed-bridge.ts#EmbedBridge.dispose` removes the `message` listener from `window` |
 | Audio | `src/audio/audio-engine.ts#AudioEngine.dispose` closes the audio context that the engine has created |
-| Vignette | the overlay element |
+| Page | the vignette, the user layer, the button of the presentation mode and the classes on `body` for that mode and for the avatar |
 | Panels | `shell.destroy()` unmounts every panel, also those of the user layer, and removes the studio element |
 | Controllers | compare, last-turn buffer, scene presets, animation, telemetry |
 | Shared UI | toast, loader indicator, modal |
@@ -100,7 +100,7 @@ It returns an `src/app/container.ts#AppHandle` with the services, the store and 
 
 **Settings.** The stored entry holds only values that differ from the defaults, and values of locked keys (`src/app/store/settings-schema.ts#changedSettings`). An import reloads the page (`src/app/store/settings-store.ts#SettingsStore.importProfile`). A locked `uiMode` keeps visitors in the user layer; only the address `?studio=1` opens the Studio then (`src/app/ui-mode.ts#createUiMode`).
 
-**Known gaps (not covered by that guarantee).** These stay after `dispose()`: the element `.user-layer`, the exit button of the presentation mode and the orbit controls (`src/core/camera.ts#AppCamera.controls`) with their listeners on the canvas. All of them are harmless for a page that lives as long as its tab.
+**Known gaps (not covered by that guarantee).** These stay after `dispose()`: the orbit controls (`src/core/camera.ts#AppCamera.controls`) with their listeners on the canvas. They are harmless for a page that lives as long as its tab.
 
 ## 4. Communication: events up, commands down
 
@@ -118,7 +118,7 @@ The event surface is small and closed: the keys of `src/app/app-types.ts#AppEven
 | `voice:state` | `VoiceState` (`app-types.ts`) | `conversation-controller.ts` | `last-turn-buffer.ts` |
 | `voice:error` | `VoiceErrorCode` (`types/voice.ts`) | `conversation-controller.ts` | `connection-banner.ts`, `state-chip.ts`, `captions.ts` |
 | `mic:level` | `number`, 0 to 1 | `conversation-controller.ts` | `state-chip.ts` |
-| `demo:state` | `'off'`, `'loading'` or `'playing'` | `demo-player.ts` | `last-turn-buffer.ts`, `conversation-dock.ts`, `state-chip.ts`, `welcome.ts` |
+| `demo:state` | `'off'`, `'loading'` or `'playing'` | `demo-player.ts` | `last-turn-buffer.ts`, `connection-banner.ts`, `conversation-dock.ts`, `state-chip.ts`, `welcome.ts` |
 | `transcript:user` | `string` | `conversation-controller.ts`, `studio-samples.ts` | `animation-controller.ts`, `compare-controller.ts`, `last-turn-buffer.ts`, `telemetry-controller.ts`, `caption-timeline.ts`, `captions.ts` |
 | `transcript:agent` | `string` | `conversation-controller.ts`, `demo-player.ts`, `studio-samples.ts` | `animation-controller.ts`, `last-turn-buffer.ts`, `caption-timeline.ts` |
 | `audio:chunk` | `AudioChunkEvent` (`app-types.ts`) | `speech-output.ts` | `last-turn-buffer.ts`, `telemetry-controller.ts`, `status-pill.ts`, `caption-timeline.ts` |

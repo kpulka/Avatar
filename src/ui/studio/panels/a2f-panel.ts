@@ -3,7 +3,7 @@
  */
 import { PanelContext, PanelDefinition, PanelHandle } from '../panel-registry';
 import { el, uid } from '../../shared/dom';
-import { safeError } from '../../../app/safe-url';
+import { errorKind } from '../../../app/safe-url';
 import { isValidA2fUrl } from '../../../app/store/settings-schema';
 import { t } from '../../../app/copy';
 
@@ -57,7 +57,7 @@ export function createA2fPanel(): PanelDefinition {
             (data.gpu ? t('a2f.statusGpu', { gpu: data.gpu }) : '') +
             (data.uptime_s !== undefined ? t('a2f.statusUptime', { uptime: Math.round(data.uptime_s) }) : '');
         } catch (error) {
-          statusLine.textContent = t('a2f.statusDown', { message: String(safeError((error as Error).message)) });
+          statusLine.textContent = t('a2f.statusDown', { message: errorKind(error) });
         }
       });
 

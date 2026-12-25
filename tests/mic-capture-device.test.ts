@@ -482,6 +482,17 @@ describe('MicCapture — capture', () => {
       s.capture.stop();
     });
 
+    it('a listener of the announcement that stops the capture: no other microphone is opened', async () => {
+      const s = setup();
+      s.capture.onDropped = () => s.capture.stop();
+      await s.capture.start(vi.fn());
+      defined(s.tracks[0]).disappear();
+      await settle();
+      expect(s.getUserMedia).toHaveBeenCalledTimes(1);
+      expect(s.onLost).not.toHaveBeenCalled();
+      s.expectReleased();
+    });
+
     it('is reported once when there is no other one', async () => {
       const s = setup();
       await s.capture.start(vi.fn());

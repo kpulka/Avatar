@@ -361,7 +361,7 @@ describe('CompareController', () => {
     await runToEnd(harness);
     expect(harness.toasts[0]?.message).toContain('http://127.0.0.1:8000');
     expect(harness.toasts[0]?.message).not.toContain('ECONNREFUSED');
-    expect(warn).toHaveBeenCalledWith('[CompareController] /predict failed:', error);
+    expect(warn).toHaveBeenCalledWith('[CompareController] /predict failed:', 'Error', 'http://127.0.0.1:8000');
     warn.mockRestore();
   });
 
@@ -377,6 +377,35 @@ describe('CompareController', () => {
     expect(harness.toasts[0]?.message).toContain('https://a2f.example/base');
     const shown = [harness.toasts[0]?.message, ...warn.mock.calls.flat().map(String)].join(' ');
     expect(shown).not.toMatch(/admin|s3cret|t0ken|frag/);
+    warn.mockRestore();
+  });
+
+  it('an address with an apostrophe or a space: no part of its secrets reaches the console', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const address = "https://a:p'ass word@a2f.example/base?token=t0ken";
+    const harness = makeHarness({
+      url: address,
+      predict: () => Promise.reject(new TypeError(`Failed to parse URL from ${address}/predict`)),
+    });
+    await runToEnd(harness);
+    expect(warn.mock.calls.flat().map(String).join(' ')).not.toMatch(/ass|word|t0ken/);
+    warn.mockRestore();
+  });
+
+  it('a refused sound in the same task as a failed prediction: one message', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    let fail!: (error: Error) => void;
+    let refuse!: (error: Error) => void;
+    const harness = makeHarness({ predict: () => new Promise((_resolve, reject) => (fail = reject)) });
+    harness.engine.unlock.mockImplementation(() => new Promise<undefined>((_resolve, reject) => (refuse = reject)));
+    const running = harness.controller.run();
+    await vi.advanceTimersByTimeAsync(0);
+    fail(new Error('ECONNREFUSED'));
+    refuse(new Error('NotAllowedError'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(await running).toBe(false);
+    expect(harness.toasts).toHaveLength(1);
+    expect(harness.states).toEqual(['ready', 'predicting', 'error']);
     warn.mockRestore();
   });
 

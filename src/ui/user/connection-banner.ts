@@ -1,7 +1,7 @@
 /**
  * ConnectionBanner: the only place that shows why a conversation could not start or has stopped (`voice:error`).
  *
- * The event carries a code, the sentence comes from `copy.ts`. It offers a new try and hides itself as soon as one begins.
+ * The event carries a code, the sentence comes from `copy.ts`. It offers a new try and hides itself as soon as one begins, or a demo: its captions need the place.
  */
 import { PanelContext, PanelDefinition, PanelHandle } from '../studio/panel-registry';
 import { el } from '../shared/dom';
@@ -59,11 +59,15 @@ export function createConnectionBanner(): PanelDefinition {
         lastPhase = phase;
         hide();
       });
+      const unsubDemo = events.on('demo:state', (state) => {
+        if (state !== 'off') hide();
+      });
 
       return {
         destroy(): void {
           unsubError();
           unsubState();
+          unsubDemo();
           root.remove();
         },
       };
