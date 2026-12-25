@@ -2,8 +2,9 @@
  * SessionRecorder: writes down one call, so that it can be played again in a test. The format is in docs/2.
  *
  * What gets into the file is decided by a list of known fields. Everything else is replaced by its type and length
- * before it is stored, so a field that the service adds tomorrow cannot leak. The file stays in the memory of the page
- * until the owner saves it.
+ * before it is stored, so a field that the service adds tomorrow cannot leak. The letters of the voice wait in memory as
+ * they came: only when the recording has stopped can a key be seen that lies over the border of two chunks. There is no
+ * file before that. The file stays in the memory of the page until the owner saves it.
  */
 import type { WireTap } from './raw-wss-client';
 
@@ -56,7 +57,9 @@ type SessionEvent =
 export type SessionLine = { t: number; n: number } & SessionEvent;
 
 interface Recording {
-  lines: string[];
+  readonly header: string;
+  readonly lines: SessionLine[];
+  readonly cleaner: Cleaner;
   bytes: number;
   readonly add: (event: SessionEvent) => void;
   timer: ReturnType<typeof setTimeout>;
@@ -102,23 +105,6 @@ export class SessionRecorder {
     const encoder = new TextEncoder();
     const beganAt = performance.now();
     let connection = 0;
-    const recording: Recording = {
-      lines: [],
-      bytes: 0,
-      add: (event) => {
-        if (this.recording !== recording) return; // it has stopped, and the call goes on
-        const line: SessionLine = { t: Math.round(performance.now() - beganAt), n: connection, ...event };
-        const text = `${JSON.stringify(line)}\n`;
-        const bytes = encoder.encode(text).length;
-        if (event.dir !== 'recorder' && recording.bytes + bytes > MAX_BYTES - LAST_LINE_BYTES) {
-          this.stop('size');
-          return;
-        }
-        recording.lines.push(text);
-        recording.bytes += bytes;
-      },
-      timer: setTimeout(() => this.stop('time'), MAX_MS),
-    };
     const header: SessionHeader = {
       format: 'avatar-session',
       version: 1,
@@ -127,8 +113,24 @@ export class SessionRecorder {
       agentSound: leaveOutSound ? 'left-out' : 'kept',
     };
     const first = `${JSON.stringify(header)}\n`;
-    recording.lines.push(first);
-    recording.bytes = first.length;
+    const recording: Recording = {
+      header: first,
+      lines: [],
+      cleaner,
+      bytes: first.length,
+      add: (event) => {
+        if (this.recording !== recording) return; // it has stopped, and the call goes on
+        const line: SessionLine = { t: Math.round(performance.now() - beganAt), n: connection, ...event };
+        const bytes = encoder.encode(JSON.stringify(line)).length + 1; // the last cleaning makes no line longer
+        if (event.dir !== 'recorder' && recording.bytes + bytes > MAX_BYTES - LAST_LINE_BYTES) {
+          this.stop('size');
+          return;
+        }
+        recording.lines.push(line);
+        recording.bytes += bytes;
+      },
+      timer: setTimeout(() => this.stop('time'), MAX_MS),
+    };
     this.recording = recording;
     this.lines = null;
     this.set({ phase: 'recording', hasFile: false, limit: undefined });
@@ -157,8 +159,10 @@ export class SessionRecorder {
 
   private finish(limit?: 'time' | 'size'): void {
     if (!this.recording) return;
-    clearTimeout(this.recording.timer);
-    this.lines = this.recording.lines;
+    const { header, lines, cleaner, timer } = this.recording;
+    clearTimeout(timer);
+    cleaner.finish();
+    this.lines = [header, ...lines.map((line) => `${JSON.stringify(line)}\n`)];
     this.recording = null;
     this.set({ phase: 'off', hasFile: true, limit });
   }
@@ -182,7 +186,7 @@ function kindOfReason(reason: string): string {
 /** What may be kept of a value. An object lists its known fields. */
 type Rule = 'name' | 'text' | 'number' | 'flag' | 'id' | 'format' | 'sound' | 'letters' | 'times' | { readonly [field: string]: Rule };
 
-const LETTERS: Rule = {
+const LETTERS = {
   chars: 'letters',
   characters: 'letters',
   char_start_times_ms: 'times',
@@ -190,7 +194,7 @@ const LETTERS: Rule = {
   chars_durations_ms: 'times',
   character_start_times_seconds: 'times',
   character_end_times_seconds: 'times',
-};
+} as const satisfies Rule;
 
 /** The known fields of all messages (docs/2). */
 const MESSAGE: Rule = {
@@ -200,6 +204,7 @@ const MESSAGE: Rule = {
     audio_base_64: 'sound',
     event_id: 'number',
     is_final: 'flag',
+    ...LETTERS,
     alignment: LETTERS,
     normalized_alignment: LETTERS,
     alignments: LETTERS,
@@ -218,6 +223,10 @@ class Cleaner {
   /** Ids of this call. They are removed from the texts too. */
   private readonly ids: string[] = [];
   private format = 'pcm_16000';
+  /** The kept arrays of letters, in the order in which they came, for each field that holds letters. */
+  private readonly letters = new Map<string, string[][]>();
+  /** Where the kept texts stand. An id that comes later may be in them. */
+  private readonly texts: Array<[holder: Record<string, unknown>, name: string]> = [];
 
   constructor(
     private readonly leaveOutSound: boolean,
@@ -229,21 +238,48 @@ class Cleaner {
   public message(data: unknown): unknown {
     if (typeof data !== 'string') return leftOut(data);
     try {
-      return this.clean(JSON.parse(data), MESSAGE);
+      return this.clean(JSON.parse(data), MESSAGE, '');
     } catch {
       return leftOut(data);
     }
   }
 
-  private clean(value: unknown, rule: Rule | undefined): unknown {
+  /**
+   * Cleans what one message alone does not show, in place: letters over the borders of chunks, and ids that came later
+   * than the text. All chunks count as one text, because nobody can say for sure where an answer ends.
+   */
+  public finish(): void {
+    for (const chunks of this.letters.values()) {
+      const secrets = findSecrets(chunks.flat().join(''), this.ids);
+      let at = 0;
+      let next = 0;
+      for (const chunk of chunks) {
+        chunk.forEach((letter, i) => {
+          const from = at;
+          at += letter.length;
+          while ((secrets[next]?.[1] ?? Infinity) <= from) next++;
+          // The number of the letters stays, because each has its time.
+          if (at > (secrets[next]?.[0] ?? Infinity)) chunk[i] = '*'.repeat(letter.length);
+        });
+      }
+    }
+    for (const [holder, name] of this.texts) {
+      for (const id of this.ids) holder[name] = String(holder[name]).replace(patternOf(id), REDACTED);
+    }
+  }
+
+  /** `path`: the names of the fields that lead to the value. */
+  private clean(value: unknown, rule: Rule | undefined, path: string): unknown {
     if (value === null) return null;
     if (typeof rule === 'object') {
       if (typeof value !== 'object' || Array.isArray(value)) return leftOut(value);
       const fields = Object.entries(value).map(([name, field]): [string, unknown] => [
         this.name(name),
-        this.clean(field, Object.hasOwn(rule, name) ? rule[name] : undefined),
+        this.clean(field, Object.hasOwn(rule, name) ? rule[name] : undefined, `${path}.${name}`),
       ]);
-      return Object.fromEntries(fields);
+      const kept: Record<string, unknown> = Object.fromEntries(fields);
+      for (const name of Object.keys(kept)) if (rule[name] === 'text' && typeof kept[name] === 'string') this.texts.push([kept, name]);
+      return kept;
     }
     switch (rule) {
       case 'number':
@@ -253,7 +289,7 @@ class Cleaner {
       case 'times':
         return Array.isArray(value) && value.every((time) => typeof time === 'number') ? value : leftOut(value);
       case 'letters':
-        return Array.isArray(value) && value.every((letter) => typeof letter === 'string') ? this.letters(value) : leftOut(value);
+        return Array.isArray(value) && value.every((letter) => typeof letter === 'string') ? this.hold(value, path) : leftOut(value);
     }
     if (typeof value !== 'string') return leftOut(value);
     switch (rule) {
@@ -292,15 +328,12 @@ class Cleaner {
     return kept + text.slice(from);
   }
 
-  /** The number of the letters stays, because each has its time. */
-  private letters(letters: string[]): string[] {
-    const secrets = findSecrets(letters.join(''), this.ids);
-    let at = 0;
-    return letters.map((letter) => {
-      const from = at;
-      at += letter.length;
-      return secrets.some(([start, end]) => from < end && at > start) ? '*'.repeat(letter.length) : letter;
-    });
+  /** Letters are cleaned in `finish()`. */
+  private hold(letters: string[], path: string): string[] {
+    const chunks = this.letters.get(path);
+    if (chunks) chunks.push(letters);
+    else this.letters.set(path, [letters]);
+    return letters;
   }
 
   private sound(base64: string): string | LeftOut | LeftOutSound {
@@ -318,13 +351,33 @@ function leftOut(value: unknown): LeftOut {
   return { left_out: typeof value };
 }
 
-const NAMED_SECRET = /\b(?:password|passwd|secret|signature|token|(?:api[ _-]?)?key)\s*[:=]\s*\S+/gi;
-const SHORT_KEY = /\b(?:sk|pk|xi|key|token|agent|conv)[-_](?=[\w-]*\d)[\w-]{6,}/gi;
+/** A value in quotes, also when the whole text is JSON inside of JSON. A quote that is never closed ends after 200 letters. */
+const QUOTED = ['"', "'", '`'].map((q) => `${q}(?:\\\\[^]|[^${q}\\\\]){0,200}${q}?|\\\\+${q}[^]{0,200}?(?:\\\\+${q}|$)`).join('|');
+/** `password: x`, `{"apiKey":"x"}`, `<token>x`, `Authorization: Bearer x`. Everything up to the next space goes. */
+const NAMED_SECRET = new RegExp(
+  '(?<![a-z0-9])(?:(?:api|access|refresh|auth|session|client|private|secret|signing|webhook|user|admin|db)[ _-]?)*' +
+    '(?:passwords?|passwd|passcode|passphrase|pwd|secret|signature|credentials?|authorization|token|key)' +
+    '["\'`*_\\])\\\\]*(?:\\s*[:=]+>?|>)[\\s*_]*(?:(?:bearer|basic)\\s+)?' +
+    `(?:${QUOTED})?\\S*`,
+  'gi'
+);
+/** "The password is x", when x is no usual word. */
+const SPOKEN_SECRET = /\b(?:password|passcode|passphrase)\s+is\s+(?:["'`][^"'`]+["'`]?|(?=\S*\d)(?=\S*[a-z])\S+)/gi;
+const SHORT_KEY = /(?<![a-z0-9])(?:sk|pk|xi|key|token|agent|conv)[-_](?=[\w-]*\d)[\w-]{6,}/gi;
+/** How the keys of known services begin. No usual word does, so they need no digit. */
+const KNOWN_KEY =
+  /(?<![a-z0-9])(?:(?:(?:sk|pk|rk|xi|glpat|xox[abprs])[-_]|(?:gh[oprsu]|github_pat|whsec|npm|hf)_)[\w-]{8,}|(?:agent|conv|key|token)_[a-z0-9]{16,}|eyJ[\w-]{8,}(?:\.[\w-]*)*)/gi;
+const PRIVATE_KEY = /-----BEGIN [^]*?(?:-----END[^-]*-----|$)/g;
 const LONG_WORD = /[\w+/=-]{16,}(?:\.[\w+/=-]{16,})*/g;
 
 /** A long run of letters and digits that nobody would say. */
 function isKey(word: string): boolean {
-  return /\d/.test(word) || (word.length >= 32 && /[a-z]/.test(word) && /[A-Z]/.test(word));
+  return /\d/.test(word) || /[a-z]{32}/i.test(word) || (word.length >= 32 && /[a-z]/.test(word) && /[A-Z]/.test(word));
+}
+
+/** The id, also when somebody writes it in other letters. */
+function patternOf(id: string): RegExp {
+  return new RegExp(id.replace(/[^\w\s]/g, '\\$&'), 'gi');
 }
 
 /** An address with parameters, with a password or with an anchor. A signature can stand in each of them. */
@@ -340,9 +393,8 @@ function findSecrets(text: string, ids: readonly string[]): Array<[number, numbe
   const collect = (pattern: RegExp, isSecret: (match: string) => boolean = () => true): void => {
     for (const match of text.matchAll(pattern)) if (isSecret(match[0])) found.push([match.index, match.index + match[0].length]);
   };
-  for (const id of ids) for (let at = text.indexOf(id); at >= 0; at = text.indexOf(id, at + 1)) found.push([at, at + id.length]);
-  collect(NAMED_SECRET);
-  collect(SHORT_KEY);
+  for (const id of ids) collect(patternOf(id));
+  for (const pattern of [NAMED_SECRET, SPOKEN_SECRET, SHORT_KEY, KNOWN_KEY, PRIVATE_KEY]) collect(pattern);
   collect(LONG_WORD, isKey);
   collect(/\S+/g, isPrivateAddress);
   found.sort((a, b) => a[0] - b[0]);

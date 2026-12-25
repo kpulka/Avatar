@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { chipView, createStateChip } from '../src/ui/user/state-chip';
 import { t, type CopySlot } from '../src/app/copy';
+import { SessionRecorder } from '../src/audio/session-recorder';
 import type { SessionState } from '../src/types/voice';
 import { createUiFixture, session } from './helpers/ui-fixtures';
 
@@ -209,5 +210,37 @@ describe('state chip', () => {
     expect(vi.getTimerCount()).toBe(0);
     expect(events.handlerCount()).toBe(0);
     expect(host.querySelector('.state-chip')).toBeNull();
+  });
+
+  // R11
+  it('says that the call is being recorded, for as long as it is', () => {
+    const fixture = createUiFixture();
+    const recorder = new SessionRecorder();
+    Object.assign(fixture.ctx.services, { recorder });
+    const handle = createStateChip().mount(fixture.ctx);
+    const sign = fixture.host.querySelector('.recording-sign') as HTMLElement;
+    const isShown = (): boolean => !sign.classList.contains('hidden');
+    expect(sign.textContent).toBe('Recording');
+    expect(isShown()).toBe(false);
+    recorder.setArmed(true);
+    expect(isShown()).toBe(false);
+    const tap = recorder.begin('agent_of_a_test');
+    expect(isShown()).toBe(true);
+    fixture.events.emit('voice:session', session({ turn: 'agent' })); // whatever the chip says besides
+    expect(isShown()).toBe(true);
+    tap?.ended('page');
+    expect(isShown()).toBe(false);
+
+    handle.destroy();
+    recorder.setArmed(true);
+    recorder.begin('agent_of_a_test');
+    expect(isShown()).toBe(false);
+  });
+
+  it('has no such sign where nothing can be recorded', () => {
+    const fixture = createUiFixture();
+    Object.assign(fixture.ctx.services, { recorder: null });
+    createStateChip().mount(fixture.ctx);
+    expect(fixture.host.querySelector('.recording-sign')).toBeNull();
   });
 });

@@ -1,5 +1,5 @@
 // The voice: interruptions, late audio and gaps.
-import { agentText, audio, open, until, userText } from '../harness.mjs';
+import { agentText, audio, open, until, userText, within } from '../harness.mjs';
 
 export default {
   'server-barge-in': ['playback', 'after the user interrupts, late audio of the interrupted answer is not played', async () => {
@@ -20,9 +20,14 @@ export default {
     const a = await open('');
     await a.live();
     a.sockets[0].send(agentText('A long answer.', 9));
-    a.sockets[0].send(audio(10, 800));
+    a.sockets[0].send(audio(10, 8000)); // still sounds after the click, also on a slow computer
     await until(async () => (await a.starts()) === 1);
     await a.interrupt.first().click();
+    const cut = await within(() => a.rec(() => globalThis.__rec.starts[0].stopped), 500);
+    const rest = await a.rec(() => {
+      const R = globalThis.__rec;
+      return R.starts[0].at + R.starts[0].dur - R.ctx.currentTime;
+    });
     a.sockets[0].send(audio(10, 800));
     a.sockets[0].send(audio(11, 800));
     a.sockets[0].send(audio(12, 800, { is_final: true }));
@@ -31,7 +36,7 @@ export default {
     a.sockets[0].send(userText('Next question', 20));
     a.sockets[0].send(audio(22, 400));
     const next = await until(async () => (await a.starts()) >= 2 + resumed, 1500);
-    return [resumed === 0 && next, `chunks played after Interrupt: ${resumed}; next answer played: ${next}`];
+    return [cut && rest > 0 && resumed === 0 && next, `sound stopped: ${cut}, ${rest.toFixed(1)} s before its end; chunks played after Interrupt: ${resumed}; next answer played: ${next}`];
   }],
   'interrupt-then-late-text': ['playback', 'the text of a skipped answer that arrives late does not bring the answer back', async () => {
     const a = await open('');

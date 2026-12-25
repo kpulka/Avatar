@@ -218,9 +218,10 @@ What is kept of a message:
 * **Known fields** as they came: the texts, event ids, letters and their times, the audio formats, the markers. The list is `src/audio/session-recorder.ts#MESSAGE`.
 * **Everything else**, also the arguments of a tool, only as type and length: `{ "left_out": "string", "length": 12 }`. The name of the field stays, so a new field is noticed. A field that is worth more gets a place in the list.
 * **The sound of the agent** as `{ "left_out": "sound", "bytes": 16000, "format": "pcm_16000" }`, or as base64 when "Leave out the sound of the agent" is off.
-* **Ids of the agent, the conversation and a tool call, addresses with parameters and everything that looks like a key** become `REDACTED`, also inside a text. In the letters they become `*`, because each letter has its time.
+* **Ids of the agent, the conversation and a tool call, addresses with parameters and everything that looks like a key** become `REDACTED`, also inside a text, in JSON and in quotes. After a name like `password:` everything up to the next space goes, or the whole value in quotes. An id is also found where it stood before the server named it.
+* **In the letters** they become `*`, because each letter has its time. All chunks of a call are read as one text for this, so a key over the border of two chunks is found. That is possible only when the recording has stopped; the letters wait in the memory of the page until then, and there is no file yet.
 
-The filter does not know names, phone numbers or a key whose letters are spread over two chunks. **Read the file before you give it to anybody.** `.gitignore` leaves out `*.avatar-session.jsonl`; only recordings of the scripted agent are committed.
+The filter does not know names, phone numbers, a password in a usual sentence ("the password is rose"), a key that is spelled aloud, or one that is spread over two texts. **Read the file before you give it to anybody.** `.gitignore` leaves out `*.avatar-session.jsonl`; only recordings of the scripted agent are committed.
 
 `tests/helpers/session-player.ts` plays a file: a false socket gives the messages, at their times, to the real client. `tests/session-replay.test.ts` proves that the same events come out. Without the sound the player uses silence of the same length: times, borders of answers, texts and states are the same; only the sound and the mouth values that follow its loudness differ. "Skip" and "Mute" are not in the file, because the server never hears of them.
 

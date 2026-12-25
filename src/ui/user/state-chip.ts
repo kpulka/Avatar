@@ -4,6 +4,7 @@
  * When a call does not go on by itself, a notice says why and what to do.
  */
 import { PanelContext, PanelDefinition, PanelHandle } from '../studio/panel-registry';
+import { createRecordingSign } from '../studio/recording-sign';
 import { el } from '../shared/dom';
 import { t } from '../../app/copy';
 import type { AppEvents } from '../../app/app-types';
@@ -67,6 +68,9 @@ export function createStateChip(): PanelDefinition {
       ]);
       container.append(root);
 
+      const recording = createRecordingSign(ctx.services.recorder);
+      if (recording) root.append(recording.root);
+
       const write = (node: HTMLElement, text: string): void => {
         if (node.textContent !== text) node.textContent = text; // screen readers read every change
       };
@@ -129,6 +133,7 @@ export function createStateChip(): PanelDefinition {
           window.clearTimeout(endedTimer);
           forgetReconnect();
           for (const unsub of unsubs) unsub();
+          recording?.destroy();
           root.remove();
         },
       };

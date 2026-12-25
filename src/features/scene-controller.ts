@@ -133,7 +133,7 @@ export class SceneController implements SceneService {
     const { renderer, camera, scene } = this.deps;
     enhanceAvatarMaterials(avatar.root, renderer.instance);
     try {
-      await renderer.instance.compileAsync(avatar.root, camera.instance, scene.instance);
+      await renderer.compile(avatar.root, camera.instance, scene.instance);
     } catch (error) {
       console.warn('[Avatar] The shaders could not be compiled in advance, the first frame does it:', error);
     }

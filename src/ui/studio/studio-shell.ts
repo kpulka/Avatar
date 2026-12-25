@@ -4,6 +4,7 @@
  * per-panel error boundary via PanelRegistry.
  */
 import { PanelContext, PanelRegistry } from './panel-registry';
+import { createRecordingSign } from './recording-sign';
 import { el, uid } from '../shared/dom';
 import { icon, IconName } from '../shared/icons';
 import { t } from '../../app/copy';
@@ -50,6 +51,8 @@ export function createStudioShell(options: StudioShellOptions): StudioShell {
       el('div', {}, [el('h2', { text: t('studio.title') }), el('p', { className: 'drawer-subtitle', text: t('studio.subtitle') })]),
     ]),
   ]);
+  const recording = createRecordingSign(contextFactory(header).services.recorder);
+  if (recording) header.append(recording.root);
   header.append(closeButton);
   drawer.append(header, tablist, body);
 
@@ -227,6 +230,7 @@ export function createStudioShell(options: StudioShellOptions): StudioShell {
     },
     openTab,
     destroy(): void {
+      recording?.destroy();
       registry.destroyAll();
       root.remove();
     },
