@@ -32,10 +32,20 @@ export class AudioEngine {
     this.masterGain.connect(this.ctx.destination);
   }
 
+  /** Outside of a click the browser may leave the promise open for ever. */
   public async unlock(): Promise<void> {
-    if (this.ctx.state === 'suspended') {
-      await this.ctx.resume();
-    }
+    if (!this.isRunning) await this.ctx.resume();
+  }
+
+  /** False while the browser has stopped the sound: `suspended`, or `interrupted` in Safari. The clock stands then. */
+  public get isRunning(): boolean {
+    return this.ctx.state === 'running';
+  }
+
+  /** The browser has stopped or started the sound. Returns the function that ends the news. */
+  public onStateChange(listener: () => void): () => void {
+    this.ctx.addEventListener('statechange', listener);
+    return () => this.ctx.removeEventListener('statechange', listener);
   }
 
   /**

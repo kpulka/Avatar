@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConversationController } from '../src/features/conversation-controller';
 import type { VoiceBackend, VoiceBackendEvents } from '../src/types/voice';
-import { letters, RATE, sound, speechFixture } from './helpers/speech-fixture';
+import { PAUSE_NOTICE_MS, SOUND_LOST_MS } from '../src/features/sound-watch';
+import { letters, pageStub, RATE, sound, speechFixture } from './helpers/speech-fixture';
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -10,6 +11,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 const flush = async (): Promise<void> => {
@@ -140,6 +142,21 @@ describe('ConversationController', () => {
     expect(levels.at(-1)).toBeGreaterThan(0);
     a.mic.onDropped();
     expect(levels.at(-1)).toBe(0);
+  });
+
+  it('the browser stops the sound: the level is 0, after 20 s both pages hear the reason', async () => {
+    pageStub();
+    const a = app();
+    const levels: number[] = [];
+    a.events.on('mic:level', (level) => levels.push(level));
+    void a.controller.start();
+    await flush();
+    a.server().ready();
+    a.setRunning(false);
+    vi.advanceTimersByTime(PAUSE_NOTICE_MS);
+    expect(levels).toEqual([0]);
+    vi.advanceTimersByTime(SOUND_LOST_MS);
+    expect(a.log.slice(-5)).toEqual(['session: off', 'state: idle', 'page: idle', 'error: sound-lost', 'page: error sound-lost']);
   });
 
   it('voice:state follows the session, only when it changes', async () => {

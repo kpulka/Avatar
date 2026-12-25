@@ -76,6 +76,20 @@ class AudioEngine {
 
 ---
 
+## When the browser stops the sound
+
+A telephone call, another app or a policy of the browser can suspend the audio context during a call (`suspended`, in Safari also `interrupted`). Its clock stands then: nothing is heard, no answer ends, and the microphone, which runs in the same context, sends nothing. `watchSound` (`src/features/sound-watch.ts`) treats every state but `running` alike:
+
+| When | What |
+| :--- | :--- |
+| at once, and at every click, touch and key on the page | `resume()`. Outside of a click its promise can stay open for ever, so nobody waits for it; `statechange` tells the result |
+| after 0.5 s, during a call | the state says "Sound is paused. Click anywhere to go on" |
+| after 20 s in the foreground | a call ends with the error `sound-lost`; a demo, a sample or a comparison ends without an error |
+
+In a hidden page the visitor can repair nothing, so the 20 s begin when the page is seen again. Until then the limits of the agent end the call. A call is watched from its first click to its end, except while the browser asks for the microphone.
+
+---
+
 ## 🔇 Mute
 
 Nothing that was said while muted leaves the computer, also not after "Unmute". `MicCapture.setMuted` raises a generation number and sends it to the audio worklet with the new state. While muted the worklet records nothing, and at each change it forgets the chunk that it had begun. Every chunk carries the number of the time in which it was cut; `MicCapture` drops the others, for example one that waited in the queue of a busy page. The mute survives the replacement of a lost microphone, and every new call starts unmuted.

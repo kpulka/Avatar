@@ -49,6 +49,7 @@ export function speechFixture({ latencySec = 0, events = new TypedEventBus<AppEv
       suspended = value;
     },
   };
+  const stateListeners = new Set<() => void>();
   let tail = 0;
   let epoch = 0;
   const played: number[] = [];
@@ -59,6 +60,11 @@ export function speechFixture({ latencySec = 0, events = new TypedEventBus<AppEv
       },
       outputLatency: latencySec,
       baseLatency: 0,
+    },
+    isRunning: true,
+    onStateChange: (listener: () => void) => {
+      stateListeners.add(listener);
+      return () => void stateListeners.delete(listener);
     },
     unlock: vi.fn(async () => undefined),
     playChunk: vi.fn((pcm: Uint8Array, rate: number) => {
@@ -74,6 +80,12 @@ export function speechFixture({ latencySec = 0, events = new TypedEventBus<AppEv
     getEpoch: () => epoch,
     getTailTime: () => tail,
     hasPendingAudio: () => tail > now(),
+  };
+  /** The browser stops or starts the audio context and says so. `unlock` alone changes nothing, as outside of a click. */
+  const setRunning = (running: boolean): void => {
+    clock.suspended = !running;
+    engine.isRunning = running;
+    for (const listener of [...stateListeners]) listener();
   };
   let mode: AnimationMode = 'viseme';
   const face = {
@@ -94,5 +106,12 @@ export function speechFixture({ latencySec = 0, events = new TypedEventBus<AppEv
       onSounding?.(owner, on);
     },
   });
-  return { output, engine, face, events, sounding, played, clock };
+  return { output, engine, face, events, sounding, played, clock, setRunning, stateListeners };
+}
+
+/** The parts of `document` that `watchSound` uses, for tests without a DOM. */
+export function pageStub(): EventTarget & { hidden: boolean } {
+  const page = Object.assign(new EventTarget(), { hidden: false });
+  vi.stubGlobal('document', page);
+  return page;
 }

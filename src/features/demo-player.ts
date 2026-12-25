@@ -14,7 +14,7 @@ type DemoState = AppEvents['demo:state'];
 export interface DemoPlayerDeps {
   output: SpeechOutput;
   events: TypedEventBus<AppEvents>;
-  /** No conversation runs or starts. */
+  /** The avatar stands there, and no conversation runs or starts. */
   isFree(): boolean;
   loadScript?: typeof loadDemoScript;
   loadSound?: typeof loadDemoSound;
@@ -46,7 +46,10 @@ export class DemoPlayer {
     const over = (): void => this.setState('off');
     const download = new AbortController();
     const playback = output.claim('demo', {
-      drained: over,
+      drained: () => {
+        over();
+        events.emit('demo:finished', undefined);
+      },
       cancelled: () => {
         download.abort();
         over();

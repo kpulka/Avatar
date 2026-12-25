@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ANSWER_GRACE_MS, SKIP_QUIET_MS, VoiceSession } from '../src/features/voice-session';
+import { ANSWER_GRACE_MS, ANSWER_WAIT_MS, SKIP_QUIET_MS, VoiceSession } from '../src/features/voice-session';
+import { PAUSE_NOTICE_MS, SOUND_LOST_MS } from '../src/features/sound-watch';
 import type { ClientTool, VoiceBackend, VoiceBackendEvents } from '../src/types/voice';
-import { letters, RATE, sound, speechFixture } from './helpers/speech-fixture';
+import { letters, pageStub, RATE, sound, speechFixture } from './helpers/speech-fixture';
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -10,6 +11,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 const flush = async (): Promise<void> => {
@@ -65,6 +67,8 @@ function call(options: { latencySec?: number; tools?: ClientTool[]; holdMic?: bo
     speak: () => last(mics).onPcm(new Int16Array(400)),
     emptyLast: () =>
       last(connections).events.audio({ pcm: new Uint8Array(0), sampleRate: RATE, alignment: null, eventId: 1, isLast: true }),
+    /** A packet without sound that is not the last one. */
+    empty: () => last(connections).events.audio({ pcm: new Uint8Array(0), sampleRate: RATE, alignment: null, eventId: 1, isLast: false }),
     /** One chunk of an answer. */
     say(ms: number, mark: number, more: { eventId?: number; isLast?: boolean } = {}) {
       last(connections).events.audio({
@@ -717,5 +721,259 @@ describe('VoiceSession: tools', () => {
     answer('done');
     await flush();
     expect(c.backend.sendToolResult).not.toHaveBeenCalled();
+  });
+});
+
+describe('VoiceSession: a packet without sound that is not the last one', () => {
+  it('opens no answer: after Skip the next real answer is heard', async () => {
+    const c = call();
+    await c.live();
+    c.say(500, 1, { isLast: true });
+    c.empty();
+    c.session.skip();
+    c.say(100, 9, { eventId: 2 });
+    expect(c.played).toEqual([1, 9]);
+  });
+
+  it('does not make the wait for more longer', async () => {
+    const c = call();
+    await c.live();
+    c.say(100, 1);
+    vi.advanceTimersByTime(300);
+    c.empty();
+    vi.advanceTimersByTime(130);
+    expect(c.session.getState().turn).toBe('user');
+  });
+});
+
+describe('VoiceSession: a listener of the sound ends the call', () => {
+  it.each([
+    ['the visitor', (c: ReturnType<typeof call>) => c.session.stop()],
+    ['the agent', (c: ReturnType<typeof call>) => c.server.ended('agent')],
+  ])("by %s: the state stays off, and it is nobody else's turn", async (_name, end) => {
+    const c = call();
+    await c.live();
+    c.events.on('audio:chunk', () => end(c));
+    c.say(100, 1);
+    expect(c.session.getState()).toEqual({ phase: 'off', turn: 'user', muted: false });
+    expect(c.log.at(-1)).toBe('off');
+  });
+});
+
+describe('VoiceSession: an answer that does not come', () => {
+  const asked = async (tools: ClientTool[] = []) => {
+    const c = call({ tools });
+    await c.live();
+    c.server.userText('Hi');
+    return c;
+  };
+  const isSlow = (c: ReturnType<typeof call>): boolean => c.session.getState().slow === true;
+
+  it('after 12 s it says so, the call stays open, and the first sound takes it away', async () => {
+    const c = await asked();
+    vi.advanceTimersByTime(ANSWER_WAIT_MS - 1);
+    expect(isSlow(c)).toBe(false);
+    vi.advanceTimersByTime(1);
+    expect(c.session.getState()).toEqual({ phase: 'live', turn: 'thinking', muted: false, slow: true });
+    vi.advanceTimersByTime(600_000);
+    c.speak();
+    expect(c.backend.sendMic).toHaveBeenCalledTimes(1);
+    c.say(100, 1);
+    expect(c.session.getState()).toEqual({ phase: 'live', turn: 'agent', muted: false });
+  });
+
+  it.each([
+    ['the text of the answer', (c: ReturnType<typeof call>) => c.server.agentText('Well', false)],
+    ['a new question', (c: ReturnType<typeof call>) => c.server.userText('Hello?')],
+    ['a finished tool', (c: ReturnType<typeof call>) => c.server.toolCall({ id: '1', name: 'x', args: {}, expectsResult: true })],
+  ])('%s takes it away and starts the 12 s again', async (_name, sign) => {
+    const c = await asked([{ name: 'x', run: () => 'ok' }]);
+    vi.advanceTimersByTime(ANSWER_WAIT_MS);
+    sign(c);
+    await flush();
+    expect(isSlow(c)).toBe(false);
+    expect(c.session.getState().turn).toBe('thinking');
+    vi.advanceTimersByTime(ANSWER_WAIT_MS - 1);
+    expect(isSlow(c)).toBe(false);
+    vi.advanceTimersByTime(1);
+    expect(isSlow(c)).toBe(true);
+  });
+
+  it('a correction and an empty packet are no sign of the answer', async () => {
+    const c = await asked();
+    vi.advanceTimersByTime(ANSWER_WAIT_MS);
+    c.server.agentText('Old', true);
+    c.empty();
+    expect(isSlow(c)).toBe(true);
+  });
+
+  it('does not count while a tool runs', async () => {
+    const done: Array<() => void> = [];
+    const c = await asked([{ name: 'slow', run: () => new Promise<string>((ready) => done.push(() => ready('ok'))) }]);
+    c.server.toolCall({ id: '1', name: 'slow', args: {}, expectsResult: true });
+    c.server.toolCall({ id: '2', name: 'slow', args: {}, expectsResult: true });
+    vi.advanceTimersByTime(60_000);
+    done[0]?.();
+    await flush();
+    vi.advanceTimersByTime(60_000);
+    expect(isSlow(c)).toBe(false);
+    done[1]?.();
+    await flush();
+    vi.advanceTimersByTime(ANSWER_WAIT_MS);
+    expect(isSlow(c)).toBe(true);
+  });
+
+  it('a tool of a lost conversation holds nothing back in the next one', async () => {
+    const done: Array<() => void> = [];
+    const c = await asked([{ name: 'slow', run: () => new Promise<string>((ready) => done.push(() => ready('ok'))) }]);
+    c.server.toolCall({ id: '1', name: 'slow', args: {}, expectsResult: true });
+    c.server.reconnecting();
+    c.server.ready();
+    c.server.userText('Again');
+    vi.advanceTimersByTime(ANSWER_WAIT_MS / 2);
+    done[0]?.();
+    await flush();
+    vi.advanceTimersByTime(ANSWER_WAIT_MS / 2);
+    expect(isSlow(c)).toBe(true);
+  });
+
+  it.each([
+    ['a lost connection', (c: ReturnType<typeof call>) => c.server.reconnecting(), 'reconnecting'],
+    ['the end of the call', (c: ReturnType<typeof call>) => c.session.stop(), 'off'],
+  ] as const)('%s takes it away', async (_name, change, phase) => {
+    const c = await asked();
+    vi.advanceTimersByTime(ANSWER_WAIT_MS);
+    change(c);
+    expect(c.session.getState()).toEqual({ phase, turn: 'user', muted: false });
+    if (phase === 'off') expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe('VoiceSession: the browser stops the sound', () => {
+  const isPaused = (c: ReturnType<typeof call>): boolean => c.session.getState().paused === true;
+  /** The browser refuses to go on, for example because of a telephone call. */
+  const suspended = async () => {
+    const page = pageStub();
+    const c = call();
+    await c.live();
+    c.engine.unlock.mockClear();
+    return { c, page };
+  };
+
+  it('tries at once to go on, says so after a moment, and tries again with every click and key', async () => {
+    const { c, page } = await suspended();
+    c.setRunning(false);
+    expect(c.engine.unlock).toHaveBeenCalledTimes(1);
+    expect(isPaused(c)).toBe(false);
+    vi.advanceTimersByTime(PAUSE_NOTICE_MS);
+    expect(c.session.getState()).toEqual({ phase: 'live', turn: 'user', muted: false, paused: true });
+    page.dispatchEvent(new Event('pointerdown'));
+    page.dispatchEvent(new Event('keydown'));
+    expect(c.engine.unlock).toHaveBeenCalledTimes(3);
+    c.setRunning(true);
+    expect(isPaused(c)).toBe(false);
+    page.dispatchEvent(new Event('pointerdown'));
+    expect(c.engine.unlock).toHaveBeenCalledTimes(3);
+    vi.advanceTimersByTime(SOUND_LOST_MS * 2);
+    expect(c.session.getState().phase).toBe('live');
+  });
+
+  it('a stop that is over at once is not worth a word', async () => {
+    const { c } = await suspended();
+    const seen = c.log.length;
+    c.setRunning(false);
+    vi.advanceTimersByTime(PAUSE_NOTICE_MS - 1);
+    c.setRunning(true);
+    vi.advanceTimersByTime(SOUND_LOST_MS * 2);
+    expect(c.log).toHaveLength(seen);
+  });
+
+  // R02
+  it('is seen right after Skip too, when nobody owns the sound', async () => {
+    const { c } = await suspended();
+    c.say(500, 1);
+    c.session.skip();
+    expect(c.output.owner()).toBeNull();
+    c.setRunning(false);
+    vi.advanceTimersByTime(PAUSE_NOTICE_MS);
+    expect(isPaused(c)).toBe(true);
+    vi.advanceTimersByTime(SOUND_LOST_MS);
+    expect(c.log.slice(-2)).toEqual(['off', 'error sound-lost']);
+  });
+
+  it('after 20 s the call ends with a reason of its own, and nothing is left running', async () => {
+    const { c } = await suspended();
+    c.say(5000, 1);
+    c.setRunning(false);
+    vi.advanceTimersByTime(SOUND_LOST_MS - 1);
+    expect(c.session.getState().phase).toBe('live');
+    vi.advanceTimersByTime(1);
+    expect(c.log.slice(-3)).toEqual(['stopped', 'off', 'error sound-lost']);
+    expect(c.session.getState()).toEqual({ phase: 'off', turn: 'user', muted: false });
+    expect([c.mics[0]?.signal.aborted, c.signal.aborted]).toEqual([true, true]);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(c.stateListeners.size).toBe(0);
+  });
+
+  it('in a hidden page the 20 s begin when the page is seen again', async () => {
+    const { c, page } = await suspended();
+    const show = (hidden: boolean): void => {
+      page.hidden = hidden;
+      page.dispatchEvent(new Event('visibilitychange'));
+    };
+    c.setRunning(false);
+    vi.advanceTimersByTime(SOUND_LOST_MS - 1);
+    show(true);
+    vi.advanceTimersByTime(600_000);
+    expect(c.session.getState().phase).toBe('live');
+    show(false);
+    vi.advanceTimersByTime(SOUND_LOST_MS - 1);
+    expect(c.session.getState().phase).toBe('live');
+    vi.advanceTimersByTime(1);
+    expect(c.log.at(-1)).toBe('error sound-lost');
+  });
+
+  // R12
+  it('stays said through a change of the phase, of the turn and of the mute', async () => {
+    const { c } = await suspended();
+    c.setRunning(false);
+    vi.advanceTimersByTime(PAUSE_NOTICE_MS);
+    c.server.reconnecting();
+    expect(c.session.getState()).toMatchObject({ phase: 'reconnecting', paused: true });
+    c.server.ready();
+    c.session.setMuted(true);
+    c.server.userText('Hi');
+    vi.advanceTimersByTime(ANSWER_WAIT_MS);
+    expect(c.session.getState()).toEqual({ phase: 'live', turn: 'thinking', muted: true, paused: true, slow: true });
+    c.setRunning(true);
+    expect(c.session.getState()).toEqual({ phase: 'live', turn: 'thinking', muted: true, slow: true });
+  });
+
+  it('a call that begins without a click does not wait for ever for its sound', async () => {
+    pageStub();
+    const c = call();
+    c.engine.unlock.mockImplementation(() => new Promise<undefined>(() => undefined));
+    c.setRunning(false);
+    void c.session.start();
+    vi.advanceTimersByTime(PAUSE_NOTICE_MS);
+    expect(c.session.getState()).toMatchObject({ phase: 'mic-prompt', paused: true });
+    vi.advanceTimersByTime(SOUND_LOST_MS);
+    expect(c.log.slice(-2)).toEqual(['off', 'error sound-lost']);
+    expect(c.mics).toHaveLength(0);
+  });
+
+  it('while the browser asks for the microphone nothing is counted; afterwards the sound is looked at again', async () => {
+    pageStub();
+    const c = call({ holdMic: true });
+    void c.session.start();
+    await flush();
+    c.setRunning(false);
+    vi.advanceTimersByTime(120_000);
+    expect(c.session.getState()).toEqual({ phase: 'mic-prompt', turn: 'user', muted: false });
+    c.mics[0]?.open();
+    await flush();
+    c.server.ready();
+    vi.advanceTimersByTime(PAUSE_NOTICE_MS);
+    expect(c.session.getState()).toMatchObject({ phase: 'live', paused: true });
   });
 });

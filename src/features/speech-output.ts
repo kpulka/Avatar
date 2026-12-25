@@ -10,6 +10,7 @@ import type { FaceController } from '../lipsync/face-controller';
 import type { TypedEventBus } from '../app/events';
 import type { Answer, AppEvents, CutReason } from '../app/app-types';
 import type { AnimationMode, CharAlignment, FramesClip } from '../types/avatar';
+import { watchSound, type SoundWatchHooks } from './sound-watch';
 
 export type SpeechOwner = 'live' | 'demo' | 'compare' | 'studio';
 
@@ -58,6 +59,7 @@ export class SpeechOutput {
   private current: Claim | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private isSounding = false;
+  private endWatch: (() => void) | null = null;
   private readonly heardSec: () => number;
 
   constructor(private readonly deps: SpeechOutputDeps) {
@@ -72,6 +74,11 @@ export class SpeechOutput {
   /** Who claimed the output last. Stays after the sound has ended, until `cancel()` or the next claim. */
   public owner(): SpeechOwner | null {
     return this.current?.owner ?? null;
+  }
+
+  /** For somebody who needs running sound also while nothing is queued: a call. */
+  public watch(hooks: SoundWatchHooks): () => void {
+    return watchSound(this.deps.engine, hooks);
   }
 
   /** Call it directly in the click handler, before the first `await`: browsers allow sound only then. */
@@ -149,6 +156,9 @@ export class SpeechOutput {
   private setSounding(owner: SpeechOwner, sounding: boolean): void {
     if (this.isSounding === sounding) return;
     this.isSounding = sounding;
+    this.endWatch?.();
+    // While the clock stands nothing is ever heard to its end, so the claim ends without an error.
+    this.endWatch = sounding ? this.watch({ lost: () => this.cancel() }) : null;
     this.deps.onSounding?.(owner, sounding);
   }
 }

@@ -9,7 +9,7 @@ import { avatarLoaded, createUiFixture } from './helpers/ui-fixtures';
 
 const file = (name: string): Response => new Response(new Uint8Array(readFileSync(`public/demo/${name}`)));
 
-async function page() {
+async function page(hasAvatar = true) {
   let answerSound = (): void => undefined;
   vi.stubGlobal(
     'fetch',
@@ -31,7 +31,7 @@ async function page() {
     embedBridge: { setCallbacks: vi.fn(), notifyStateChange: vi.fn(), notifyTranscript: vi.fn(), notifyError: vi.fn() } as never,
     events: ui.events,
     say: vi.fn(),
-    hasAvatar: () => true,
+    hasAvatar: () => hasAvatar,
     hasAgent: () => true,
   });
   ui.ctx.services.conversation = controller;
@@ -87,6 +87,13 @@ describe('a conversation starts during the demo', () => {
     expect(p.states).toEqual(['off', 'loading', 'playing', 'off']);
     expect(p.engine.playChunk).toHaveBeenCalledTimes(1);
     p.controller.dispose();
+  });
+
+  it('playDemo() does nothing before the avatar stands there', async () => {
+    const p = await page(false);
+    void p.controller.playDemo();
+    expect(p.states).toEqual(['off']);
+    expect(p.engine.unlock).not.toHaveBeenCalled();
   });
 
   it('dispose() ends a demo', async () => {

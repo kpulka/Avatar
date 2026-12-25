@@ -28,7 +28,7 @@ function makeController(options: { micError?: string } = {}) {
   const controller = new ConversationController({
     backend: { connect: (serverEvents: VoiceBackendEvents) => (server = serverEvents), sendMic: vi.fn(), sendToolResult: vi.fn() },
     mic: mic as never,
-    output: { claim: () => playback, cancel: vi.fn(), owner: () => null, sounding: false } as never,
+    output: { claim: () => playback, cancel: vi.fn(), owner: () => null, sounding: false, watch: () => () => undefined } as never,
     tools: [],
     embedBridge: { setCallbacks: vi.fn(), notifyStateChange: vi.fn(), notifyTranscript: vi.fn(), notifyError: vi.fn() } as never,
     events,
@@ -95,6 +95,7 @@ describe('conversation feedback hygiene and recovery (15-05)', () => {
       ['mic-missing', 'errors.mic.missing'],
       ['unreachable', 'errors.agent.unreachable'],
       ['rejected', 'errors.agent.rejected'],
+      ['sound-lost', 'errors.sound.lost'],
     ] as const) {
       fixture.events.emit('voice:error', code);
       expect(banner.classList.contains('hidden')).toBe(false);
@@ -134,7 +135,7 @@ describe('conversation feedback hygiene and recovery (15-05)', () => {
   });
 
   // R11
-  it.each(['mic-denied', 'mic-missing'] as const)('connection banner: "%s" names the button that is there', (code) => {
+  it.each(['mic-denied', 'mic-missing', 'sound-lost'] as const)('connection banner: "%s" names the button that is there', (code) => {
     const fixture = createUiFixture();
     createConnectionBanner().mount(fixture.ctx);
     const read = (part: string): string => fixture.host.querySelector(`.conn-error ${part}`)?.textContent ?? '';
