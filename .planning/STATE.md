@@ -2,18 +2,18 @@
 gsd_state_version: 1.0
 milestone: v1.3
 milestone_name: Truthful conversation
-current_phase: 19
-current_phase_name: Safety net and true documents
-status: planned
-stopped_at: "v1.3 planned (Phases 19-22, 23 plans). v1.1 owner-blocked: 11.2-03, 11.2-09, 13-03, 18-05, 18-06; partial: 13-04, 17-05, 18-03, 18-07."
+current_phase: 22
+current_phase_name: User layer and public demo
+status: executed
+stopped_at: "v1.3 executed (Phases 19-22, 28 plans); second analysis for v1.4 in progress. v1.1 owner-blocked: 11.2-03, 11.2-09, 13-03, 18-05, 18-06; partial: 13-04, 17-05, 18-03, 18-07."
 last_updated: "2026-12-25"
 last_activity: "2026-12-25"
-last_activity_desc: "Analysis (architecture, function, UI/UX, stack and cost), lead audit and plans for v1.3 in .planning/research/v1.3 and phases 19-22. Gate on the base commit: 78 files / 855 tests; browser acceptance suite: 3 of 38 probes pass."
+last_activity_desc: "v1.3 executed and checked at 1aa9c95: 1490 tests, browser check without a known failure, 44 of 44 acceptance probes, 3D picture unchanged except for the word delighted (20-09). Five code reviews by another model family."
 progress:
   total_phases: 24
-  completed_phases: 10
-  total_plans: 131
-  completed_plans: 84
+  completed_phases: 14
+  total_plans: 136
+  completed_plans: 110
 ---
 
 # Project State
@@ -27,7 +27,7 @@ See: .planning/PROJECT.md (updated 2026-09-01)
 
 ## Current Position
 
-Phase: v1.3 Truthful conversation — planned (19: 4 plans, 20: 10, 21: 2, 22: 7), work on branch `agent/v1.3-refactor`.
+Phase: v1.3 Truthful conversation — executed (19: 4 plans, 20: 11, 21: 3, 22: 10), branch `agent/v1.3-refactor`, not merged. Open points for a person are in the four VERIFICATION files.
 Before that: v1.1 Portfolio Polish — implement run closed (11.2 7/9, 12, 14-17 executed, 13 and 18 partial).
 Plan: 11.2-03 and 11.2-09 blocked on owner; 13-03 blocked; 18-05 and 18-06 blocked; 13-04, 17-05, 18-03, 18-07 partial.
 Status: implement run done. Automated gates green (npm run verify: typecheck 0, 78 files / 855 tests (after audit remediation 2026-11-24; CI green on PR #1), build, lint, format). v1.0: F11/F8 manual UAT pending, F9 blocked on OOM, F10 subject to go/no-go.

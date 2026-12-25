@@ -33,10 +33,10 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [ ] **Phase 16: Animation mechanics refactor** - state machine, single writer, timebase, config extraction, hot path, extensibility (v1.1) — PARTIAL: executed 7/7; automated PASS; manual UAT and behavior sign-off DEFERRED-HUMAN
 - [ ] **Phase 17: Lip-sync phonemes refactor** - pruned CMU lexicon, PL G2P, table-doc reconciliation, quality harness (v1.1) — PARTIAL: executed 6/6 (17-05 partial); live UAT DEFERRED-HUMAN
 - [ ] **Phase 18: CI, security, license, deploy, hygiene** - secrets scan, CI+badge, project rights notice, offline Pages demo, ESLint/Prettier, `npm run verify` (v1.1) — PARTIAL: 5/7 executed; 18-05 and 18-06 blocked (owner); 18-03 and 18-07 partial
-- [ ] **Phase 19: Safety net and true documents** - names checked by the compiler, browser check in the repo and in CI, current build tools, documents that match the code (v1.3) — 2/4 executed
-- [ ] **Phase 20: Correct signal path** - protocol, playback and mouth timing, comparison, settings, shell, microphone, loader, spoken numbers, emotion words, renderer details (v1.3) — planned 0/10
-- [ ] **Phase 21: One owner each** - one owner of the sound, one owner of the conversation, one interface for a voice provider, the agent tool `set_emotion` (v1.3) — planned 0/2
-- [ ] **Phase 22: User layer and public demo** - first screen that says it is an AI, state text and dock, one message per error, Play demo, captions that follow the voice, Studio polish, public build without the owner's agent (v1.3) — planned 0/7
+- [x] **Phase 19: Safety net and true documents** - names checked by the compiler, browser check in the repo and in CI, current build tools, documents that match the code (v1.3) — executed 4/4; automated PASS; first CI run pending
+- [x] **Phase 20: Correct signal path** - protocol, playback and mouth timing, comparison, settings, shell, microphone, loader, spoken numbers, emotion words, renderer details (v1.3) — executed 11/11 (20-11 from the code review); automated PASS
+- [x] **Phase 21: One owner each** - one owner of the sound, one owner of the conversation, one interface for a voice provider, the agent tool `set_emotion` (v1.3) — executed 3/3 (21-03 from the code review); automated PASS
+- [x] **Phase 22: User layer and public demo** - first screen that says it is an AI, state text and dock, one message per error, Play demo, captions that follow the voice, Studio polish, public build without the owner's agent (v1.3) — executed 10/10 (22-08 to 22-10 from the code reviews); automated PASS
 
 ## Phase Details
 
@@ -315,10 +315,10 @@ Uzasadnienie: 12 przed 13/14/15/16/17 (tłumaczenie komentarzy przed refaktorami
 | 16. Animation mechanics refactor | 7/7 | PARTIAL — automated PASS; manual UAT and 5 behavior-change sign-offs DEFERRED-HUMAN | - |
 | 17. Lip-sync phonemes refactor | 6/6 | PARTIAL — 17-05 live UAT DEFERRED-HUMAN; T-8 a2f-parser gap unowned | - |
 | 18. CI/security/license/deploy | 5/7 | PARTIAL — 18-05 (demo) and 18-06 (hygiene) blocked (owner); 18-03 first CI run DEFERRED-HUMAN; 18-07 partial | - |
-| 19. Safety net and true documents | 2/4 | In progress (waves 0 and 1) | - |
-| 20. Correct signal path | 0/10 | Planned (wave 1) | - |
-| 21. One owner each | 0/2 | Planned (waves 2 and 3, after Phase 20) | - |
-| 22. User layer and public demo | 0/7 | Planned (waves 4 to 6, after Phase 21) | - |
+| 19. Safety net and true documents | 4/4 | Executed; automated PASS; first CI run of the browser check pending (needs a push) | 2026-12-25 |
+| 20. Correct signal path | 11/11 | Executed; automated PASS; a real call by a person pending | 2026-12-25 |
+| 21. One owner each | 3/3 | Executed; automated PASS; `set_emotion` waits for its entry in the dashboard (owner) | 2026-12-25 |
+| 22. User layer and public demo | 10/10 | Executed; automated PASS; words, voice and a screen reader wait for a person | 2026-12-25 |
 
 ### Phase 11: UI dual-persona i modularny frontend — user/studio, scene presets, porównywarka algorytmów
 

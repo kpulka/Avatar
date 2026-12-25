@@ -195,64 +195,64 @@ Milestone v1.3 (planned 2026-12-25): what the page shows, says and moves is what
 
 ### Safety net (BASE, Phase 19)
 
-- [ ] **BASE-01**: A misspelled event name, a wrong event payload and an unknown text slot do not compile
-- [ ] **BASE-02**: The browser console of a visitor is quiet: trace messages appear only at the level "Verbose"
-- [ ] **BASE-03**: A test finds Polish words outside the lexicons and samples, also words without Polish letters
-- [ ] **BASE-04**: One command (`npm run smoke`) opens the production build in Chrome, talks with a scripted agent and reports eight checks
+- [x] **BASE-01**: A misspelled event name, a wrong event payload and an unknown text slot do not compile
+- [x] **BASE-02**: The browser console of a visitor is quiet: trace messages appear only at the level "Verbose"
+- [x] **BASE-03**: A test finds Polish words outside the lexicons and samples, also words without Polish letters
+- [x] **BASE-04**: One command (`npm run smoke`) opens the production build in Chrome, talks with a scripted agent and reports eight checks
 - [ ] **BASE-05**: CI runs the browser check on every pull request
-- [ ] **BASE-06**: `ARCHITECTURE.md` cites files and names instead of line numbers, and a test fails when a cited name no longer exists
-- [ ] **BASE-07**: The requirement list, `README.md` and `SECURITY.md` claim only what the code does
-- [ ] **BASE-08**: The build tools are current versions, the build is at least twice as fast, and the page is the same
+- [x] **BASE-06**: `ARCHITECTURE.md` cites files and names instead of line numbers, and a test fails when a cited name no longer exists
+- [x] **BASE-07**: The requirement list, `README.md` and `SECURITY.md` claim only what the code does
+- [x] **BASE-08**: The build tools are current versions, the build is at least twice as fast, and the page is the same
 
 ### Correct signal path (SIG, Phase 20)
 
-- [ ] **SIG-01**: After "Interrupt", or when the visitor speaks over the avatar, nothing of the old answer is heard, and the next answer plays
-- [ ] **SIG-02**: When the agent hangs up, the call is over: no new call and no open microphone; the attempts to reconnect are limited
-- [ ] **SIG-03**: The messages to the voice server follow its protocol: only documented fields, a ping is answered at once, a tool call always gets an answer
-- [ ] **SIG-04**: Every call starts with the microphone on, and while it is muted no voice reaches the server
-- [ ] **SIG-05**: Letter times from the server that fit the sound are used unchanged; others are scaled to the sound
-- [ ] **SIG-06**: Chunks of an answer follow each other without a gap
-- [ ] **SIG-07**: The mouth closes after the last heard sound, and the avatar blinks from the first second
-- [ ] **SIG-08**: In a comparison track A is the track heard first, nothing plays when the A2F server does not answer, and no server is asked before a comparison
-- [ ] **SIG-09**: A wrong settings file changes nothing and says so; a right one takes effect at once
-- [ ] **SIG-10**: The browser stores only settings that differ from the defaults
-- [ ] **SIG-11**: A failing panel takes only itself down, closing the Studio leaves it also after a reload, and the settings dialog shows present values
-- [ ] **SIG-12**: The microphone is released after every error, and a missing stored device does not block the start
-- [ ] **SIG-13**: The server gets clean 16 kHz speech, also when the page is busy
-- [ ] **SIG-14**: The page shows the real avatar at every address, also under a sub-path
-- [ ] **SIG-15**: An avatar that cannot be loaded gives a clear message and a way to try again
-- [ ] **SIG-16**: The loading percentage is true and never goes back
-- [ ] **SIG-17**: The renderer sets materials and frees resources correctly without a change of the picture
-- [ ] **SIG-21**: The mouth speaks numbers, amounts, percentages and times as words, and never forms a stage direction such as `[laughs]`
-- [ ] **SIG-22**: The emotion of the face follows whole words and negations ("I am not happy" gives no smile), and a change of emotion looks the same at 30, 60 and 144 frames per second
+- [x] **SIG-01**: After "Interrupt", or when the visitor speaks over the avatar, nothing of the old answer is heard, and the next answer plays
+- [x] **SIG-02**: When the agent hangs up, the call is over: no new call and no open microphone; the attempts to reconnect are limited
+- [x] **SIG-03**: The messages to the voice server follow its protocol: only documented fields, a ping is answered at once, a tool call always gets an answer
+- [x] **SIG-04**: Every call starts with the microphone on, and while it is muted no voice reaches the server
+- [x] **SIG-05**: Letter times from the server that fit the sound are used unchanged; others are scaled to the sound
+- [x] **SIG-06**: Chunks of an answer follow each other without a gap
+- [x] **SIG-07**: The mouth closes after the last heard sound, and the avatar blinks from the first second
+- [x] **SIG-08**: In a comparison track A is the track heard first, nothing plays when the A2F server does not answer, and no server is asked before a comparison
+- [x] **SIG-09**: A wrong settings file changes nothing and says so; a right one takes effect at once
+- [x] **SIG-10**: The browser stores only settings that differ from the defaults
+- [x] **SIG-11**: A failing panel takes only itself down, closing the Studio leaves it also after a reload, and the settings dialog shows present values
+- [x] **SIG-12**: The microphone is released after every error, and a missing stored device does not block the start
+- [x] **SIG-13**: The server gets clean 16 kHz speech, also when the page is busy
+- [x] **SIG-14**: The page shows the real avatar at every address, also under a sub-path
+- [x] **SIG-15**: An avatar that cannot be loaded gives a clear message and a way to try again
+- [x] **SIG-16**: The loading percentage is true and never goes back
+- [x] **SIG-17**: The renderer sets materials and frees resources correctly without a change of the picture
+- [x] **SIG-21**: The mouth speaks numbers, amounts, percentages and times as words, and never forms a stage direction such as `[laughs]`
+- [x] **SIG-22**: The emotion of the face follows whole words and negations ("I am not happy" gives no smile), and a change of emotion looks the same at 30, 60 and 144 frames per second
 
 ### One owner each (OWN, Phase 21)
 
-- [ ] **OWN-01**: Whoever speaks last is heard completely; one object starts and stops all sound of the avatar
-- [ ] **OWN-02**: A sample phrase and a comparison can be heard before the first conversation
-- [ ] **OWN-03**: A comparison plays each track to its heard end, also with late headphones, and stopping it never stops somebody else
-- [ ] **OWN-04**: An interruption is reported once, exactly when queued sound was cut before it was heard
-- [ ] **OWN-05**: The page always knows the true phase of the conversation (off, microphone question, connecting, live, reconnecting), whose turn it is and whether the microphone is off
-- [ ] **OWN-06**: The turn goes back to the visitor when the last sound of an answer was heard, with and without an end marker, and never in the middle of an answer
-- [ ] **OWN-07**: A conversation that cannot start or breaks off ends with one clear error code; a server that does not answer leads to it within 11 s
-- [ ] **OWN-08**: Start, cancel and Start again, also during the microphone question, leads to exactly one conversation
-- [ ] **OWN-09**: After a lost connection and after a hang-up by the agent the sound that has arrived is heard to its end; mute survives a reconnect
-- [ ] **OWN-10**: Without an avatar nothing starts a conversation, and an embedding page learns why a conversation failed
-- [ ] **OWN-11**: The agent can choose the expression of the avatar with the tool `set_emotion`
+- [x] **OWN-01**: Whoever speaks last is heard completely; one object starts and stops all sound of the avatar
+- [x] **OWN-02**: A sample phrase and a comparison can be heard before the first conversation
+- [x] **OWN-03**: A comparison plays each track to its heard end, also with late headphones, and stopping it never stops somebody else
+- [x] **OWN-04**: An interruption is reported once, exactly when queued sound was cut before it was heard
+- [x] **OWN-05**: The page always knows the true phase of the conversation (off, microphone question, connecting, live, reconnecting), whose turn it is and whether the microphone is off
+- [x] **OWN-06**: The turn goes back to the visitor when the last sound of an answer was heard, with and without an end marker, and never in the middle of an answer
+- [x] **OWN-07**: A conversation that cannot start or breaks off ends with one clear error code; a server that does not answer leads to it within 11 s
+- [x] **OWN-08**: Start, cancel and Start again, also during the microphone question, leads to exactly one conversation
+- [x] **OWN-09**: After a lost connection and after a hang-up by the agent the sound that has arrived is heard to its end; mute survives a reconnect
+- [x] **OWN-10**: Without an avatar nothing starts a conversation, and an embedding page learns why a conversation failed
+- [x] **OWN-11**: The agent can choose the expression of the avatar with the tool `set_emotion`
 
 ### User layer and public demo (USER, Phase 22)
 
-- [ ] **USER-01**: The page loads without a console error and without a request to another computer, and a visitor sees no developer panel; the comparison is a tab of the Studio
-- [ ] **USER-02**: During a conversation a text above the buttons always says what happens: microphone question, connecting, your turn, thinking, speaking, muted, reconnecting, ended
-- [ ] **USER-03**: The dock shows only buttons that do something now, with their text on every screen width, and no element covers the face or another element
-- [ ] **USER-04**: Every conversation error appears once, in plain words, with the next step
-- [ ] **USER-05**: The first screen explains the page in a few sentences, and no button works before the avatar stands there
-- [ ] **USER-06**: Esc never hides the interface, the presentation mode keeps the captions and leaves no invisible control in reach of the keyboard, and the automatic accessibility check finds nothing
-- [ ] **USER-07**: The caption shows the words that are heard now, never an old answer, and after an interruption only what was heard
-- [ ] **USER-08**: One click on "Play demo" makes the avatar speak a recorded text with matching lips and captions, without microphone, agent or connection (code part of SHOW-01)
-- [ ] **USER-09**: One command builds a public page that contains no agent id, works under a sub-path, promises no conversation and accepts the visitor's own agent ID in Settings (code part of QUAL-06)
-- [ ] **USER-10**: The Studio has drawn icons, readable names, gaps between its sections and one left drawer at a time, and the accessibility check finds nothing in any of its tabs
-- [ ] **USER-11**: Before the first interaction the page says in visible text, and in the description of "Start conversation" and "Play demo" for screen readers, that the visitor meets an AI; also in the public build and inside an iframe
+- [x] **USER-01**: The page loads without a console error and without a request to another computer, and a visitor sees no developer panel; the comparison is a tab of the Studio
+- [x] **USER-02**: During a conversation a text above the buttons always says what happens: microphone question, connecting, your turn, thinking, speaking, muted, reconnecting, ended
+- [x] **USER-03**: The dock shows only buttons that do something now, with their text on every screen width, and no element covers the face or another element
+- [x] **USER-04**: Every conversation error appears once, in plain words, with the next step
+- [x] **USER-05**: The first screen explains the page in a few sentences, and no button works before the avatar stands there
+- [x] **USER-06**: Esc never hides the interface, the presentation mode keeps the captions and leaves no invisible control in reach of the keyboard, and the automatic accessibility check finds nothing
+- [x] **USER-07**: The caption shows the words that are heard now, never an old answer, and after an interruption only what was heard
+- [x] **USER-08**: One click on "Play demo" makes the avatar speak a recorded text with matching lips and captions, without microphone, agent or connection (code part of SHOW-01)
+- [x] **USER-09**: One command builds a public page that contains no agent id, works under a sub-path, promises no conversation and accepts the visitor's own agent ID in Settings (code part of QUAL-06)
+- [x] **USER-10**: The Studio has drawn icons, readable names, gaps between its sections and one left drawer at a time, and the accessibility check finds nothing in any of its tabs
+- [x] **USER-11**: Before the first interaction the page says in visible text, and in the description of "Start conversation" and "Play demo" for screen readers, that the visitor meets an AI; also in the public build and inside an iframe
 
 ## Out of Scope
 
@@ -288,7 +288,7 @@ Milestone v1.3 (planned 2026-12-25): what the page shows, says and moves is what
 | LIPS-04 | Phase 5 | Complete |
 | ROB-03 | Phase 6 | Open: no code. Needs a server that signs (audit D-13) |
 | ROB-04 | Phase 6 | Open: no code. Candidate for the second iteration (AP-13) |
-| ROB-05 | Phase 6 | Open: planned in 21-02 |
+| ROB-05 | Phase 6 | Code complete (21-02); open until the tool is registered in the ElevenLabs dashboard (owner) |
 | ROB-06 | Phase 6 | Complete |
 | LIPS-05 | Phase 7 | Complete (code+testy; UAT wizualny w 07-04) |
 | LIPS-06 | Phase 7 | Complete (code+testy; UAT wizualny w 07-04) |
@@ -313,11 +313,11 @@ Milestone v1.3 (planned 2026-12-25): what the page shows, says and moves is what
 | ANIM-01..10 | Phase 16 | Complete (automated PASS; manual UAT and behavior sign-off pending) |
 | LIP-01..07 | Phase 17 | LIP-01..06 complete (automated); LIP-07 partial (17-05 UAT deferred) |
 | QUAL-01..08 | Phase 18 | Partial: 01, 03, 04, 05, 08 complete (08: verify gate + cold-export check by the auditor); 02 partial (CI green on draft PR #1, 2026-11-24; green on master after merge still pending); 06, 07 pending (18-05, 18-06 blocked) |
-| BASE-01..08 | Phase 19 | Planned (19-01 to 19-04) |
-| SIG-01..17 | Phase 20 | Planned (20-01, 20-02, 20-04 to 20-08, 20-10) |
-| SIG-21..22 | Phase 20 | Planned (20-03, 20-09) |
-| OWN-01..11 | Phase 21 | Planned (21-01, 21-02) |
-| USER-01..11 | Phase 22 | Planned (22-01 to 22-07) |
+| BASE-01..08 | Phase 19 | Complete, except BASE-05: the first CI run is pending (19-VERIFICATION) |
+| SIG-01..17 | Phase 20 | Complete (20-VERIFICATION); a real call by a person pending |
+| SIG-21..22 | Phase 20 | Complete (20-VERIFICATION) |
+| OWN-01..11 | Phase 21 | Complete (21-VERIFICATION); OWN-11 works for a visitor when the owner has registered the tool |
+| USER-01..11 | Phase 22 | Complete (22-VERIFICATION); words and voice to be approved by the owner |
 
 **Coverage:**
 
