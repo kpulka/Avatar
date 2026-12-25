@@ -8,7 +8,7 @@
  *     the SAME rule table (tests/layering-rules.ts) and the SAME decision function
  *     (tests/layering-check.ts) as the CI gate tests/layering.test.ts, so the editor and CI cannot
  *     disagree;
- *  3. a handful of sensible base rules (eqeqeq, prefer-const, no-console as a warning).
+ *  3. a handful of sensible base rules (eqeqeq, prefer-const, no-console).
  *
  * This file is TypeScript on purpose: ESLint loads it through jiti (devDependency), which is also
  * what lets it import the .ts rule data directly. Nothing here is ever bundled.
@@ -73,10 +73,9 @@ export default defineConfig(
     rules: {
       eqeqeq: ['error', 'always', { null: 'ignore' }],
       'prefer-const': 'error',
-      // console.warn / console.error are the diagnostic channels and are always allowed. console.log is
-      // the trace channel: every use is a warning that must carry an inline, reasoned disable, so a new
-      // one cannot appear silently (`npm run lint` runs with --max-warnings 0).
-      'no-console': ['warn', { allow: ['warn', 'error'] }],
+      // console.warn / console.error are the diagnostic channels, console.debug is the trace channel (the
+      // browser hides it unless the "Verbose" level is on). console.log is for local debugging only.
+      'no-console': ['error', { allow: ['debug', 'warn', 'error'] }],
       // The usual convention: a leading underscore marks a deliberately unused parameter / catch binding.
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_', caughtErrorsIgnorePattern: '^_' }],
     },

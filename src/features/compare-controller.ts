@@ -179,8 +179,7 @@ export class CompareController {
     this.deps.audioEngine.hardStop();
     this.restoreMode(token);
     this.setState('idle');
-    // eslint-disable-next-line no-console -- trace log, not a diagnostic: kept as console.log on purpose (warn/error are the diagnostic channels)
-    console.log(`[CompareController] Replay cancelled (${reason}).`);
+    console.debug(`[CompareController] Replay cancelled (${reason}).`);
     this.deps.events.emit('compare:cancelled', undefined);
   }
 

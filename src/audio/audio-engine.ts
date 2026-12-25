@@ -98,8 +98,7 @@ export class AudioEngine {
 
     this.activeNodes = [];
     this.tailTime = 0;
-    // eslint-disable-next-line no-console -- trace log, not a diagnostic: kept as console.log on purpose (warn/error are the diagnostic channels)
-    console.log(`[AudioEngine] hardStop() — epoch: ${this.epoch}`);
+    console.debug(`[AudioEngine] hardStop() — epoch: ${this.epoch}`);
   }
 
   /**

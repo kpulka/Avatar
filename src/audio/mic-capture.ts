@@ -82,7 +82,7 @@ export class MicCapture {
 
       const inputChannelData = e.inputBuffer.getChannelData(0);
 
-      // 1. Resampling do 16 kHz
+      // 1. Resampling to 16 kHz
       const resampled = resampleFloat32(inputChannelData, ctx.sampleRate, 16000);
 
       // 2. Conversion to 16-bit Int16 PCM
@@ -101,8 +101,7 @@ export class MicCapture {
     silentGain.connect(ctx.destination);
 
     this.isRunning = true;
-    // eslint-disable-next-line no-console -- trace log, not a diagnostic: kept as console.log on purpose (warn/error are the diagnostic channels)
-    console.log(`[MicCapture] Microphone active. Source sample rate: ${ctx.sampleRate}Hz -> output: 16000Hz`);
+    console.debug(`[MicCapture] Microphone active. Source sample rate: ${ctx.sampleRate}Hz -> output: 16000Hz`);
   }
 
   public stop(): void {
@@ -128,8 +127,7 @@ export class MicCapture {
       this.mediaStream = null;
     }
 
-    // eslint-disable-next-line no-console -- trace log, not a diagnostic: kept as console.log on purpose (warn/error are the diagnostic channels)
-    console.log('[MicCapture] Microphone stopped.');
+    console.debug('[MicCapture] Microphone stopped.');
   }
 
   public getIsRunning(): boolean {

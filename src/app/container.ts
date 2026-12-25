@@ -77,7 +77,7 @@ export function createApp(canvas: HTMLCanvasElement): AppHandle {
   const audioEngine = new AudioEngine();
   const embedBridge = new EmbedBridge();
 
-  // ---- Stan (F11): store + mirror legacy + tryb UI
+  // ---- State (F11): settings store + legacy mirror + UI mode
   const store = new SettingsStore(localStorage);
   const unsubLegacyBridge = attachLegacyBridge(store, localStorage);
   const speechBackend = new ElevenAgentsSpeechBackend(audioEngine, () => resolveAgentId(store.getEffective<string>('agentId')).id);
@@ -356,8 +356,7 @@ export function createApp(canvas: HTMLCanvasElement): AppHandle {
       sceneController.loadDefaultAvatar();
       rafId = requestAnimationFrame(animate);
       embedBridge.notifyReady();
-      // eslint-disable-next-line no-console -- trace log, not a diagnostic: kept as console.log on purpose (warn/error are the diagnostic channels)
-      console.log('Avatar application initialized successfully.');
+      console.debug('Avatar application initialized successfully.');
     },
     dispose(): void {
       if (disposed) return; // idempotent: a second call must not release anything twice

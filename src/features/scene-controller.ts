@@ -75,8 +75,7 @@ export class SceneController implements SceneService {
       })
       .then((avatar) => {
         this.onLoaded(avatar, 'MetaPerson Rigged Avatar (avatar.glb)');
-        // eslint-disable-next-line no-console -- trace log, not a diagnostic: kept as console.log on purpose (warn/error are the diagnostic channels)
-        console.log('[Avatar] Successfully loaded the rigged MetaPerson avatar.glb model');
+        console.debug('[Avatar] Successfully loaded the rigged MetaPerson avatar.glb model');
       })
       .catch((error) => {
         console.warn('[Avatar] /models/avatar.glb is missing or failed to load, using the demo avatar:', error);

@@ -161,7 +161,7 @@ export class SettingsStore {
 
     const result = validateSettings(candidate);
     if (!result.ok) {
-      return { ok: false, error: `Import odrzucony: ${result.error}` };
+      return { ok: false, error: `Import rejected: ${result.error}` };
     }
 
     this.state = result.value;
