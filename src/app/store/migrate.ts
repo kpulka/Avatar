@@ -8,7 +8,7 @@
  * - `avatar_settings_mic_sensitivity` is ignored (dead field, UI-05),
  * - legacy keys are NOT removed (write-through mirror until 11-04).
  */
-import { SettingsStateV1, StorageLike, validateSettings } from './settings-schema';
+import { changedSettings, SettingsStateV1, StorageLike, validateSettings } from './settings-schema';
 import { DEFAULT_CALIBRATION_PROFILE } from '../../lipsync/calibration';
 import { DEFAULT_LIP_SYNC_ENGINE, parseLipSyncEngine } from '../../lipsync/lipsync-engine';
 
@@ -92,7 +92,7 @@ export function migrateLegacy(storage: StorageLike, now: () => number = Date.now
     if (Object.keys(backup).length > 0) {
       storage.setItem(`avatar_settings_backup_${now()}`, JSON.stringify(backup));
     }
-    storage.setItem(BLOB_KEY, JSON.stringify(state));
+    storage.setItem(BLOB_KEY, JSON.stringify(changedSettings(state)));
   } catch (error) {
     console.warn('[Migrate] Could not save the settings backup/blob:', error);
   }

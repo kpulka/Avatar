@@ -100,7 +100,7 @@ function nullProtoRecord<T extends object>(): T {
   return Object.create(null) as T;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
@@ -235,4 +235,19 @@ export function validateSettings(raw: unknown): { ok: true; value: SettingsState
   studio.locks = sanitizeLocks(studioRaw.locks);
 
   return { ok: true, value: { schemaVersion: 1, user, studio } };
+}
+
+/**
+ * What differs from the defaults. A new default then reaches everyone who did not change the value.
+ * A locked key is kept, because a lock freezes its value.
+ */
+export function changedSettings(state: SettingsStateV1): object {
+  const { user, studio } = state;
+  const pick = (values: object, defaults: object): object =>
+    Object.fromEntries(
+      Object.entries(values).filter(
+        ([key, value]) => studio.locks[key] === true || JSON.stringify(value) !== JSON.stringify((defaults as Record<string, unknown>)[key])
+      )
+    );
+  return { schemaVersion: 1, user: pick(user, DEFAULT_SETTINGS.user), studio: pick(studio, DEFAULT_SETTINGS.studio) };
 }
