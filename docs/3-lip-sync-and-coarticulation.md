@@ -66,7 +66,7 @@ The spans of a word always sum to the word's time window and never cross its end
 
 ### Operating rules
 
-1. G2P is loaded lazily (`FaceController` preloads it in the constructor). Until `isG2pReady() === true` (the first moments; the pruned lexicon parses in ~15 ms) the character path runs for the EN engine — the avatar always speaks. The Polish engine needs no lexicon and starts at once.
+1. G2P is loaded lazily (`VisemeTrack`, `src/lipsync/viseme-track.ts`, preloads it when the face is attached). Until `isG2pReady() === true` (the first moments; the pruned lexicon parses in ~15 ms) the character path runs for the EN engine — the avatar always speaks. The Polish engine needs no lexicon and starts at once.
 2. No lexicon entry → rule-based letter-to-sound fallback (never an empty list for a word that has letters).
 3. `source === 'energy-fallback'` (no alignment from the server) takes priority — then only the jaw ∝ RMS energy (see below) is driven, without text conversion.
 4. The Studio Animation panel select "Lip-sync engine" chooses `phoneme-en`, `phoneme-pl` or `char` in real time (persisted in the settings blob; the legacy value `phoneme` migrates to `phoneme-en`). Words with Polish evidence are routed to the Polish rules by either phoneme engine.
@@ -92,10 +92,10 @@ The default ARKit combos are reference values — on a specific rig (MetaPerson)
 - "↺ Reset this key" restores the default table; "✖ Reset ALL viseme keys" clears everything.
 
 Data layer: `src/lipsync/viseme-overrides.ts` (list of viseme keys, storage, `defaultVisemeShapes`);
-application: `FaceController` (`applyVisemeOverridesRecord` / `previewViseme`); UI: `src/ui/studio/panels/visemes-panel.ts`.
+application: `VisemeTrack` (`src/lipsync/viseme-track.ts`), reached through `FaceController` (`applyVisemeOverridesRecord` / `previewViseme`); UI: `src/ui/studio/panels/visemes-panel.ts`.
 
 ### Acoustic fallback, jaw-only (no alignment)
-When `audio_event` does not carry `alignment`, `src/audio/energy-fallback.ts` generates substitute markers from the RMS energy of the signal (70 ms windows, `source: 'energy-fallback'`). `FaceController` then queues **only `jawOpen`** ∝ energy (no false vowels — before v1.1 the fallback inserted A/O/E/I and caused a rhythmic flapping of the mouth). Telemetry and the Studio badge (`ALIGN: EL ✓` / `ALIGN: FALLBACK ⚠`) show which source actually drives the mouth; in user mode a subtle chip "Simplified lip-sync" stands in the upper left corner while the fallback is active and clears after two consecutive chunks with real alignment. The window count is rounded (a tail of at least half a window becomes a slice), silence yields no viseme, and an invalid sample rate is rejected loudly.
+When `audio_event` does not carry `alignment`, `src/audio/energy-fallback.ts` generates substitute markers from the RMS energy of the signal (70 ms windows, `source: 'energy-fallback'`). `VisemeTrack` then queues **only `jawOpen`** ∝ energy (no false vowels — before v1.1 the fallback inserted A/O/E/I and caused a rhythmic flapping of the mouth). Telemetry and the Studio badge (`ALIGN: EL ✓` / `ALIGN: FALLBACK ⚠`) show which source actually drives the mouth; in user mode a subtle chip "Simplified lip-sync" stands in the upper left corner while the fallback is active and clears after two consecutive chunks with real alignment. The window count is rounded (a tail of at least half a window becomes a slice), silence yields no viseme, and an invalid sample rate is rejected loudly.
 
 ---
 
@@ -276,7 +276,7 @@ Properties of this loop:
 * **Single owner** of `morphTargetInfluences` — `FaceController` (see the architecture in [docs/4](4-audio-and-barge-in.md)).
 * `lambdaForShape` controls the "size" of the mouth per muscle group (table above): too small = clipped speech, too large = a chewing machine.
 * **Forced closure**: for `M/B/P` the closure (press + roll, and `mouthClose` capped at 0.85 of scale) takes precedence over `jawOpen` through the closure-priority rule above — closure is visually dominant.
-* Implementation in code: `src/lipsync/viseme-scheduler.ts` — `scaleForShape()`, `lambdaForShape()`, `update()`; all constants in `src/realism/anim-config.ts`. The per-frame hot path allocates nothing (scratch maps, in-place queue compaction — verified in `tests/hot-path-allocations.test.ts`).
+* Implementation in code: `src/lipsync/viseme-track.ts` (letters → poses) and `src/lipsync/viseme-scheduler.ts` — `scaleForShape()`, `lambdaForShape()`, `update()`; all constants in `src/realism/anim-config.ts`. The per-frame hot path allocates nothing (scratch maps, in-place queue compaction — verified in `tests/hot-path-allocations.test.ts`).
 
 
 ---
