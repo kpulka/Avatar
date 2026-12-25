@@ -19,6 +19,8 @@ function fakeOutput(log: string[]) {
     block: (error: Error) => void;
   }
   const claims: FakeClaim[] = [];
+  /** What the audio does when a chunk is queued; by default nothing. */
+  const onPlay: { run: () => void } = { run: () => undefined };
   const end = (claim: FakeClaim | undefined): void => {
     if (!claim?.active) return;
     claim.active = false;
@@ -38,13 +40,16 @@ function fakeOutput(log: string[]) {
       },
       unlocked,
       play: () => {
-        if (own.active) log.push('play');
+        if (own.active) {
+          onPlay.run();
+          log.push('play');
+        }
         return 0;
       },
       cancel: () => end(own),
     };
   };
-  return { output: { claim } as unknown as SpeechOutput, claims, claim };
+  return { output: { claim } as unknown as SpeechOutput, claims, claim, onPlay };
 }
 
 function demo(options: { script?: DemoScript | null; free?: boolean } = {}) {
@@ -54,7 +59,7 @@ function demo(options: { script?: DemoScript | null; free?: boolean } = {}) {
   events.on('transcript:agent', (text) => log.push(`text ${text}`));
   events.on('toast', ({ message }) => log.push(`toast ${message}`));
   const requests: Array<{ done: (sound: DemoSound) => void; fail: (error: Error) => void }> = [];
-  const { output, claims, claim } = fakeOutput(log);
+  const { output, claims, claim, onPlay } = fakeOutput(log);
   const loadScript = vi.fn(async () => (options.script === undefined ? SCRIPT : options.script));
   const player = new DemoPlayer({
     output,
@@ -70,9 +75,32 @@ function demo(options: { script?: DemoScript | null; free?: boolean } = {}) {
     claims,
     claim,
     loadScript,
+    output,
+    events,
+    onPlay: (run: () => void) => void (onPlay.run = run),
+    failPlay: (error: Error) =>
+      void (onPlay.run = () => {
+        throw error;
+      }),
     request: (n: number) => defined(requests[n]),
     last: () => defined(claims.at(-1)),
   };
+}
+
+/** A valid file of two samples. */
+function wavFile(): ArrayBuffer {
+  const file = Buffer.alloc(48);
+  file.write('RIFF', 0);
+  file.writeUInt32LE(40, 4);
+  file.write('WAVEfmt ', 8);
+  file.writeUInt32LE(16, 16);
+  file.writeUInt16LE(1, 20);
+  file.writeUInt16LE(1, 22);
+  file.writeUInt32LE(24000, 24);
+  file.writeUInt16LE(16, 34);
+  file.write('data', 36);
+  file.writeUInt32LE(4, 40);
+  return new Uint8Array(file).buffer;
 }
 
 const flush = async (): Promise<void> => {
@@ -199,6 +227,60 @@ describe('DemoPlayer', () => {
     d.request(0).fail(new Error('network'));
     await playing;
     expect(d.log).toEqual(['claim demo', 'loading', 'off', 'claim live']);
+  });
+
+  // R01
+  it('stop, play again with the real loader: the second demo has a download of its own', async () => {
+    vi.resetModules();
+    const { loadDemoSound } = await import('../src/audio/demo-clip');
+    const requests: Array<{ fail: (error: Error) => void; done: () => void; signal?: AbortSignal | null }> = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        (_address: string, init?: RequestInit) =>
+          new Promise<Response>((resolve, reject) => {
+            requests.push({ fail: reject, done: () => resolve(new Response(wavFile())), signal: init?.signal });
+          })
+      )
+    );
+    const d = demo();
+    const player = new DemoPlayer({ output: d.output, events: d.events, isFree: () => true, loadScript: d.loadScript, loadSound: loadDemoSound });
+    await player.prepare();
+    const first = player.play();
+    player.stop();
+    const second = player.play();
+    expect(requests).toHaveLength(2);
+    expect(requests[0]?.signal?.aborted).toBe(true);
+    defined(requests[0]).fail(new Error('aborted'));
+    await first;
+    defined(requests[1]).done();
+    await second;
+    expect(d.log.filter((line) => line.startsWith('toast'))).toEqual([]);
+    expect(d.log.at(-1)).toBe('playing');
+    vi.unstubAllGlobals();
+  });
+
+  // R02
+  it('a sound that cannot be played gives one message, and the demo is over', async () => {
+    const d = await ready();
+    const playing = d.player.play();
+    d.failPlay(new Error('NotSupportedError'));
+    d.request(0).done(SOUND);
+    await expect(playing).resolves.toBeUndefined();
+    expect(d.log.slice(-2)).toEqual(['off', `toast ${t('toast.demoFailed')}`]);
+    expect(d.last().active).toBe(false);
+  });
+
+  // R06
+  it.each(['transcript:agent', 'play'] as const)('a call that starts during "%s" leaves the demo off', async (when) => {
+    const d = await ready();
+    if (when === 'play') d.onPlay(() => void d.claim('live'));
+    else d.events.on('transcript:agent', () => void d.claim('live'));
+    const playing = d.player.play();
+    d.request(0).done(SOUND);
+    await playing;
+    expect(d.log).toContain('off');
+    expect(d.log).not.toContain('playing');
   });
 
   it('nothing happens during a conversation', async () => {

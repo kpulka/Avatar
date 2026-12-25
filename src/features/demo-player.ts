@@ -44,7 +44,14 @@ export class DemoPlayer {
     if (!script || this.state !== 'off' || !this.deps.isFree()) return;
 
     const over = (): void => this.setState('off');
-    const playback = output.claim('demo', { drained: over, cancelled: over });
+    const download = new AbortController();
+    const playback = output.claim('demo', {
+      drained: over,
+      cancelled: () => {
+        download.abort();
+        over();
+      },
+    });
     this.playback = playback;
     this.setState('loading');
     playback.unlocked.catch((error: unknown) => {
@@ -54,15 +61,21 @@ export class DemoPlayer {
 
     let sound: DemoSound;
     try {
-      sound = await loadSound();
+      sound = await loadSound(download.signal);
     } catch (error) {
       if (playback.active) this.fail(playback, t('toast.demoFailed'), error);
       return;
     }
     if (!playback.active) return; // stopped, or another demo or a conversation has the sound now
-    events.emit('transcript:agent', script.text);
-    playback.play(sound.pcm, sound.sampleRate, { alignment: script.alignment });
-    this.setState('playing');
+    try {
+      // A listener of an event can stop the demo or start a call at once, so look again after each step.
+      events.emit('transcript:agent', script.text);
+      if (!playback.active) return;
+      playback.play(sound.pcm, sound.sampleRate, { alignment: script.alignment });
+      if (playback.active) this.setState('playing');
+    } catch (error) {
+      if (playback.active) this.fail(playback, t('toast.demoFailed'), error);
+    }
   }
 
   public stop(): void {

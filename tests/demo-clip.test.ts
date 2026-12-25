@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { resolve } from 'node:path';
 import { loadDemoScript, parseWavPcm16, type DemoScript } from '../src/audio/demo-clip';
 
 const ALIGNMENT = { chars: ['H', 'i'], char_start_times_ms: [0, 100], char_durations_ms: [100, 100] };
@@ -47,6 +50,57 @@ describe('parseWavPcm16', () => {
   ])('throws for %s', (_name, file) => {
     expect(() => parseWavPcm16(file)).toThrow();
   });
+});
+
+// R03
+describe('parseWavPcm16: a file that is cut off or wrong', () => {
+  const bytes = (): Uint8Array => new Uint8Array(wav());
+  /** Offset of a chunk in the file of `wav()`. */
+  const at = (name: string): number => Buffer.from(bytes()).indexOf(name);
+  const patched = (offset: number, value: number): ArrayBuffer => {
+    const file = bytes();
+    new DataView(file.buffer).setUint32(offset, value, true);
+    return file.buffer as ArrayBuffer;
+  };
+
+  it.each<[string, () => ArrayBuffer]>([
+    ['less sound than announced', () => patched(at('data') + 4, 606_720)],
+    ['a chunk after the sound that is cut off', () => new Uint8Array([...bytes(), ...Buffer.from('LIST'), 9, 0, 0, 0, 1]).buffer],
+    ['half a sample', () => wav({ pcm: [1, 2, 3] })],
+    ['a format chunk that is too small', () => patched(at('fmt ') + 4, 14)],
+  ])('throws for %s', (_name, file) => {
+    expect(() => parseWavPcm16(file())).toThrow();
+  });
+});
+
+// R04: every case gets a fake key and a fake `fetch`, so nothing can be sent or paid for.
+describe('scripts/make-demo-clip.mjs', () => {
+  const script = resolve('scripts/make-demo-clip.mjs');
+  const fakeFetch = "data:text/javascript,globalThis.fetch=async()=>{console.log('SENT');return new Response('',{status:500})}";
+  const run = (args: string[]) =>
+    spawnSync(process.execPath, ['--import', fakeFetch, script, ...args], {
+      cwd: tmpdir(), // nothing may be written into the repository
+      env: { ...process.env, ELEVENLABS_API_KEY: 'fake-test-key' },
+      encoding: 'utf8',
+    });
+
+  it.each([[['--result=', '--pcm=']], [['--result=']], [['--result=x.json', '--pcm=']], [['--result', 'x.json']]])(
+    '%j is an error, and nothing is sent',
+    (args) => {
+      const { status, stdout, stderr } = run(args);
+      expect(stdout).not.toContain('SENT');
+      expect(status).toBe(2);
+      expect(stderr).toContain('Usage:');
+    },
+    60_000
+  );
+
+  it('without an option it prints its help, and nothing is sent', () => {
+    const { status, stdout } = run([]);
+    expect(stdout).not.toContain('SENT');
+    expect(stdout).toContain('--generate');
+    expect(status).toBe(0);
+  }, 60_000);
 });
 
 describe('loadDemoScript', () => {

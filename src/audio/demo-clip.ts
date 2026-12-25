@@ -19,20 +19,26 @@ export function parseWavPcm16(file: ArrayBuffer): DemoSound {
   const id = (at: number): string => String.fromCharCode(...new Uint8Array(file, at, 4));
   if (file.byteLength < 12 || id(0) !== 'RIFF' || id(8) !== 'WAVE') throw new Error('Not a WAV file');
   let sampleRate = 0;
+  let sound: DemoSound | null = null;
+  // Every chunk is looked at, also after the sound: a file that is cut off must not be kept.
   for (let at = 12; at + 8 <= file.byteLength;) {
     const name = id(at);
     const size = view.getUint32(at + 4, true);
     const body = at + 8;
+    if (body + size > file.byteLength) throw new Error('A WAV file that is cut off');
     if (name === 'fmt ') {
+      if (size < 16) throw new Error('A WAV file with a broken format chunk');
       const [format, channels, bits] = [view.getUint16(body, true), view.getUint16(body + 2, true), view.getUint16(body + 14, true)];
       if (format !== 1 || channels !== 1 || bits !== 16) throw new Error('Not a WAV file with 16 bit mono');
       sampleRate = view.getUint32(body + 4, true);
     } else if (name === 'data' && size > 0 && sampleRate > 0) {
-      return { sampleRate, pcm: new Uint8Array(file.slice(body, body + size)) };
+      if (size % 2) throw new Error('A WAV file with half a sample');
+      sound ??= { sampleRate, pcm: new Uint8Array(file.slice(body, body + size)) };
     }
     at = body + size + (size % 2); // a chunk of odd length has a padding byte
   }
-  throw new Error('A WAV file without sound');
+  if (!sound) throw new Error('A WAV file without sound');
+  return sound;
 }
 
 /** The .json file. `null` when it is missing or not usable; never throws. */
@@ -57,19 +63,16 @@ export async function loadDemoScript(): Promise<DemoScript | null> {
   }
 }
 
-let sound: Promise<DemoSound> | null = null;
+let loaded: DemoSound | null = null;
 
-/** The .wav file, loaded once. After a failure the next call tries again. */
-export function loadDemoSound(): Promise<DemoSound> {
-  sound ??= fetchSound().catch((error: unknown) => {
-    sound = null;
-    throw error;
-  });
-  return sound;
-}
-
-async function fetchSound(): Promise<DemoSound> {
-  const response = await fetch(`${CLIP_URL}.wav`);
+/**
+ * The .wav file, kept once it has arrived. Until then every attempt has a download of its own: an attempt that was
+ * stopped must not decide about the next one.
+ */
+export async function loadDemoSound(signal?: AbortSignal): Promise<DemoSound> {
+  if (loaded) return loaded;
+  const response = await fetch(`${CLIP_URL}.wav`, { signal });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  return parseWavPcm16(await response.arrayBuffer());
+  const sound = parseWavPcm16(await response.arrayBuffer());
+  return (loaded = sound);
 }

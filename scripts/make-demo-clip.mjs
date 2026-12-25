@@ -3,7 +3,7 @@
 //
 // 1. With the ElevenLabs API. Costs credits. Needs ELEVENLABS_API_KEY; ELEVENLABS_VOICE_ID and ELEVENLABS_MODEL_ID
 //    are optional.
-//      node scripts/make-demo-clip.mjs
+//      node scripts/make-demo-clip.mjs --generate
 // 2. From a finished fal.ai job with timestamps and output_format pcm_24000. Needs no key and no network.
 //      node scripts/make-demo-clip.mjs --result result.json --pcm sound.pcm
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -15,8 +15,23 @@ const RATE = 24000;
 /** An error whose text may be shown. All others may contain details of the request. */
 class ClipError extends Error {}
 
+const USAGE = `Usage:
+  node scripts/make-demo-clip.mjs --generate                             record with the ElevenLabs API (costs credits)
+  node scripts/make-demo-clip.mjs --result <file.json> --pcm <file.pcm>  use a finished fal.ai job`;
+
+/** The command line is wrong: exit code 2, and nothing was sent. */
+class UsageError extends ClipError {}
+
 try {
-  const { result, pcm: pcmFile } = readArguments();
+  const options = readArguments();
+  if (options) await makeClip(options);
+  else console.log(USAGE);
+} catch (error) {
+  console.error(error instanceof ClipError ? error.message : 'Could not generate the demo clip.');
+  process.exitCode = error instanceof UsageError ? 2 : 1;
+}
+
+async function makeClip({ result, pcm: pcmFile }) {
   const { text, pcm, alignment } = result ? await fromFal(result, pcmFile) : await fromElevenLabs();
   const metadata = { text, sampleRate: RATE, alignment: toMilliseconds(alignment) };
   if (!pcm.length || pcm.length % 2 || pcm.length > 0xffffffff - 36) throw new ClipError('Invalid PCM audio');
@@ -25,20 +40,21 @@ try {
   await writeFile('public/demo/demo-hello.wav', Buffer.concat([wavHeader(pcm.length, RATE), pcm]));
   await writeFile('public/demo/demo-hello.json', JSON.stringify(metadata));
   console.log('Created public/demo/demo-hello.wav and demo-hello.json');
-} catch (error) {
-  console.error(error instanceof ClipError ? error.message : 'Could not generate the demo clip.');
-  process.exitCode = 1;
 }
 
+/** `null` when there is no option at all. An empty value is a mistake, never a silent choice of the paid way. */
 function readArguments() {
-  const usage = 'Usage: node scripts/make-demo-clip.mjs [--result <file.json> --pcm <file.pcm>]';
   let values;
   try {
-    ({ values } = parseArgs({ options: { result: { type: 'string' }, pcm: { type: 'string' } } }));
+    ({ values } = parseArgs({ options: { generate: { type: 'boolean' }, result: { type: 'string' }, pcm: { type: 'string' } } }));
   } catch {
-    throw new ClipError(usage);
+    throw new UsageError(USAGE);
   }
-  if (Boolean(values.result) !== Boolean(values.pcm)) throw new ClipError(usage);
+  const { generate, result, pcm } = values;
+  if (generate === undefined && result === undefined && pcm === undefined) return null;
+  const isFromFiles = !generate && Boolean(result) && Boolean(pcm);
+  const isPaid = generate === true && result === undefined && pcm === undefined;
+  if (!isFromFiles && !isPaid) throw new UsageError(USAGE);
   return values;
 }
 
