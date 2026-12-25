@@ -266,10 +266,13 @@ describe('Phase 15 copy contract', () => {
     expect(html).not.toMatch(/<h2|<button|<p[ >]/);
   });
 
-  it('no inline user-visible string literals in src/ui or container.ts (all copy flows through t())', () => {
+  it('no inline user-visible string literals in src/ui or the composition root (all copy flows through t())', () => {
     // text / placeholder / ariaLabel / title / textContent assigned a literal that contains letters.
     const sinks = /\b(?:text|placeholder|ariaLabel|title|textContent|tooltip)\s*[:=]\s*(['"`])([^'"`$]*[A-Za-z]{2,}[^'"`$]*)\1/g;
-    const files = [...listTs('src/ui'), join(ROOT, 'src/app/container.ts')];
+    const files = [
+      ...listTs('src/ui'),
+      ...['container', 'presentation-mode', 'avatar-messages'].map((name) => join(ROOT, `src/app/${name}.ts`)),
+    ];
     const offenders: string[] = [];
     for (const file of files) {
       const text = readFileSync(file, 'utf8');
