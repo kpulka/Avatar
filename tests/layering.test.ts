@@ -68,12 +68,13 @@ function collectModules(): { files: string[]; edges: Edge[]; unresolved: string[
   const unresolved: string[] = [];
   for (const from of files) {
     const text = readFileSync(join(SRC, from), 'utf8');
-    for (const spec of importSpecifiers(from, text)) {
+    for (const imported of importSpecifiers(from, text)) {
+      const spec = imported.replace(/\?.*$/, ''); // a Vite query such as ?worker&url does not belong to the file name
       if (NON_CODE_TARGET.test(spec)) continue;
       const base = posix.normalize(posix.join(posix.dirname(from), spec));
       const to = [`${base}.ts`, `${base}/index.ts`, base].find((candidate) => known.has(candidate));
       if (to) edges.push({ from, to });
-      else unresolved.push(`${from}: ${spec}`);
+      else unresolved.push(`${from}: ${imported}`);
     }
   }
   return { files, edges, unresolved };
@@ -143,6 +144,10 @@ describe('layering gate: import contract (14-02)', () => {
     expect(files.length).toBeGreaterThan(60);
     expect(edges.length).toBeGreaterThan(150);
     expect(unresolved).toEqual([]);
+  });
+
+  it('follows an import with a query: the worklet that the microphone loads by its address', () => {
+    expect(edges).toContainEqual({ from: 'audio/mic-capture.ts', to: 'audio/mic-worklet.ts' });
   });
 
   it('every module is classified into a layer', () => {

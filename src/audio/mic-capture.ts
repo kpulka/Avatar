@@ -1,4 +1,5 @@
-import { resampleFloat32, float32ToInt16, int16ToBase64 } from './pcm-resampler';
+import workletUrl from './mic-worklet?worker&url';
+import { int16ToBase64 } from './pcm-resampler';
 
 /** Builds getUserMedia constraints with an optional device choice (F11). */
 export function buildAudioConstraints(deviceId: string | null): MediaTrackConstraints {
@@ -11,13 +12,29 @@ export function buildAudioConstraints(deviceId: string | null): MediaTrackConstr
   };
 }
 
+/** Takes back what a capture has opened, the last step first. */
+function giveBack(undo: Array<() => void>): void {
+  for (let step = undo.pop(); step; step = undo.pop()) {
+    try {
+      step();
+    } catch (error) {
+      // The step that closes the microphone comes last. Nothing before it may keep it from running.
+      console.warn('[MicCapture] Could not release a part of the capture:', error);
+    }
+  }
+}
+
 export class MicCapture {
+  /** Called when the microphone is gone and no other one could be opened. Plan 21-02 connects it. */
+  public onLost: (error: unknown) => void = () => undefined;
+
   private audioCtx: AudioContext | null = null;
-  private mediaStream: MediaStream | null = null;
-  private sourceNode: MediaStreamAudioSourceNode | null = null;
-  private processorNode: ScriptProcessorNode | null = null;
-  private isRunning = false;
   private deviceId: string | null = null;
+  /** The steps that give the running capture back, or null while no microphone is open. */
+  private undo: Array<() => void> | null = null;
+  /** Number of the latest start() or stop(). A start() that finds another number after a wait has been overtaken. */
+  private run = 0;
+  private failedLoads = 0;
 
   constructor(existingCtx?: AudioContext) {
     if (existingCtx) {
@@ -61,76 +78,109 @@ export class MicCapture {
     return this.audioCtx;
   }
 
+  /**
+   * Opens the microphone. A start that stop() or a newer start() overtakes ends without an error and gives back what
+   * it has opened; so does a start that fails.
+   */
   public async start(onChunk: (base64Chunk: string) => void): Promise<void> {
-    if (this.isRunning) return;
+    if (this.undo) return;
+    const run = ++this.run;
+    const undo: Array<() => void> = [];
+    try {
+      const ctx = await this.unlockAudioContext();
+      // Before the browser asks for the microphone: a page that cannot record does not ask.
+      await this.loadWorklet(ctx);
+      if (run !== this.run) return;
 
-    const ctx = await this.unlockAudioContext();
+      const stream = await this.openStream(run);
+      undo.push(() => stream.getTracks().forEach((track) => track.stop()));
+      if (run !== this.run) return;
 
-    this.mediaStream = await navigator.mediaDevices.getUserMedia({
-      audio: buildAudioConstraints(this.deviceId),
-    });
+      const source = ctx.createMediaStreamSource(stream);
+      undo.push(() => source.disconnect());
+      const node = new AudioWorkletNode(ctx, 'mic-capture', {
+        numberOfInputs: 1,
+        numberOfOutputs: 1,
+        channelCount: 1,
+        channelCountMode: 'explicit',
+      });
+      undo.push(() => {
+        node.port.onmessage = null;
+        node.port.postMessage('stop'); // the audio context outlives the call, so the processor has to be told
+        node.disconnect();
+      });
+      // The browser runs only nodes that lead to the speakers. The gain of 0 makes sure that nobody hears the microphone.
+      const silent = ctx.createGain();
+      silent.gain.value = 0;
+      undo.push(() => silent.disconnect());
 
-    this.sourceNode = ctx.createMediaStreamSource(this.mediaStream);
+      node.port.onmessage = (event: MessageEvent<Int16Array>) => onChunk(int16ToBase64(event.data));
+      source.connect(node);
+      node.connect(silent);
+      silent.connect(ctx.destination);
 
-    // Buffer of 4096 samples (~85ms at 48kHz, ~92ms at 44.1kHz)
-    // optimal audio packet size for the server-side VAD speech detection
-    const bufferSize = 4096;
-    this.processorNode = ctx.createScriptProcessor(bufferSize, 1, 1);
-
-    this.processorNode.onaudioprocess = (e: AudioProcessingEvent) => {
-      if (!this.isRunning) return;
-
-      const inputChannelData = e.inputBuffer.getChannelData(0);
-
-      // 1. Resampling to 16 kHz
-      const resampled = resampleFloat32(inputChannelData, ctx.sampleRate, 16000);
-
-      // 2. Conversion to 16-bit Int16 PCM
-      const int16 = float32ToInt16(resampled);
-
-      // 3. Encode to base64 and send
-      const base64Chunk = int16ToBase64(int16);
-      onChunk(base64Chunk);
-    };
-
-    this.sourceNode.connect(this.processorNode);
-    // Mute the processor output to avoid a feedback loop (audio feedback)
-    const silentGain = ctx.createGain();
-    silentGain.gain.value = 0;
-    this.processorNode.connect(silentGain);
-    silentGain.connect(ctx.destination);
-
-    this.isRunning = true;
-    console.debug(`[MicCapture] Microphone active. Source sample rate: ${ctx.sampleRate}Hz -> output: 16000Hz`);
+      // Both events can arrive after stop() or after a newer start. Then they mean nothing.
+      const isLive = (): boolean => this.undo === undo;
+      stream.getAudioTracks()[0]?.addEventListener('ended', () => {
+        if (isLive()) void this.recover(onChunk);
+      });
+      node.onprocessorerror = () => {
+        if (!isLive()) return;
+        this.stop();
+        this.onLost(new Error('The microphone processor stopped.')); // no new start: the same code would fail again
+      };
+      this.undo = undo;
+      console.debug(`[MicCapture] Microphone active, ${ctx.sampleRate} Hz`);
+    } catch (error) {
+      if (run === this.run) throw error;
+    } finally {
+      if (this.undo !== undo) giveBack(undo);
+    }
   }
 
   public stop(): void {
-    if (!this.isRunning) return;
-
-    this.isRunning = false;
-
-    if (this.processorNode) {
-      this.processorNode.disconnect();
-      this.processorNode.onaudioprocess = null;
-      this.processorNode = null;
-    }
-
-    if (this.sourceNode) {
-      this.sourceNode.disconnect();
-      this.sourceNode = null;
-    }
-
-    if (this.mediaStream) {
-      for (const track of this.mediaStream.getTracks()) {
-        track.stop();
-      }
-      this.mediaStream = null;
-    }
-
+    this.run++;
+    if (!this.undo) return;
+    const undo = this.undo;
+    this.undo = null;
+    giveBack(undo);
     console.debug('[MicCapture] Microphone stopped.');
   }
 
   public getIsRunning(): boolean {
-    return this.isRunning;
+    return this.undo !== null;
+  }
+
+  /** A browser never asks again for the address of a worklet that failed once, so the next try gets a new one. */
+  private async loadWorklet(ctx: AudioContext): Promise<void> {
+    try {
+      await ctx.audioWorklet.addModule(`${workletUrl}#${this.failedLoads}`);
+    } catch (error) {
+      this.failedLoads++;
+      throw error;
+    }
+  }
+
+  /** The chosen microphone, or the default one while the chosen one is not connected. The choice itself stays. */
+  private async openStream(run: number): Promise<MediaStream> {
+    try {
+      return await navigator.mediaDevices.getUserMedia({ audio: buildAudioConstraints(this.deviceId) });
+    } catch (error) {
+      const name = (error as { name?: string } | null)?.name;
+      const isMissing = this.deviceId !== null && (name === 'OverconstrainedError' || name === 'NotFoundError');
+      if (!isMissing || run !== this.run) throw error;
+      console.warn('[MicCapture] The chosen microphone is not connected, using the default one.');
+      return navigator.mediaDevices.getUserMedia({ audio: buildAudioConstraints(null) });
+    }
+  }
+
+  /** The browser took the microphone away (never after our own stop): one new start with what is connected now. */
+  private async recover(onChunk: (base64Chunk: string) => void): Promise<void> {
+    this.stop();
+    try {
+      await this.start(onChunk);
+    } catch (error) {
+      this.onLost(error);
+    }
   }
 }

@@ -26,7 +26,8 @@ const ROOT = dirname(fileURLToPath(import.meta.url));
 const SRC = join(ROOT, 'src');
 
 /** Resolve a relative specifier to a module name under src/ ('a/b.ts'), or undefined (non-code, unknown). */
-function resolveModule(fromModule: string, spec: string): string | undefined {
+function resolveModule(fromModule: string, imported: string): string | undefined {
+  const spec = imported.replace(/\?.*$/, ''); // a Vite query such as ?worker&url does not belong to the file name
   if (!spec.startsWith('.') || /\.(css|json|svg|png|glb)$/.test(spec)) return undefined;
   const base = posix.normalize(posix.join(posix.dirname(fromModule), spec));
   return [`${base}.ts`, `${base}/index.ts`, base].find((candidate) => candidate.endsWith('.ts') && existsSync(join(SRC, candidate)));
