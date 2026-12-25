@@ -100,7 +100,7 @@ It returns an `src/app/container.ts#AppHandle` with the services, the store and 
 
 **Settings.** The stored entry holds only values that differ from the defaults, and values of locked keys (`src/app/store/settings-schema.ts#changedSettings`). An import reloads the page (`src/app/store/settings-store.ts#SettingsStore.importProfile`). A locked `uiMode` keeps visitors in the user layer; only the address `?studio=1` opens the Studio then (`src/app/ui-mode.ts#createUiMode`).
 
-**Known gaps (not covered by that guarantee).** These stay after `dispose()`: the element `.user-layer`, the exit button of the presentation mode, the orbit controls (`src/core/camera.ts#AppCamera.controls`) with their listeners on the canvas, and the loaded avatar in memory. All of them are harmless for a page that lives as long as its tab.
+**Known gaps (not covered by that guarantee).** These stay after `dispose()`: the element `.user-layer`, the exit button of the presentation mode and the orbit controls (`src/core/camera.ts#AppCamera.controls`) with their listeners on the canvas. All of them are harmless for a page that lives as long as its tab.
 
 ## 4. Communication: events up, commands down
 

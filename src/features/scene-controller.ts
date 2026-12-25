@@ -79,6 +79,7 @@ export class SceneController implements SceneService {
     const run = ++this.started;
     this.deps.loader
       .load(DEFAULT_AVATAR.url, undefined, (loadedBytes) => {
+        if (run < this.shown) return;
         this.deps.events.emit('avatar:progress', { fraction: Math.min(1, loadedBytes / DEFAULT_AVATAR.sizeBytes) });
       })
       .then((avatar) => {
@@ -106,9 +107,14 @@ export class SceneController implements SceneService {
     this.show(run, createTestAvatar(), 'Demo ARKit Avatar (52 shapes)');
   }
 
-  /** The application is closing: a load that ends from now on is thrown away and not reported. */
+  /** The application is closing: the avatar is released, and a load that ends from now on is thrown away unreported. */
   public dispose(): void {
     this.shown = Infinity;
+    this.deps.scene.clearAvatar();
+    this.root = null;
+    this.faceDriver = null;
+    this.parts = { torso: undefined, leftEye: undefined, rightEye: undefined };
+    this.avatarInfo = null;
   }
 
   /** Puts a loaded avatar on the stage, unless one that was started later is already there. */
