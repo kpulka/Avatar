@@ -65,6 +65,18 @@ describe('AppRenderer', () => {
     gpu.isReady = true;
     await vi.advanceTimersByTimeAsync(200);
     expect(gpu.log).toEqual(['avatar released', 'avatar released', 'disposed']);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  // F10
+  it('waits at most 5 s: whoever waits for the shaders goes on, then the renderer goes', async () => {
+    const renderer = new AppRenderer({ canvas: document.createElement('canvas') });
+    void compile(renderer).then(() => gpu.log.push('avatar released'));
+    renderer.dispose();
+    await vi.advanceTimersByTimeAsync(4900);
+    expect(gpu.log).toEqual([]);
+    await vi.advanceTimersByTimeAsync(110);
+    expect(gpu.log.slice(0, 2)).toEqual(['avatar released', 'disposed']);
   });
 
   it('a compilation that fails does not keep it', async () => {
