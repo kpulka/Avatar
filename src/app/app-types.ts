@@ -10,8 +10,10 @@ import { AnimationMode, CharAlignment, FaceDriver, FramesClip } from '../types/a
 import { CalibrationPresetName, CalibrationProfile } from '../lipsync/calibration';
 import { VisemeOverrideMap } from '../lipsync/viseme-overrides';
 import type { LipSyncEngine } from '../lipsync/lipsync-engine';
+import type { SessionState, VoiceErrorCode } from '../types/voice';
 import type { AnimationSourceRegistry } from '../lipsync/animation-sources';
 
+/** Short form of the session for pages that embed the avatar. */
 export type VoiceState = 'listening' | 'speaking' | 'thinking' | 'idle';
 
 export interface AudioChunkEvent {
@@ -53,9 +55,10 @@ export interface CompareResultEvent {
 }
 
 export interface AppEvents {
+  'voice:session': Readonly<SessionState>;
   'voice:state': VoiceState;
-  'voice:error': string;
-  'voice:muted': boolean;
+  /** Comes after `voice:session` with `off`, in the same task. */
+  'voice:error': VoiceErrorCode;
   'transcript:user': string;
   'transcript:agent': string;
   'audio:chunk': AudioChunkEvent;
@@ -83,13 +86,12 @@ export interface TelemetrySample {
 }
 
 export interface ConversationService {
+  /** Does nothing without an avatar on the stage. A failure comes as `voice:error`, never as a rejection. */
   start(): Promise<void>;
   stop(): Promise<void>;
-  toggle(): Promise<void>;
   toggleMute(): void;
-  isMuted(): boolean;
-  isRunning(): boolean;
-  interrupt(): void;
+  /** Stops what the avatar says now and leaves the call open. */
+  skip(): void;
   setInputDevice(deviceId: string | null): void;
   listInputDevices(): Promise<Array<{ id: string; label: string }>>;
 }

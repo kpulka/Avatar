@@ -7,7 +7,9 @@ const created = vi.hoisted(() => ({
   buses: [] as Array<{ handlerCount(): number }>,
   renderers: [] as Array<{ dispose: ReturnType<typeof vi.fn> }>,
   audioEngines: [] as Array<{ ctx: { close: ReturnType<typeof vi.fn> } }>,
-  speechBackends: [] as Array<{ stop: ReturnType<typeof vi.fn> }>,
+  /** One signal per call. Aborting it closes the connection. */
+  callSignals: [] as AbortSignal[],
+  mics: [] as Array<{ stop: ReturnType<typeof vi.fn> }>,
   embedBridges: [] as Array<{ notifyReady: ReturnType<typeof vi.fn>; notifyError: ReturnType<typeof vi.fn> }>,
 }));
 
@@ -120,27 +122,26 @@ vi.mock('../src/audio/audio-engine', () => ({
     });
   },
 }));
-vi.mock('../src/audio/speech-backend', () => ({
-  ElevenAgentsSpeechBackend: class {
-    constructor() {
-      created.speechBackends.push(this);
-    }
-    onAudioChunk = vi.fn();
-    onInterruption = vi.fn();
-    onUserTranscript = vi.fn();
-    onAgentResponse = vi.fn();
-    onStateChange = vi.fn();
-    start = vi.fn(async () => undefined);
-    stop = vi.fn(async () => undefined);
-    setMuted = vi.fn();
-    getIsMuted = vi.fn(() => false);
-    getIsRunning = vi.fn(() => false);
-    triggerInterruption = vi.fn();
-    getAudioEngine = vi.fn();
-    getOutputSampleRate = vi.fn(() => 16000);
-    setInputDevice = vi.fn();
-    listInputDevices = vi.fn(async () => []);
+vi.mock('../src/audio/elevenlabs-backend', () => ({
+  ElevenLabsBackend: class {
+    connect = vi.fn((_events: unknown, signal: AbortSignal) => void created.callSignals.push(signal));
+    sendMic = vi.fn();
+    sendToolResult = vi.fn();
   },
+}));
+vi.mock('../src/audio/mic-capture', () => ({
+  MicCapture: class {
+    constructor() {
+      created.mics.push(this);
+    }
+    onLost = vi.fn();
+    start = vi.fn(async () => undefined);
+    stop = vi.fn();
+    setMuted = vi.fn();
+    setDeviceId = vi.fn();
+    listDevices = vi.fn(async () => []);
+  },
+  micErrorCode: () => 'mic-missing',
 }));
 vi.mock('../src/prod/embed-bridge', () => ({
   EmbedBridge: class {
@@ -208,7 +209,8 @@ describe('createApp (container smoke, jsdom)', () => {
     created.buses.length = 0;
     created.renderers.length = 0;
     created.audioEngines.length = 0;
-    created.speechBackends.length = 0;
+    created.callSignals.length = 0;
+    created.mics.length = 0;
     created.embedBridges.length = 0;
   });
 
@@ -374,23 +376,36 @@ describe('createApp (container smoke, jsdom)', () => {
     const bus = defined(created.buses[0], 'the container bus');
     const renderer = defined(created.renderers[0], 'the renderer');
     const audio = defined(created.audioEngines[0], 'the audio engine');
-    const speech = defined(created.speechBackends[0], 'the speech backend');
+    const mic = defined(created.mics[0], 'the microphone');
+    await app.services.conversation.start();
+    const call = defined(created.callSignals[0], 'the call');
+    expect(call.aborted).toBe(false);
 
     // Precondition: the app really subscribed (the assertion below cannot pass on an empty bus).
     expect(bus.handlerCount()).toBeGreaterThan(0);
 
     app.dispose();
     expect(bus.handlerCount()).toBe(0);
-    expect(speech.stop).toHaveBeenCalledTimes(1);
+    expect(call.aborted).toBe(true);
+    expect(mic.stop).toHaveBeenCalledTimes(1);
     expect(renderer.dispose).toHaveBeenCalledTimes(1);
     expect(audio.ctx.close).toHaveBeenCalledTimes(1);
 
     // Idempotent: a second dispose neither throws nor releases anything again.
     expect(() => app.dispose()).not.toThrow();
     expect(bus.handlerCount()).toBe(0);
-    expect(speech.stop).toHaveBeenCalledTimes(1);
+    expect(mic.stop).toHaveBeenCalledTimes(1);
     expect(renderer.dispose).toHaveBeenCalledTimes(1);
     expect(audio.ctx.close).toHaveBeenCalledTimes(1);
+  });
+
+  it('without an avatar on the stage no call begins', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const app = createApp(setupDom()); // start() was not called, so nothing has been loaded
+    await app.services.conversation.start();
+    expect(created.callSignals).toHaveLength(0);
+    app.dispose();
+    warn.mockRestore();
   });
 
   it('a sample phrase plays without a call, and dispose() stops it before the engine is gone', () => {

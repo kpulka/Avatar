@@ -19,9 +19,7 @@ import { chromium } from 'playwright-core';
 import { message, mockAgent } from './mock-agent.mjs';
 
 /** Checks that fail today, with the plan that fixes them. A plan that fixes one removes its line. */
-const KNOWN_FAILURES = {
-  'demo-is-not-a-call': '21-02',
-};
+const KNOWN_FAILURES = {};
 
 /** Limit for everything that has to happen. It is long because a busy computer is slow, not broken. */
 const PATIENCE_MS = 30_000;

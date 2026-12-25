@@ -4,14 +4,19 @@
 import { PanelContext, PanelDefinition, PanelHandle } from '../studio/panel-registry';
 import { el } from '../shared/dom';
 import { t } from '../../app/copy';
+import type { SessionState } from '../../types/voice';
 import { INITIAL_DEGRADATION, nextDegradationState, DegradationState } from './lipsync-degradation';
 
-const LABELS: Record<string, string> = {
-  idle: t('status.idle'),
-  listening: t('status.listening'),
-  speaking: t('status.speaking'),
-  thinking: t('status.thinking'),
-};
+/** What the visitor reads. `look` is the end of the CSS class, which knows four looks. */
+function view({ phase, turn, muted }: Readonly<SessionState>): { look: string; label: string } {
+  if (phase === 'off') return { look: 'idle', label: t('status.idle') };
+  if (phase === 'mic-prompt') return { look: 'thinking', label: t('status.micPrompt') };
+  if (phase === 'connecting') return { look: 'thinking', label: t('status.connecting') };
+  if (phase === 'reconnecting') return { look: 'thinking', label: t('status.reconnecting') };
+  if (turn === 'user') return muted ? { look: 'idle', label: t('status.muted') } : { look: 'listening', label: t('status.listening') };
+  if (turn === 'thinking') return { look: 'thinking', label: t('status.thinking') };
+  return { look: 'speaking', label: t('status.speaking') };
+}
 
 export function createStatusPill(): PanelDefinition {
   return {
@@ -24,7 +29,7 @@ export function createStatusPill(): PanelDefinition {
       // role=status makes the label flips (Listening / Speaking / ...) audible to screen readers.
       const state = el('span', {
         className: 'status-pill voice-idle',
-        text: LABELS.idle,
+        text: t('status.idle'),
         role: 'status',
         attrs: { 'aria-live': 'polite' },
       });
@@ -45,11 +50,12 @@ export function createStatusPill(): PanelDefinition {
       ]);
       container.append(root);
 
-      const unsub = events.on('voice:state', (voiceState) => {
-        state.textContent = LABELS[voiceState] ?? voiceState;
-        state.className = `status-pill voice-${voiceState}`;
+      const unsub = events.on('voice:session', (session) => {
+        const { look, label } = view(session);
+        if (state.textContent !== label) state.textContent = label; // screen readers read every change
+        state.className = `status-pill voice-${look}`;
         // A finished session must not leave a stale chip behind.
-        if (voiceState === 'idle') {
+        if (session.phase === 'off') {
           degradation = INITIAL_DEGRADATION;
           degraded.hidden = true;
         }

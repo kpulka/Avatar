@@ -4,6 +4,7 @@
 import { vi } from 'vitest';
 import { TypedEventBus } from '../../src/app/events';
 import { AppEvents, AppServices } from '../../src/app/app-types';
+import type { SessionState } from '../../src/types/voice';
 import { SettingsStore } from '../../src/app/store/settings-store';
 import { PanelContext, PanelUi } from '../../src/ui/studio/panel-registry';
 import { DEFAULT_CALIBRATION_PROFILE } from '../../src/lipsync/calibration';
@@ -23,12 +24,16 @@ export interface UiFixture {
     modalClose: ReturnType<typeof vi.fn>;
     compareRun: ReturnType<typeof vi.fn>;
     compareCancel: ReturnType<typeof vi.fn>;
-    conversationToggle: ReturnType<typeof vi.fn>;
     conversationStart: ReturnType<typeof vi.fn>;
+    conversationStop: ReturnType<typeof vi.fn>;
+    conversationSkip: ReturnType<typeof vi.fn>;
     loadDemo: ReturnType<typeof vi.fn>;
     uiModeSet: ReturnType<typeof vi.fn>;
   };
 }
+
+/** A state of the conversation; what is not named is as in a running call. */
+export const session = (state: Partial<SessionState> = {}): SessionState => ({ phase: 'live', turn: 'user', muted: false, ...state });
 
 export interface FixtureOptions {
   canCompare?: boolean;
@@ -54,8 +59,9 @@ export function createUiFixture(options: FixtureOptions = {}): UiFixture {
     modalClose: vi.fn(),
     compareRun: vi.fn(async () => true),
     compareCancel: vi.fn(),
-    conversationToggle: vi.fn(async () => undefined),
     conversationStart: vi.fn(async () => undefined),
+    conversationStop: vi.fn(async () => undefined),
+    conversationSkip: vi.fn(),
     loadDemo: vi.fn(),
     uiModeSet: vi.fn(),
   };
@@ -65,12 +71,9 @@ export function createUiFixture(options: FixtureOptions = {}): UiFixture {
   const services = {
     conversation: {
       start: spies.conversationStart,
-      stop: vi.fn(async () => undefined),
-      toggle: spies.conversationToggle,
+      stop: spies.conversationStop,
       toggleMute: vi.fn(),
-      isMuted: () => false,
-      isRunning: () => false,
-      interrupt: vi.fn(),
+      skip: spies.conversationSkip,
       setInputDevice: vi.fn(),
       listInputDevices: vi.fn(async () => [{ id: 'mic-1', label: 'Mic 1' }]),
     },

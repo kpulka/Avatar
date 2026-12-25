@@ -1,14 +1,20 @@
 /**
  * ConnectionBanner (Phase 15-05, UIX-05): inline recovery surface for `voice:error`.
  *
- * Shown when a conversation cannot start or the connection drops (including the dedicated
- * microphone-denied / microphone-missing guidance, which arrives as the message). Offers
- * "Try again" and hides itself as soon as a session is live again. The error toast stays as a
- * redundant channel (15-05).
+ * Shown when a conversation cannot start or breaks off. The event carries a code, the sentence comes
+ * from `copy.ts`. Offers "Try again" and hides itself as soon as a new attempt begins.
  */
 import { PanelContext, PanelDefinition, PanelHandle } from '../studio/panel-registry';
 import { el } from '../shared/dom';
-import { t } from '../../app/copy';
+import { t, type CopySlot } from '../../app/copy';
+import type { VoiceErrorCode } from '../../types/voice';
+
+const REASON: Record<VoiceErrorCode, CopySlot> = {
+  'mic-denied': 'errors.mic.denied',
+  'mic-missing': 'errors.mic.missing',
+  unreachable: 'errors.agent.unreachable',
+  rejected: 'errors.agent.rejected',
+};
 
 export function createConnectionBanner(): PanelDefinition {
   return {
@@ -33,15 +39,15 @@ export function createConnectionBanner(): PanelDefinition {
 
       retry.addEventListener('click', () => {
         hide();
-        void services.conversation.start().catch(() => undefined);
+        void services.conversation.start();
       });
 
-      const unsubError = events.on('voice:error', (text) => {
-        message.textContent = text;
+      const unsubError = events.on('voice:error', (code) => {
+        message.textContent = t(REASON[code]);
         root.classList.remove('hidden');
       });
-      const unsubState = events.on('voice:state', (state) => {
-        if (state !== 'idle') hide();
+      const unsubState = events.on('voice:session', ({ phase }) => {
+        if (phase !== 'off') hide();
       });
 
       return {

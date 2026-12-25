@@ -25,7 +25,7 @@ English spelling is not phonetic: silent letters ("know", "though", "listen"), v
 ### Pipeline
 
 ```
-audio_event.alignment (letters + times)          src/audio/speech-backend.ts
+audio_event.alignment (letters + times)          src/audio/elevenlabs-backend.ts
    • normalizeAlignmentPayload()                 src/audio/alignment-normalize.ts (pure, tested)
        aliases, ms/seconds units, length + finite guards, negative times clamped to 0
    • rescaleAlignmentToAudio()                   src/audio/alignment-rescale.ts

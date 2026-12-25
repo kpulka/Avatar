@@ -12,7 +12,7 @@ import { createSessionPanel } from '../src/ui/studio/panels/session-panel';
 import { createA2fPanel } from '../src/ui/studio/panels/a2f-panel';
 import { createAnimationPanel } from '../src/ui/studio/panels/animation-panel';
 import { ICON_NAMES, icon } from '../src/ui/shared/icons';
-import { createUiFixture, UiFixture } from './helpers/ui-fixtures';
+import { createUiFixture, UiFixture, session } from './helpers/ui-fixtures';
 import { defined } from './helpers/defined';
 
 function dummyPanel(id: string): PanelDefinition {
@@ -227,7 +227,7 @@ describe('SVG icons', () => {
       expect(button.getAttribute('aria-label')).toBeTruthy();
     }
     const before = defined(buttons[1]).querySelector('svg')?.getAttribute('class');
-    fixture.events.emit('voice:muted', true);
+    fixture.events.emit('voice:session', session({ muted: true }));
     expect(defined(buttons[1]).querySelector('svg')?.getAttribute('class')).not.toBe(before);
   });
 

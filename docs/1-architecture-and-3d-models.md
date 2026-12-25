@@ -23,14 +23,12 @@ Current layering, event catalog and extension recipes, verified against the code
 The core of the project (conversation, lip-sync, interruptions) must not depend on Three.js or ElevenAgents. We define three interfaces:
 
 ```typescript
-// Speech source — implementations: ElevenAgentsWs, (Phase 2) ElevenTtsWs + own STT/LLM
-interface SpeechBackend {
-  start(): Promise<void>;
-  stop(): Promise<void>;
-  onAudioChunk: (pcm: ArrayBuffer, alignment: CharAlignment, epoch: number) => void;
-  onInterruption: (reason: string) => void;
-  onUserTranscript: (text: string) => void;
-  onStateChange: (s: 'listening' | 'speaking' | 'thinking' | 'idle') => void;
+// Voice provider — implementations: ElevenLabsBackend, (Phase 2) TTS WebSocket + own STT/LLM.
+// It reports facts (audio, texts, interruptions, tool calls); VoiceSession decides what they mean. See src/types/voice.ts
+interface VoiceBackend {
+  connect(events: VoiceBackendEvents, signal: AbortSignal): void; // aborting the signal ends the call
+  sendMic(pcm: Int16Array): void; // 16 kHz mono
+  sendToolResult(id: string, result: string, isError: boolean): void;
 }
 
 // Facial expression driver — implementations: ArKitBlendshapeDriver (Three.js), (alt) BabylonDriver
@@ -46,7 +44,7 @@ interface AvatarLoader {
 }
 ```
 
-**Contract:** the viseme scheduler ([docs/3](3-lip-sync-and-coarticulation.md)) produces `Record<arKitShape, weight>`; `FaceDriver` applies it. Replacing the renderer = a new `FaceDriver` implementation. Replacing the backend = a new `SpeechBackend` implementation. The rest of the code stays unchanged.
+**Contract:** the viseme scheduler ([docs/3](3-lip-sync-and-coarticulation.md)) produces `Record<arKitShape, weight>`; `FaceDriver` applies it. Replacing the renderer = a new `FaceDriver` implementation. Replacing the voice provider = a new `VoiceBackend` implementation. The rest of the code stays unchanged.
 
 ---
 

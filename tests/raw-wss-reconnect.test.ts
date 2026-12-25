@@ -33,16 +33,18 @@ beforeEach(() => {
   FakeSocket.instances = [];
   vi.stubGlobal('window', globalThis);
   vi.stubGlobal('WebSocket', FakeSocket);
+  vi.spyOn(console, 'error').mockImplementation(() => undefined); // the technical text of a failure
 });
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe('reconnect failures', () => {
   it('reports a socket error once after five reconnect attempts', () => {
-    const onError = vi.fn();
-    const client = new RawWssClient('agent', { onError });
+    const onEnded = vi.fn();
+    const client = new RawWssClient('agent', { onEnded });
     client.connect();
     for (let i = 0; i < 6; i++) {
       defined(FakeSocket.instances[i]).onerror?.({} as Event);
@@ -50,15 +52,14 @@ describe('reconnect failures', () => {
       vi.advanceTimersByTime(16000);
     }
     expect(FakeSocket.instances).toHaveLength(6);
-    expect(onError).toHaveBeenCalledTimes(1);
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access -- test double / mock typing: the value comes from an untyped mock or JSON fixture
-    expect(defined(onError.mock.calls[0])[0].message).toContain('5 attempts');
+    expect(onEnded.mock.calls).toEqual([['unreachable']]);
+    expect(console.error).toHaveBeenLastCalledWith(expect.stringContaining('5 attempts'));
     expect(client.getState()).toBe('disconnected');
   });
 
   it('exhausts retries when sockets open but close before metadata', () => {
-    const onError = vi.fn();
-    const client = new RawWssClient('agent', { onError });
+    const onEnded = vi.fn();
+    const client = new RawWssClient('agent', { onEnded });
     client.connect();
     for (let i = 0; i < 6; i++) {
       defined(FakeSocket.instances[i]).open();
@@ -66,7 +67,7 @@ describe('reconnect failures', () => {
       vi.advanceTimersByTime(16000);
     }
     expect(FakeSocket.instances).toHaveLength(6);
-    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onEnded.mock.calls).toEqual([['unreachable']]);
     expect(client.getState()).toBe('disconnected');
   });
 
@@ -76,8 +77,8 @@ describe('reconnect failures', () => {
       [10_000, 7, 0],
     ] as const) {
       FakeSocket.instances = [];
-      const onError = vi.fn();
-      const client = new RawWssClient('agent', { onError });
+      const onEnded = vi.fn();
+      const client = new RawWssClient('agent', { onEnded });
       client.connect();
       for (let i = 0; i < 5; i++) {
         defined(FakeSocket.instances[i]).fail(1006);
@@ -90,14 +91,14 @@ describe('reconnect failures', () => {
       last.fail(1006);
       vi.advanceTimersByTime(1000); // the first delay again
       expect(FakeSocket.instances, `live for ${liveMs} ms`).toHaveLength(sockets);
-      expect(onError, `live for ${liveMs} ms`).toHaveBeenCalledTimes(errors);
+      expect(onEnded, `live for ${liveMs} ms`).toHaveBeenCalledTimes(errors);
       client.disconnect();
     }
   });
 
   it('a server that greets and drops every time costs six conversations, not an endless row', () => {
-    const onError = vi.fn();
-    const client = new RawWssClient('agent', { onError });
+    const onEnded = vi.fn();
+    const client = new RawWssClient('agent', { onEnded });
     client.connect();
     for (let i = 0; i < 12; i++) {
       const socket = FakeSocket.instances[i];
@@ -108,25 +109,24 @@ describe('reconnect failures', () => {
       vi.advanceTimersByTime(16000);
     }
     expect(FakeSocket.instances).toHaveLength(6);
-    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onEnded.mock.calls).toEqual([['unreachable']]);
     expect(client.getState()).toBe('disconnected');
     expect(vi.getTimerCount()).toBe(0);
   });
 
   it('fails immediately on an agent rejection', () => {
-    const onError = vi.fn();
-    new RawWssClient('agent', { onError }).connect();
+    const onEnded = vi.fn();
+    new RawWssClient('agent', { onEnded }).connect();
     defined(FakeSocket.instances[0]).fail(4001, 'invalid agent');
-    expect(onError).toHaveBeenCalledTimes(1);
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access -- test double / mock typing: the value comes from an untyped mock or JSON fixture
-    expect(defined(onError.mock.calls[0])[0].message).toContain('invalid agent');
+    expect(onEnded.mock.calls).toEqual([['rejected']]);
+    expect(console.error).toHaveBeenLastCalledWith(expect.stringContaining('invalid agent'));
     expect(vi.getTimerCount()).toBe(0);
   });
 });
 
 describe('the agent ends the call (close code 1000)', () => {
   function call() {
-    const spies = { onError: vi.fn(), onEnded: vi.fn(), onStateChange: vi.fn<(state: ConnectionState) => void>() };
+    const spies = { onEnded: vi.fn(), onStateChange: vi.fn<(state: ConnectionState) => void>() };
     const client = new RawWssClient('agent', spies);
     const socket = (n: number): FakeSocket => defined(FakeSocket.instances[n], `socket ${n}`);
     const states = (): string[] => spies.onStateChange.mock.calls.map(([state]) => state);
@@ -134,18 +134,17 @@ describe('the agent ends the call (close code 1000)', () => {
   }
 
   it('after the metadata: the call is over, nothing calls the agent again', () => {
-    const { client, socket, states, onEnded, onError } = call();
+    const { client, socket, states, onEnded } = call();
     client.connect();
     socket(0).open();
     socket(0).metadata();
     socket(0).fail(1000, 'agent ended the call');
 
-    expect(onEnded).toHaveBeenCalledTimes(1);
+    expect(onEnded.mock.calls).toEqual([['agent']]);
     expect(states()).toEqual(['connecting', 'connected', 'disconnected']);
     expect(vi.getTimerCount()).toBe(0);
     vi.advanceTimersByTime(60_000);
     expect(FakeSocket.instances).toHaveLength(1);
-    expect(onError).not.toHaveBeenCalled();
   });
 
   it('before the metadata: no conversation has begun, so it is a lost connection', () => {
@@ -173,7 +172,7 @@ describe('the agent ends the call (close code 1000)', () => {
   });
 
   it('the next call on the same client starts from the beginning', () => {
-    const { client, socket, states, onEnded, onError, onStateChange } = call();
+    const { client, socket, states, onEnded, onStateChange } = call();
     client.connect();
     socket(0).open();
     socket(0).metadata();
@@ -182,19 +181,20 @@ describe('the agent ends the call (close code 1000)', () => {
     socket(1).open();
     socket(1).metadata();
     socket(1).fail(1000);
-    expect(onEnded).toHaveBeenCalledTimes(1);
+    expect(onEnded.mock.calls).toEqual([['agent']]);
 
     onStateChange.mockClear();
+    onEnded.mockClear();
     client.connect();
     expect(states()).toEqual(['connecting']);
     for (const delay of [1000, 2000, 4000, 8000, 16000]) {
       defined(FakeSocket.instances.at(-1)).fail(1006);
-      expect(onError).not.toHaveBeenCalled();
+      expect(onEnded).not.toHaveBeenCalled();
       vi.advanceTimersByTime(delay);
     }
     expect(FakeSocket.instances).toHaveLength(8); // 2 of the first call, 1 and 5 attempts of the second
     defined(FakeSocket.instances.at(-1)).fail(1006);
-    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onEnded.mock.calls).toEqual([['unreachable']]);
     expect(FakeSocket.instances).toHaveLength(8);
   });
 });

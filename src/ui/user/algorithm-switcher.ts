@@ -231,9 +231,6 @@ export function createAlgorithmSwitcher(): PanelDefinition {
         highlight(null);
         refreshCompare();
       });
-      const unsubVoice = events.on('voice:state', () => {
-        if (services.compare.getState() === 'idle') refreshCompare();
-      });
 
       const compareRow = el('div', { className: 'compare-actions' }, [compareButton, cancelButton, revealButton]);
       root.append(segment, compareRow, tracks, blindRow, statusLine);
@@ -249,7 +246,6 @@ export function createAlgorithmSwitcher(): PanelDefinition {
           unsubState();
           unsubResult();
           unsubCancelled();
-          unsubVoice();
           root.remove();
         },
       };

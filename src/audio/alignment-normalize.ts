@@ -1,6 +1,6 @@
 /**
  * Pure normalization of the ElevenLabs alignment payload (Phase 17, 17-03; extracted from
- * speech-backend.ts so the defensive wire-format handling is unit-tested).
+ * the ElevenLabs backend so the defensive wire-format handling is unit-tested).
  *
  * The wire format is accepted defensively:
  *  - container aliases: `alignment` | `normalized_alignment` | `alignments` (or the alignment object itself)

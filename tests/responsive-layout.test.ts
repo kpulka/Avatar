@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { createConversationDock } from '../src/ui/user/conversation-dock';
-import { createUiFixture } from './helpers/ui-fixtures';
+import { createUiFixture, session } from './helpers/ui-fixtures';
 import { defined } from './helpers/defined';
 
 const ROOT = process.cwd();
@@ -93,8 +93,7 @@ describe('icon-only dock collapse keeps labels for assistive tech', () => {
       }
     };
     check();
-    fixture.events.emit('voice:state', 'listening');
-    fixture.events.emit('voice:muted', true);
+    fixture.events.emit('voice:session', session({ muted: true }));
     check();
   });
 });

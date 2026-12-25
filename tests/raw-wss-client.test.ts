@@ -117,9 +117,9 @@ describe('RawWssClient', () => {
 
   it('ignores delayed events and pongs from a stopped session after restarting', () => {
     vi.useFakeTimers();
-    const onError = vi.fn();
+    const onEnded = vi.fn();
     const onAgentResponse = vi.fn();
-    const client = new RawWssClient('test-agent-123', { onError, onAgentResponse });
+    const client = new RawWssClient('test-agent-123', { onEnded, onAgentResponse });
     client.connect();
     const oldSocket = defined(MockWebSocket.instances[0]);
     oldSocket.open();
@@ -139,7 +139,7 @@ describe('RawWssClient', () => {
     vi.advanceTimersByTime(60_000);
 
     expect(client.getState()).toBe('connected');
-    expect(onError).not.toHaveBeenCalled();
+    expect(onEnded).not.toHaveBeenCalled();
     expect(onAgentResponse).not.toHaveBeenCalled();
     expect(MockWebSocket.instances).toHaveLength(2);
     expect(newSocket.sentData).toHaveLength(1);
@@ -149,17 +149,18 @@ describe('RawWssClient', () => {
   });
 
   it('reports the current socket error once when a connection is rejected', () => {
-    const onError = vi.fn();
-    const client = new RawWssClient('test-agent-123', { onError });
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const onEnded = vi.fn();
+    const client = new RawWssClient('test-agent-123', { onEnded });
     client.connect();
     const socket = defined(MockWebSocket.instances[0]);
     socket.onerror?.(new Event('error'));
     socket.close(1008, 'rejected');
     socket.close(1008, 'rejected');
 
-    expect(onError).toHaveBeenCalledTimes(1);
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access -- test double / mock typing: the value comes from an untyped mock or JSON fixture
-    expect(defined(onError.mock.calls[0])[0].message).toContain('WebSocket connection error');
+    expect(onEnded.mock.calls).toEqual([['rejected']]);
+    expect(error.mock.calls).toEqual([[expect.stringContaining('WebSocket connection error')]]);
+    error.mockRestore();
     expect(client.getState()).toBe('disconnected');
   });
 
@@ -202,27 +203,43 @@ describe('RawWssClient', () => {
   });
 
   describe('client tool calls', () => {
-    function answersTo(call: Record<string, unknown>): unknown[] {
-      const client = new RawWssClient('test-agent-123');
+    /** What is reported for a call, and what the socket sends without being asked. */
+    function report(call: Record<string, unknown>): { calls: unknown[][]; sent: number } {
+      const onToolCall = vi.fn();
+      const client = new RawWssClient('test-agent-123', { onToolCall });
       client.connect();
       const mockWs = defined(MockWebSocket.instances[0]);
       mockWs.open();
       mockWs.receiveMessage({ type: 'client_tool_call', client_tool_call: call });
-      return mockWs.sentData.slice(1).map((data) => JSON.parse(data) as unknown);
+      return { calls: onToolCall.mock.calls, sent: mockWs.sentData.length - 1 };
     }
     const CALL = { tool_name: 'open_door', tool_call_id: 't1', parameters: { door: 2 }, event_id: 3 };
-    const UNKNOWN = { type: 'client_tool_result', tool_call_id: 't1', result: 'Unknown tool: open_door', is_error: true };
+    const REPORTED = { id: 't1', name: 'open_door', args: { door: 2 }, expectsResult: true };
 
-    it('answers a call at once with an error, so that the agent does not wait', () => {
-      expect(answersTo({ ...CALL, expects_response: true })).toEqual([UNKNOWN]);
+    it('reports a call and answers nothing by itself', () => {
+      expect(report({ ...CALL, expects_response: true })).toEqual({ calls: [[REPORTED]], sent: 0 });
     });
 
-    it('answers when the server does not say whether it expects an answer', () => {
-      expect(answersTo(CALL)).toEqual([UNKNOWN]);
+    it('when the server does not say whether it expects an answer, it does', () => {
+      expect(report(CALL).calls).toEqual([[REPORTED]]);
     });
 
-    it('sends nothing when the server expects no answer', () => {
-      expect(answersTo({ ...CALL, expects_response: false })).toEqual([]);
+    it('says when the server expects no answer', () => {
+      expect(report({ ...CALL, expects_response: false }).calls).toEqual([[{ ...REPORTED, expectsResult: false }]]);
+    });
+
+    it('sends the result of a tool', () => {
+      const client = new RawWssClient('test-agent-123');
+      client.connect();
+      const mockWs = defined(MockWebSocket.instances[0]);
+      mockWs.open();
+      client.sendToolResult('t1', 'ok', false);
+      expect(JSON.parse(defined(mockWs.sentData[1]))).toEqual({
+        type: 'client_tool_result',
+        tool_call_id: 't1',
+        result: 'ok',
+        is_error: false,
+      });
     });
   });
 

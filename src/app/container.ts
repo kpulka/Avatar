@@ -10,7 +10,8 @@ import { StudioLighting } from '../scene/lighting';
 import { EnvironmentManager } from '../scene/environment';
 import { MetaPersonLoader } from '../avatar/meta-person-loader';
 import { AudioEngine } from '../audio/audio-engine';
-import { ElevenAgentsSpeechBackend } from '../audio/speech-backend';
+import { ElevenLabsBackend } from '../audio/elevenlabs-backend';
+import { MicCapture } from '../audio/mic-capture';
 import { resolveAgentId } from '../audio/agent-config';
 import { HeadMicroMovements } from '../realism/head-micro-movements';
 import { GazeSaccades } from '../realism/gaze-saccades';
@@ -25,6 +26,7 @@ import { attachLegacyBridge } from './store/legacy-bridge';
 import { createUiMode, isEditableTarget } from './ui-mode';
 import { ConversationController } from '../features/conversation-controller';
 import { AnimationController } from '../features/animation-controller';
+import { setEmotionTool } from '../features/client-tools';
 import { SpeechOutput } from '../features/speech-output';
 import { StudioSamples } from '../features/studio-samples';
 import { TelemetryController } from '../features/telemetry-controller';
@@ -82,7 +84,6 @@ export function createApp(canvas: HTMLCanvasElement): AppHandle {
   // ---- State (F11): settings store + legacy mirror + UI mode
   const store = new SettingsStore(localStorage);
   const unsubLegacyBridge = attachLegacyBridge(store, localStorage);
-  const speechBackend = new ElevenAgentsSpeechBackend(audioEngine, () => resolveAgentId(store.getEffective<string>('agentId')).id);
   const uiMode = createUiMode(store, { search: window.location.search, body: document.body });
   const unsubUiModeShortcut = uiMode.attachShortcut(window);
 
@@ -152,7 +153,7 @@ export function createApp(canvas: HTMLCanvasElement): AppHandle {
     engine: audioEngine,
     face: () => animationController.getFaceController(),
     events,
-    onSounding: (owner, sounding) => conversationController.onSounding(owner, sounding),
+    onSounding: () => conversationController.onSounding(),
   });
   const samples = new StudioSamples({
     output: speechOutput,
@@ -162,11 +163,14 @@ export function createApp(canvas: HTMLCanvasElement): AppHandle {
     decode: (file) => audioEngine.ctx.decodeAudioData(file),
   });
   const conversationController = new ConversationController({
-    speechBackend,
+    backend: new ElevenLabsBackend(() => resolveAgentId(store.getEffective<string>('agentId')).id),
+    mic: new MicCapture(audioEngine.ctx),
     output: speechOutput,
+    tools: [setEmotionTool((emotion) => animationController.setEmotion(emotion))],
     embedBridge,
     events,
     say: (text) => void samples.say(text),
+    hasAvatar: () => sceneController.getAvatarInfo() !== null,
   });
   const telemetryController = new TelemetryController(telemetryManager, events);
 

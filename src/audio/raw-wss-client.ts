@@ -1,9 +1,12 @@
 import { ServerToClientMsg, ClientToServerMsg, AudioEventPayload, UserAudioChunkMsg } from '../types/audio';
+import type { VoiceBackendEvents, VoiceToolCall } from '../types/voice';
 import { DEFAULT_AGENT_CONFIG } from './agent-config';
 
 const MAX_RECONNECT_ATTEMPTS = 5;
 /** A connection must have been live this long before the attempts are given back. */
 const STABLE_MS = 10_000;
+
+type EndReason = Parameters<VoiceBackendEvents['ended']>[0];
 
 export type ConnectionState = 'disconnected' | 'connecting' | 'connected' | 'reconnecting';
 
@@ -13,15 +16,16 @@ export interface WssClientCallbacks {
   onInterruption?: (firstValidEventId: number) => void;
   /** The whole answer has been sent (`agent_response_complete`). */
   onReplyDone?: () => void;
-  /** The agent ended the call. No reconnect follows. */
-  onEnded?: () => void;
+  onToolCall?: (call: VoiceToolCall) => void;
+  /** The call is over and nothing is tried again. The cause is in the console. */
+  onEnded?: (reason: EndReason) => void;
   onUserTranscript?: (text: string) => void;
   onAgentResponse?: (text: string) => void;
   onAgentCorrection?: (correctedText: string) => void;
   onVadScore?: (score: number) => void;
   onStateChange?: (state: ConnectionState) => void;
+  /** The agent has greeted: a conversation has begun. The formats can be missing. */
   onMetadata?: (meta: { outputFormat?: string; inputFormat?: string }) => void;
-  onError?: (err: Error) => void;
 }
 
 export class RawWssClient {
@@ -115,13 +119,13 @@ export class RawWssClient {
       // The agent has ended the call. A reconnect would be a new conversation that the owner pays for.
       if (event.code === 1000 && this.liveSinceMs !== null) {
         this.setState('disconnected');
-        this.callbacks.onEnded?.();
+        this.callbacks.onEnded?.('agent');
         return;
       }
       const fatal = event.code === 1008 || (event.code >= 4000 && event.code < 5000);
       if (fatal) {
         const context = this.lastSocketError ? ` ${this.lastSocketError}.` : '';
-        this.fail(new Error(`The voice agent rejected the connection (${event.reason || `code ${event.code}`}).${context}`));
+        this.fail('rejected', `The voice agent rejected the connection (${event.reason || `code ${event.code}`}).${context}`);
         return;
       }
       // The metadata alone gives nothing back: a server that greets and drops would be called forever.
@@ -160,14 +164,13 @@ export class RawWssClient {
         break;
 
       case 'client_tool_call': {
-        // The agent waits for the result, so a tool that this app does not have gets an answer too.
         const call = msg.client_tool_call;
-        if (call && call.expects_response !== false) {
-          this.sendJson({
-            type: 'client_tool_result',
-            tool_call_id: call.tool_call_id,
-            result: `Unknown tool: ${call.tool_name}`,
-            is_error: true,
+        if (call) {
+          this.callbacks.onToolCall?.({
+            id: call.tool_call_id,
+            name: call.tool_name,
+            args: call.parameters,
+            expectsResult: call.expects_response !== false, // when the server does not say it, the agent waits
           });
         }
         break;
@@ -210,12 +213,10 @@ export class RawWssClient {
         this.liveSinceMs = performance.now();
         this.lastSocketError = null;
         const meta = msg.conversation_initiation_metadata_event;
-        if (meta && this.callbacks.onMetadata) {
-          this.callbacks.onMetadata({
-            outputFormat: meta.agent_output_audio_format,
-            inputFormat: meta.user_input_audio_format,
-          });
-        }
+        this.callbacks.onMetadata?.({
+          outputFormat: meta?.agent_output_audio_format,
+          inputFormat: meta?.user_input_audio_format,
+        });
         break;
       }
 
@@ -234,6 +235,10 @@ export class RawWssClient {
     }
   }
 
+  public sendToolResult(id: string, result: string, isError: boolean): void {
+    this.sendJson({ type: 'client_tool_result', tool_call_id: id, result, is_error: isError });
+  }
+
   public disconnect(): void {
     this.intentionalClose = true;
     this.reconnectAttempts = 0;
@@ -248,11 +253,7 @@ export class RawWssClient {
   private scheduleReconnect(): void {
     if (this.reconnectAttempts >= MAX_RECONNECT_ATTEMPTS) {
       const context = this.lastSocketError ? ` (${this.lastSocketError})` : '';
-      this.fail(
-        new Error(
-          `Could not reach the voice agent after ${MAX_RECONNECT_ATTEMPTS} attempts${context}. Check your connection and try again.`
-        )
-      );
+      this.fail('unreachable', `Could not reach the voice agent after ${MAX_RECONNECT_ATTEMPTS} attempts${context}.`);
       return;
     }
     this.reconnectAttempts++;
@@ -279,10 +280,11 @@ export class RawWssClient {
     }
   }
 
-  private fail(err: Error): void {
+  private fail(reason: EndReason, message: string): void {
+    console.error(`[RawWssClient] ${message}`);
     this.clearReconnectTimer();
     this.setState('disconnected');
-    this.callbacks.onError?.(err);
+    this.callbacks.onEnded?.(reason);
   }
 
   private sendJson(msg: ClientToServerMsg): void {

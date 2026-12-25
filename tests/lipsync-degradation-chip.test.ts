@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { INITIAL_DEGRADATION, RECOVERY_CHUNKS, nextDegradationState, DegradationState } from '../src/ui/user/lipsync-degradation';
 import { createStatusPill } from '../src/ui/user/status-pill';
-import { createUiFixture } from './helpers/ui-fixtures';
+import { createUiFixture, session } from './helpers/ui-fixtures';
 import { t } from '../src/app/copy';
 import type { CharAlignment } from '../src/types/avatar';
 
@@ -73,11 +73,11 @@ describe('status pill degradation chip', () => {
     expect(chip.hasAttribute('hidden')).toBe(true);
   });
 
-  it('a finished session (voice idle) clears a stale chip', () => {
+  it('a finished session (phase off) clears a stale chip', () => {
     const { fixture, chip, chunk } = mountPill();
     chunk('energy-fallback');
     expect(chip.hasAttribute('hidden')).toBe(false);
-    fixture.events.emit('voice:state', 'idle');
+    fixture.events.emit('voice:session', session({ phase: 'off' }));
     expect(chip.hasAttribute('hidden')).toBe(true);
   });
 

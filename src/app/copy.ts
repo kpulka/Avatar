@@ -13,6 +13,10 @@ export const COPY = {
   // ---- User layer
   'brand.title': 'AVATAR AI',
   'status.idle': 'Ready',
+  'status.micPrompt': 'Allow the microphone to start',
+  'status.connecting': 'Connecting…',
+  'status.muted': 'Microphone off',
+  'status.reconnecting': 'Reconnecting…',
   'status.listening': 'Listening…',
   'status.speaking': 'Speaking…',
   'status.thinking': 'Thinking…',
@@ -68,6 +72,11 @@ export const COPY = {
 
   // ---- Error / recovery surfaces (15-05)
   'errors.connection.title': 'The conversation could not start',
+  'errors.mic.denied':
+    'Your browser blocks the microphone. Click the icon next to the address, allow the microphone, then press Try again.',
+  'errors.mic.missing': 'No microphone could be opened. Connect one, or close other programs that use it, then press Try again.',
+  'errors.agent.unreachable': 'The voice service did not answer. Check your internet connection and try again.',
+  'errors.agent.rejected': 'This voice agent is not available right now.',
   'errors.avatarBody': 'The 3D avatar could not be loaded.',
   'algo.a2fUnavailable': 'A2F service not reachable. Check the URL in Studio, A2F.',
   'algo.nameLive': 'LIVE',

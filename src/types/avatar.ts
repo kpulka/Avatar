@@ -14,19 +14,6 @@ export interface CharAlignment {
 }
 
 /**
- * Speech source — implementations: ElevenAgentsWs, (Phase 2) ElevenTtsWs + own STT/LLM
- */
-export interface SpeechBackend {
-  start(): Promise<void>;
-  stop(): Promise<void>;
-  /** Hands a chunk over to be played. Returns its start on the audio clock, in seconds. */
-  onAudioChunk: (pcm: Uint8Array, alignment: CharAlignment, sampleRate: number) => number;
-  onInterruption: (reason: 'user_interrupted' | 'client_interrupted') => void;
-  onUserTranscript: (text: string) => void;
-  onStateChange: (state: 'listening' | 'speaking' | 'thinking' | 'idle') => void;
-}
-
-/**
  * Facial-expression driver — implementations: ArKitBlendshapeDriver (Three.js), (alt) BabylonDriver
  */
 export interface FaceDriver {
