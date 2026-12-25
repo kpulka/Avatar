@@ -1,8 +1,8 @@
 /**
  * AnswerEmotions: the expression of the face belongs to the answer that is heard, not to the one that has just arrived.
  *
- * An answer can wait behind another one, so its expression waits with it. The agent chooses with `set_emotion`, and
- * its choice stays until the next question; without a choice the words of the answer decide.
+ * The rule: a choice of the agent (`set_emotion`) belongs to the answer it came with; it dies with that answer when
+ * nobody heard it, and holds after it was heard until the next question. Without a choice the words of the answer decide.
  */
 import type { Answer, AppEvents } from '../app/app-types';
 import type { TypedEventBus, Unsub } from '../app/events';
@@ -57,14 +57,17 @@ export class AnswerEmotions {
         // Skip and a sample cut only what is queued here. The visitor also stops the answer that the agent prepares.
         if (reason === 'user_interrupted') this.chosenForNext = null;
       }),
+      events.on('answer:unheard', () => {
+        this.chosenForNext = null;
+      }),
       events.on('transcript:user', () => {
         this.forgetAnswers();
         this.forgetChoices();
       }),
       events.on('voice:session', ({ phase }) => {
-        if (phase === 'reconnecting') this.chosenForNext = null;
-        // The last sentence can be heard after "off", so its choice may come later; a new call begins without it.
-        if (phase === 'off' || phase === 'mic-prompt') this.forgetChoices();
+        // Queued answers of the agent are still heard after a lost connection and after "off"; a new call begins afresh.
+        if (phase === 'reconnecting' || phase === 'off') this.chosenForNext = null;
+        if (phase === 'mic-prompt') this.forgetChoices();
       }),
     ];
   }

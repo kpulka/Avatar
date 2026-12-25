@@ -93,6 +93,8 @@ export interface AppEvents {
   'caption:line': { text: string; spokenChars: number; isOpen?: boolean } | null;
   /** Queued sound was cut before it had been heard. Only `SpeechOutput` emits it, once per cut. */
   'speech:interruption': CutReason;
+  /** The answer that the agent was preparing ends without sound: the server has stopped it, or it was only text. */
+  'answer:unheard': void;
   'a2f:stats': A2fStatsEvent;
   'toast': { message: string; type: 'error' | 'success' };
   'avatar:loaded': AvatarLoadedEvent;
