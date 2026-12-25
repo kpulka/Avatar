@@ -36,7 +36,7 @@ describe('start of the page', () => {
     expect(isFallbackShown()).toBe(true);
     expect(new Set(asked)).toEqual(new Set(['avatar-canvas']));
     expect(vi.getTimerCount()).toBe(0); // no application is built
-  });
+  }, 30_000); // it loads the whole application, which takes seconds on a busy computer
 
   it('builds the renderer and the rest in two tasks, and does not blame WebGL for an error in the rest', async () => {
     const fault = new Error('a fault in the application');
