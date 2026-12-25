@@ -24,7 +24,7 @@ export function createA2fPanel(): PanelDefinition {
         type: 'text',
         placeholder: t('a2f.urlPlaceholder'),
       });
-      urlInput.value = store.getEffective<string>('a2fUrl');
+      urlInput.value = store.getEffective('a2fUrl');
 
       const saveButton = el('button', { className: 'btn btn-small btn-primary', type: 'button', text: t('a2f.save') });
       saveButton.addEventListener('click', () => {
@@ -33,8 +33,8 @@ export function createA2fPanel(): PanelDefinition {
           ui.toast.show(t('a2f.urlInvalid'), 'error');
           return;
         }
-        store.setStudio('a2fUrl', value);
-        ui.toast.show(t('a2f.urlSaved'), 'success');
+        if (store.setStudio('a2fUrl', value)) ui.toast.show(t('a2f.urlSaved'), 'success');
+        else ui.toast.show(t('settings.lockTooltip', { key: 'a2fUrl' }), 'error');
       });
 
       const statusLine = el('p', {
@@ -46,7 +46,7 @@ export function createA2fPanel(): PanelDefinition {
       const checkButton = el('button', { className: 'btn btn-small', type: 'button', text: t('a2f.checkStatus') });
       // eslint-disable-next-line @typescript-eslint/no-misused-promises -- async DOM event handler: the browser ignores the returned promise
       checkButton.addEventListener('click', async () => {
-        const base = (urlInput.value.trim() || store.getEffective<string>('a2fUrl')).replace(/\/$/, '');
+        const base = (urlInput.value.trim() || store.getEffective('a2fUrl')).replace(/\/$/, '');
         statusLine.textContent = t('a2f.statusChecking');
         try {
           const response = await fetch(`${base}/status`);

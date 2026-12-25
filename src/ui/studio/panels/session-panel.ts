@@ -4,8 +4,10 @@
  */
 import { PanelContext, PanelDefinition, PanelHandle } from '../panel-registry';
 import { el, uid } from '../../shared/dom';
+import { showLock } from '../../shared/setting-controls';
 import { t } from '../../../app/copy';
 import type { RecorderService } from '../../../app/app-types';
+import type { LockableKey } from '../../../app/store/settings-schema';
 
 function saveFile(content: Blob, name: string): void {
   const link = el('a', { attrs: { download: name } });
@@ -67,37 +69,45 @@ export function createSessionPanel({ reload = () => window.location.reload() }: 
       const root = el('div', { className: 'panel panel-session' });
 
       // --- Agent
+      const agent = services.conversation.getAgent();
+      const isAgentFixed = services.isFramed || agent.source === 'url'; // in a frame only the address counts
+      const agentHint = el('p', { id: uid('agent-hint'), className: 'drawer-subtitle', text: t('settings.agentFromAddress') });
       const agentInput = el('input', {
         id: uid('agent'),
         className: 'text-input',
         type: 'text',
         placeholder: t('session.agentPlaceholder'),
+        attrs: isAgentFixed ? { 'aria-describedby': agentHint.id } : {},
       });
-      agentInput.value = store.getEffective<string>('agentId');
+      agentInput.value = agent.id;
+      agentInput.readOnly = isAgentFixed;
       const agentSave = el('button', { className: 'btn btn-small btn-primary', type: 'button', text: t('session.agentSave') });
+      agentSave.disabled = isAgentFixed;
       agentSave.addEventListener('click', () => {
         const value = agentInput.value.trim();
         if (!value) {
           ui.toast.show(t('session.agentEmptyError'), 'error');
           return;
         }
-        store.setStudio('agentId', value);
-        ui.toast.show(t('session.agentSaved'), 'success');
+        if (store.setStudio('agentId', value)) ui.toast.show(t('session.agentSaved'), 'success');
+        else ui.toast.show(t('settings.lockTooltip', { key: 'agentId' }), 'error');
       });
 
       // --- Volume + microphone
-      const volumeValue = el('span', { text: `${Math.round(store.getEffective<number>('volume') * 100)}%` });
+      const volumeValue = el('span', { text: `${Math.round(store.getEffective('volume') * 100)}%` });
       const volumeSlider = el('input', {
         id: uid('session-volume'),
         type: 'range',
         attrs: { min: '0', max: '1', step: '0.05' },
       });
-      volumeSlider.value = String(store.getEffective<number>('volume'));
+      volumeSlider.value = String(store.getEffective('volume'));
       volumeSlider.addEventListener('input', () => {
         const value = parseFloat(volumeSlider.value);
-        volumeValue.textContent = `${Math.round(value * 100)}%`;
-        store.setUser('volume', value);
+        if (store.setUser('volume', value)) volumeValue.textContent = `${Math.round(value * 100)}%`;
       });
+      const renderLock = (): void => showLock(store, volumeSlider, 'volume');
+      renderLock();
+      const unsubStore = store.subscribe(renderLock);
 
       // --- Telemetry
       const telemetryFields = {
@@ -128,7 +138,7 @@ export function createSessionPanel({ reload = () => window.location.reload() }: 
 
       // --- Settings locks for the user
       const locksSection = el('div', { className: 'locks-list' });
-      const locks = [
+      const locks: Array<{ key: LockableKey; label: string }> = [
         { key: 'volume', label: t('session.lock.volume') },
         { key: 'theme', label: t('session.lock.theme') },
         { key: 'scenePreset', label: t('session.lock.scenePreset') },
@@ -195,6 +205,7 @@ export function createSessionPanel({ reload = () => window.location.reload() }: 
         el('div', { className: 'drawer-section' }, [
           el('label', { className: 'section-title', text: t('session.agentTitle'), attrs: { for: agentInput.id } }),
           agentInput,
+          ...(isAgentFixed ? [agentHint] : []),
           agentSave,
         ]),
         el('div', { className: 'drawer-section' }, [
@@ -225,6 +236,7 @@ export function createSessionPanel({ reload = () => window.location.reload() }: 
         destroy(): void {
           window.clearInterval(telemetryTimer);
           recorderSection?.destroy();
+          unsubStore();
           root.remove();
         },
       };

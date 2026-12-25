@@ -41,7 +41,7 @@ function makeController(options: { micError?: string } = {}) {
     events,
     say: vi.fn(),
     hasAvatar: () => true,
-    hasAgent: () => true,
+    getAgent: () => ({ id: 'agent_test', source: 'settings' }),
   });
   const seen: Array<[string, unknown]> = [];
   for (const name of ['toast', 'voice:error', 'voice:session', 'voice:state', 'transcript:agent'] as const) {

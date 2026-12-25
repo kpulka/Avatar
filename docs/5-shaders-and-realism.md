@@ -143,4 +143,4 @@ Rules:
 - **Zero new postprocessing passes** — the `cinema` vignette is a CSS overlay (`body[data-scene="cinema"]`); the 60 FPS budget stays intact.
 - **Background gradient** = a cached `CanvasTexture` (sRGB) with `dispose()` of the previous one when it is swapped.
 - **`prefers-reduced-motion: reduce`** → the preset is applied immediately (no crossfade).
-- **Theme sync**: a change of theme suggests a preset (`light` / `studio-dark`) only when the user has not chosen a preset manually (`user.scenePresetManual`).
+- **Theme sync**: a change of theme suggests a preset (`light` / `studio-dark`) only when the user has not chosen a preset manually (`user.scenePresetManual`). The entry "Follow the theme" in the list of backgrounds gives the choice back to the theme. A locked background keeps the scene that was seen when the lock came.

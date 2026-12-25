@@ -61,7 +61,7 @@ function app(options: { avatar?: boolean; agent?: boolean; micError?: string } =
     events: speech.events,
     say,
     hasAvatar: () => options.avatar !== false,
-    hasAgent: () => options.agent !== false,
+    getAgent: () => (options.agent === false ? { id: '', source: 'none' } : { id: 'agent_test', source: 'settings' }),
   });
   return {
     ...speech,

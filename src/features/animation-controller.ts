@@ -45,8 +45,8 @@ export class AnimationController implements AnimationService {
     this.audioEngine = deps.audioEngine;
     this.events = deps.events;
     this.store = deps.store;
-    this.animMode = normalizeMode(this.store.getEffective<string>('animationSource'));
-    this.calibration = { ...this.store.getEffective<CalibrationProfile>('calibration') };
+    this.animMode = normalizeMode(this.store.getEffective('animationSource'));
+    this.calibration = this.store.getEffective('calibration');
 
     this.emotions = new AnswerEmotions(this.events, createAudibleClock(this.audioEngine.ctx), () => this.faceController);
 
@@ -56,7 +56,8 @@ export class AnimationController implements AnimationService {
   private attachFaceController(driver: FaceDriver): void {
     const fc = new FaceController(driver, this.audioEngine);
     fc.setCalibrationProfile(this.calibration);
-    fc.setLipSyncEngine(this.store.getEffective<LipSyncEngine>('lipSyncEngine'));
+    fc.setLipSyncEngine(this.store.getEffective('lipSyncEngine'));
+    fc.applyVisemeOverridesRecord(this.store.getEffective('visemeOverrides'));
     fc.setAnimationMode(this.animMode);
     fc.setGazeProvider(this.gazeProvider);
     this.faceController = fc;
@@ -82,8 +83,11 @@ export class AnimationController implements AnimationService {
   }
 
   public setSource(mode: AnimationMode): void {
+    if (!this.store.setUser('animationSource', mode)) {
+      this.events.emit('toast', { message: t('settings.lockTooltip', { key: 'animationSource' }), type: 'error' });
+      return;
+    }
     this.animMode = mode;
-    this.store.setUser('animationSource', mode);
     this.events.emit('animation:source', mode);
     if (this.faceController) {
       this.faceController.setAnimationMode(mode, {
@@ -111,15 +115,17 @@ export class AnimationController implements AnimationService {
   }
 
   public setCalibration(delta: Partial<CalibrationProfile>): void {
-    this.calibration = { ...this.calibration, ...delta };
-    this.store.setStudio('calibration', this.calibration);
-    this.faceController?.setCalibrationProfile(this.calibration);
+    this.useCalibration({ ...this.calibration, ...delta });
   }
 
   public applyPreset(preset: CalibrationPresetName): void {
-    this.calibration = { ...CALIBRATION_PRESETS[preset] };
-    this.store.setStudio('calibration', this.calibration);
-    this.faceController?.setCalibrationProfile(this.calibration);
+    this.useCalibration({ ...CALIBRATION_PRESETS[preset] });
+  }
+
+  private useCalibration(profile: CalibrationProfile): void {
+    if (!this.store.setStudio('calibration', profile)) return;
+    this.calibration = profile;
+    this.faceController?.setCalibrationProfile(profile);
   }
 
   public updateCalibrationSliders(): CalibrationProfile {
@@ -131,15 +137,12 @@ export class AnimationController implements AnimationService {
   }
 
   public resetCalibration(): CalibrationProfile {
-    this.calibration = { ...DEFAULT_CALIBRATION_PROFILE };
-    this.store.setStudio('calibration', this.calibration);
-    this.faceController?.setCalibrationProfile(this.calibration);
+    this.useCalibration({ ...DEFAULT_CALIBRATION_PROFILE });
     return { ...this.calibration };
   }
 
   public setLipSyncEngine(engine: LipSyncEngine): void {
-    this.store.setStudio('lipSyncEngine', engine);
-    this.faceController?.setLipSyncEngine(engine);
+    if (this.store.setStudio('lipSyncEngine', engine)) this.faceController?.setLipSyncEngine(engine);
   }
 
   public previewViseme(key: string | null): void {
@@ -147,8 +150,7 @@ export class AnimationController implements AnimationService {
   }
 
   public applyVisemeOverrides(record: VisemeOverrideMap): void {
-    this.store.setStudio('visemeOverrides', record);
-    this.faceController?.applyVisemeOverridesRecord(record);
+    if (this.store.setStudio('visemeOverrides', record)) this.faceController?.applyVisemeOverridesRecord(record);
   }
 
   /** The expression that the agent asks for. It begins with the sound of its answer and stays until the next question. */

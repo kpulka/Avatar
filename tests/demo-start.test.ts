@@ -39,7 +39,7 @@ async function page(hasAvatar = true) {
     events: ui.events,
     say: vi.fn(),
     hasAvatar: () => hasAvatar,
-    hasAgent: () => true,
+    getAgent: () => ({ id: 'agent_test', source: 'settings' }),
   });
   ui.ctx.services.conversation = controller;
   createConversationDock().mount(ui.ctx);

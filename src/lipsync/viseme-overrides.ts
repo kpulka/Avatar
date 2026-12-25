@@ -4,7 +4,7 @@
  * Rationale: the ARKit combos from the tables are guesses — on a concrete rig (MetaPerson) the same
  * values can deform the face (e.g. mouthClose pulls the lower lip onto the nose). This module lets you
  * override the pose for every viseme (key = ARPAbet phoneme for the G2P path / letter token
- * or digraph for the character path). Overrides are stored in localStorage; when there is no override,
+ * or digraph for the character path). The settings keep the overrides (`visemeOverrides`); when there is none,
  * the guesses from the tables (phoneme-visemes.ts / viseme-mappings.ts) apply.
  */
 
@@ -141,51 +141,6 @@ export const VISEME_GROUPS = [
 ] as const;
 
 export type VisemeOverrideMap = Record<string, Record<string, number>>;
-
-const STORAGE_KEY = 'avatar_viseme_overrides_v1';
-
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
-
-/** Reads viseme overrides from localStorage (empty when none). Nobody else checks this key, so broken entries are left out here. */
-export function loadVisemeOverrides(): VisemeOverrideMap {
-  if (typeof localStorage === 'undefined') return {};
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return {};
-    const stored: unknown = JSON.parse(raw);
-    if (!isRecord(stored)) return {};
-    const overrides: VisemeOverrideMap = {};
-    for (const [viseme, shapes] of Object.entries(stored)) {
-      if (!isRecord(shapes)) continue;
-      overrides[viseme] = Object.fromEntries(Object.entries(shapes).filter((e): e is [string, number] => Number.isFinite(e[1])));
-    }
-    return overrides;
-  } catch (e) {
-    console.warn('[VisemeOverrides] Error reading overrides:', e);
-    return {};
-  }
-}
-
-/** Saves the whole viseme override map. */
-export function saveVisemeOverrides(overrides: VisemeOverrideMap): void {
-  if (typeof localStorage === 'undefined') return;
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(overrides));
-  } catch (e) {
-    console.warn('[VisemeOverrides] Error saving overrides:', e);
-  }
-}
-
-/** Clears all overrides. */
-export function clearVisemeOverrides(): void {
-  if (typeof localStorage !== 'undefined') {
-    try {
-      localStorage.removeItem(STORAGE_KEY);
-    } catch {
-      /* ignore */
-    }
-  }
-}
 
 /**
  * Default shape pose for a given viseme (used by the preview and when there is no override).

@@ -57,7 +57,7 @@ async function page() {
     events,
     say: (text) => void samples.say(text),
     hasAvatar: () => true,
-    hasAgent: () => true,
+    getAgent: () => ({ id: 'agent_test', source: 'settings' }),
   });
   const send = (pcm: Uint8Array, text: string | null, isLast: boolean): void =>
     defined(server).audio({ pcm, sampleRate: RATE, alignment: text === null ? null : letters(text), eventId: 1, isLast });

@@ -8,6 +8,7 @@
 import type * as THREE from 'three';
 import { AnimationMode, CharAlignment, FaceDriver, FramesClip } from '../types/avatar';
 import { CalibrationPresetName, CalibrationProfile } from '../lipsync/calibration';
+import type { AgentIdSource } from '../audio/agent-config';
 import type { RecorderState } from '../audio/session-recorder';
 import { VisemeOverrideMap } from '../lipsync/viseme-overrides';
 import type { LipSyncEngine } from '../lipsync/lipsync-engine';
@@ -126,6 +127,8 @@ export interface ConversationService {
   skip(): void;
   /** An agent id is known: from the address, the settings or the build. Without one, `start()` only reports `rejected`. */
   hasAgent(): boolean;
+  /** The agent that a call would use, and what names it. The id must not reach a log. */
+  getAgent(): { id: string; source: AgentIdSource };
   /** Speaks the recorded clip. Call it directly in the click. Does nothing without a clip, without an avatar and during a conversation. */
   playDemo(): Promise<void>;
   stopDemo(): void;
@@ -162,8 +165,8 @@ export interface LastTurnService {
   hasTurn(): boolean;
 }
 
+/** To change the scene, call `SettingsStore.chooseScene`: the stage follows the settings, so a lock holds. */
 export interface ScenePresetService {
-  apply(id: string): void;
   list(): Array<{ id: string; label: string }>;
   getCurrentId(): string;
 }

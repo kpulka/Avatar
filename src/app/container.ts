@@ -24,7 +24,7 @@ import { TypedEventBus } from './events';
 import { t } from './copy';
 import { AppEvents, AppServices } from './app-types';
 import { SettingsStore } from './store/settings-store';
-import { attachLegacyBridge } from './store/legacy-bridge';
+import { seenScene } from './store/settings-schema';
 import { createUiMode, isEditableTarget } from './ui-mode';
 import { ConversationController } from '../features/conversation-controller';
 import { AnimationController } from '../features/animation-controller';
@@ -91,16 +91,15 @@ export function createApp(canvas: HTMLCanvasElement, renderer = new AppRenderer(
   const embedBridge = new EmbedBridge();
   const isFramed = window.self !== window.top;
 
-  // ---- State (F11): settings store + legacy mirror + UI mode
+  // ---- State (F11): settings store + UI mode
   const store = new SettingsStore(localStorage);
-  const unsubLegacyBridge = attachLegacyBridge(store, localStorage);
   const uiMode = createUiMode(store, { search: window.location.search, body: document.body, isFramed });
   const unsubUiModeShortcut = uiMode.attachShortcut(window);
 
   // Theme and volume from the profile — also on store changes (Session panel, import).
   const applyAppearance = (): void => {
-    document.body.classList.toggle('theme-light', store.getEffective<'dark' | 'light'>('theme') === 'light');
-    audioEngine.masterGain.gain.setValueAtTime(store.getEffective<number>('volume'), audioEngine.ctx.currentTime);
+    document.body.classList.toggle('theme-light', store.getEffective('theme') === 'light');
+    audioEngine.masterGain.gain.setValueAtTime(store.getEffective('volume'), audioEngine.ctx.currentTime);
   };
   applyAppearance();
   const unsubStore = store.subscribe(() => applyAppearance());
@@ -179,14 +178,17 @@ export function createApp(canvas: HTMLCanvasElement, renderer = new AppRenderer(
     output: speechOutput,
     events,
     hasFace: () => animationController.getFaceController() !== null,
-    getA2fUrl: () => store.getEffective<string>('a2fUrl'),
+    getA2fUrl: () => store.getEffective('a2fUrl'),
     decode: (file) => audioEngine.ctx.decodeAudioData(file),
   });
-  const getAgentId = (): string => resolveAgentId(store.getEffective<string>('agentId'), window.location.search, isFramed).id;
+  const getAgent = () => resolveAgentId(store.getEffective('agentId'), window.location.search, isFramed);
   // The build replaces the variable, so the public build does not even contain the recorder.
   const recorder = import.meta.env.VITE_PUBLIC_DEMO === '1' || isFramed ? null : new SessionRecorder();
   const conversationController = new ConversationController({
-    backend: new ElevenLabsBackend(getAgentId, (agentId) => recorder?.begin(agentId)),
+    backend: new ElevenLabsBackend(
+      () => getAgent().id,
+      (agentId) => recorder?.begin(agentId)
+    ),
     mic: new MicCapture(audioEngine.ctx),
     output: speechOutput,
     tools: [setEmotionTool((emotion) => animationController.setEmotion(emotion))],
@@ -194,7 +196,7 @@ export function createApp(canvas: HTMLCanvasElement, renderer = new AppRenderer(
     events,
     say: (text) => void samples.say(text),
     hasAvatar: () => sceneController.getAvatarInfo() !== null,
-    hasAgent: () => getAgentId() !== '',
+    getAgent,
   });
   const telemetryController = new TelemetryController(telemetryManager, events);
 
@@ -210,7 +212,7 @@ export function createApp(canvas: HTMLCanvasElement, renderer = new AppRenderer(
     buffer: lastTurnBuffer,
     output: speechOutput,
     getFaceController: () => animationController.getFaceController(),
-    getA2fUrl: () => store.getEffective<string>('a2fUrl'),
+    getA2fUrl: () => store.getEffective('a2fUrl'),
     events,
   });
 
@@ -245,7 +247,6 @@ export function createApp(canvas: HTMLCanvasElement, renderer = new AppRenderer(
     compare: compareController,
     lastTurn: { hasTurn: () => lastTurnBuffer.hasTurn() },
     scenePresets: {
-      apply: (id) => scenePresetController.apply(id),
       list: () => scenePresetController.list().map((preset) => ({ id: preset.id, label: preset.label })),
       getCurrentId: () => scenePresetController.getCurrentId(),
     },
@@ -256,7 +257,7 @@ export function createApp(canvas: HTMLCanvasElement, renderer = new AppRenderer(
 
   // Microphone device from the profile (F11) — applied at capture start and on change.
   const applyInputDevice = (): void => {
-    conversationController.setInputDevice(store.getEffective<string | null>('micDeviceId'));
+    conversationController.setInputDevice(store.getEffective('micDeviceId'));
   };
   applyInputDevice();
   const unsubMic = store.subscribe(() => applyInputDevice());
@@ -407,9 +408,7 @@ export function createApp(canvas: HTMLCanvasElement, renderer = new AppRenderer(
     shell,
     start(): void {
       applyInputDevice();
-      scenePresetController.apply(store.getEffective<string>('scenePreset'));
-      // The stored theme brings its scene along, as switching the theme does; a scene chosen by hand stays.
-      scenePresetController.onThemeChange(store.getEffective<'dark' | 'light'>('theme'));
+      scenePresetController.apply(seenScene(store.getState().user));
       loadAvatar();
       void conversationController.prepareDemo();
       rafId = requestAnimationFrame(animate);
@@ -434,7 +433,6 @@ export function createApp(canvas: HTMLCanvasElement, renderer = new AppRenderer(
       unsubAvatarError();
       unsubUiModeShortcut();
       unsubUiModeShell();
-      unsubLegacyBridge();
       unsubSceneTheme();
       unsubSceneAttr();
       unsubSceneReload();

@@ -1,8 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
-import { DEFAULT_SETTINGS, MAX_VISEME_OVERRIDES, SettingsStateV1, validateSettings } from '../src/app/store/settings-schema';
+import {
+  DEFAULT_SETTINGS,
+  MAX_VISEME_OVERRIDES,
+  SettingKey,
+  SettingsStateV1,
+  StudioKey,
+  UserKey,
+  validateSettings,
+} from '../src/app/store/settings-schema';
 import { BLOB_KEY, LEGACY_KEYS, migrateLegacy } from '../src/app/store/migrate';
 import { SettingsStore } from '../src/app/store/settings-store';
-import { attachLegacyBridge } from '../src/app/store/legacy-bridge';
 import { DEFAULT_CALIBRATION_PROFILE, CALIBRATION_PRESETS } from '../src/lipsync/calibration';
 import { createMemoryStorage, MemoryStorage } from './helpers/memory-storage';
 
@@ -266,8 +273,8 @@ describe('SettingsStore', () => {
     const store = new SettingsStore(createMemoryStorage());
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const before = JSON.stringify(store.getState());
-    store.setUser('nope', 1);
-    store.setStudio('nope', 1);
+    // The types refuse such a name too.
+    expect([store.setUser('nope' as never, 1 as never), store.setStudio('nope' as never, 1 as never)]).toEqual([false, false]);
     expect(JSON.stringify(store.getState())).toBe(before);
     warn.mockRestore();
   });
@@ -320,6 +327,135 @@ describe('SettingsStore', () => {
     store.reset();
     expect(store.getEffective('volume')).toBe(1);
     expect(store.isLocked('volume')).toBe(false);
+  });
+});
+
+describe('a lock stops the change, not only the saving (B-08)', () => {
+  it('setUser and setStudio say whether the store took the value', () => {
+    const store = new SettingsStore(createMemoryStorage());
+    const heard = vi.fn();
+    expect([store.setUser('volume', 0.4), store.setStudio('lipSyncEngine', 'char')]).toEqual([true, true]);
+
+    store.setLock('volume', true);
+    store.setLock('lipSyncEngine', true);
+    store.subscribe(heard);
+    expect([store.setUser('volume', 0.9), store.setStudio('lipSyncEngine', 'phoneme-pl')]).toEqual([false, false]);
+    expect([store.getEffective('volume'), store.getEffective('lipSyncEngine')]).toEqual([0.4, 'char']);
+    expect(heard).not.toHaveBeenCalled();
+  });
+
+  it('a wrong key or a wrong type does not compile', () => {
+    const store = new SettingsStore(createMemoryStorage());
+    const never = (): void => {
+      // @ts-expect-error -- no such setting
+      store.getEffective('volum');
+      // @ts-expect-error -- the volume is a number
+      store.setUser('volume', '0.5');
+      // @ts-expect-error -- a setting of the other group
+      store.setUser('agentId', 'agent_x');
+      // @ts-expect-error -- no such setting
+      store.setLock('background', true);
+      // @ts-expect-error -- the theme is no number
+      store.setUser('volume', store.getEffective('theme'));
+    };
+    expect(never).toBeTypeOf('function');
+  });
+
+  it('the scene and "chosen by hand" change together, or not at all', () => {
+    const store = new SettingsStore(createMemoryStorage());
+    const heard = vi.fn();
+    store.subscribe(heard);
+    const choice = () => [store.getEffective('scenePreset'), store.getEffective('scenePresetManual')];
+
+    expect(store.chooseScene('cinema')).toBe(true);
+    expect([heard.mock.calls.length, ...choice()]).toEqual([1, 'cinema', true]);
+    expect(store.chooseScene(null)).toBe(true); // follow the theme
+    expect([heard.mock.calls.length, ...choice()]).toEqual([2, 'studio-dark', false]);
+
+    store.chooseScene('studio-soft');
+    store.setLock('scenePreset', true);
+    expect([store.chooseScene('cinema'), store.chooseScene(null), store.setUser('scenePresetManual', false)]).toEqual([
+      false,
+      false,
+      false,
+    ]);
+    expect(choice()).toEqual(['studio-soft', true]);
+  });
+
+  it('locking the background keeps the scene that the theme has brought', () => {
+    const storage = createMemoryStorage();
+    const store = new SettingsStore(storage);
+    store.setUser('theme', 'light');
+    store.setLock('scenePreset', true);
+    store.setUser('theme', 'dark');
+    for (const read of [store, new SettingsStore(storage)]) {
+      expect([read.getEffective('scenePreset'), read.getEffective('scenePresetManual')]).toEqual(['light', true]);
+    }
+  });
+
+  it.each([
+    ['light theme', { theme: 'light', scenePreset: 'studio-dark' }, 'light'],
+    ['dark theme', { scenePreset: 'studio-dark' }, 'studio-dark'],
+    ['light theme, a scene chosen by hand', { theme: 'light', scenePreset: 'cinema', scenePresetManual: true }, 'cinema'],
+  ])('a background that was locked before this version shows what it showed then: %s', (_name, user, scene) => {
+    const entry = JSON.stringify({ schemaVersion: 1, user, studio: { locks: { scenePreset: true } } });
+    const store = new SettingsStore(createMemoryStorage({ [BLOB_KEY]: entry }));
+    store.setUser('theme', 'dark');
+    expect(store.getEffective('scenePreset')).toBe(scene);
+  });
+});
+
+describe('the old keys are read once and never written (R14)', () => {
+  const OLD = {
+    [LEGACY_KEYS.visemeOverrides]: '{"M":null,"A":{"jawOpen":0.5,"mouthClose":"x"},"B":[]}',
+    [LEGACY_KEYS.theme]: 'light',
+    [LEGACY_KEYS.volume]: '0.2',
+    [LEGACY_KEYS.agentId]: 'agent_old',
+    [LEGACY_KEYS.lipSyncEngine]: 'char',
+  };
+
+  it('the present entry wins over old keys that say something else, also after two reloads and a change', () => {
+    const present = {
+      schemaVersion: 1,
+      user: { volume: 0.7 },
+      studio: { agentId: 'agent_new', visemeOverrides: { AA: { jawOpen: 0.3 } } },
+    };
+    const storage = createMemoryStorage({ ...OLD, [BLOB_KEY]: JSON.stringify(present) });
+    for (let reload = 0; reload < 3; reload++) {
+      const store = new SettingsStore(storage);
+      expect(store.getState()).toEqual({
+        ...DEFAULT_SETTINGS,
+        user: { ...DEFAULT_SETTINGS.user, volume: 0.7 },
+        studio: { ...DEFAULT_SETTINGS.studio, agentId: 'agent_new', visemeOverrides: { AA: { jawOpen: 0.3 } } },
+      });
+      store.setUser('volume', 0.6);
+      store.setUser('volume', 0.7);
+    }
+    expect(storage.dump()).toEqual({ ...OLD, [BLOB_KEY]: JSON.stringify(present) });
+  });
+
+  it('without a present entry the old keys are taken over; what is broken in them is left out', () => {
+    const storage = createMemoryStorage(OLD);
+    for (let reload = 0; reload < 3; reload++) {
+      const store = new SettingsStore(storage);
+      const { theme, volume } = store.getState().user;
+      const { agentId, lipSyncEngine, visemeOverrides } = store.getState().studio;
+      expect({ theme, volume, agentId, lipSyncEngine, visemeOverrides }).toEqual({
+        theme: 'light',
+        volume: 0.2,
+        agentId: 'agent_old',
+        lipSyncEngine: 'char',
+        visemeOverrides: { A: { jawOpen: 0.5 }, M: undefined, B: undefined },
+      });
+    }
+    expect(storage.dump()).toMatchObject(OLD);
+  });
+
+  it.each(['null', '[{"jawOpen":1}]', '"text"', '{broken'])('old overrides that are no map (%s): none', (stored) => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const store = new SettingsStore(createMemoryStorage({ [LEGACY_KEYS.visemeOverrides]: stored }));
+    expect(store.getEffective('visemeOverrides')).toEqual({});
+    vi.restoreAllMocks();
   });
 });
 
@@ -390,11 +526,11 @@ describe('stored entry: only what differs from the defaults (20-05)', () => {
     for (const [key, value] of Object.entries({ ...ALL_CHANGED.user, ...ALL_CHANGED.studio })) {
       const storage = createMemoryStorage();
       const store = new SettingsStore(storage);
-      if (key in ALL_CHANGED.user) store.setUser(key, value);
-      else store.setStudio(key, value);
+      if (key in ALL_CHANGED.user) store.setUser(key as UserKey, value as never);
+      else store.setStudio(key as StudioKey, value as never);
 
       const reloaded = new SettingsStore(storage);
-      expect(reloaded.getEffective(key), key).toEqual(value);
+      expect(reloaded.getEffective(key as SettingKey), key).toEqual(value);
       expect(reloaded.getState(), key).toEqual(store.getState());
     }
   });
@@ -557,33 +693,5 @@ describe('import of a profile (20-05)', () => {
     expect(store.getState()).toEqual(state);
     expect(listener).not.toHaveBeenCalled();
     warn.mockRestore();
-  });
-});
-
-describe('legacy bridge (write-through)', () => {
-  it('writes store changes to legacy keys without a loop', () => {
-    const storage = createMemoryStorage();
-    const store = new SettingsStore(storage);
-    attachLegacyBridge(store, storage);
-
-    store.setStudio('lipSyncEngine', 'char');
-    expect(storage.getItem(LEGACY_KEYS.lipSyncEngine)).toBe('char');
-
-    store.setUser('animationSource', 'frames');
-    expect(storage.getItem(LEGACY_KEYS.animationSource)).toBe('frames');
-
-    const listener = vi.fn();
-    store.subscribe(listener);
-    store.setUser('volume', 0.5);
-    expect(listener).toHaveBeenCalledTimes(1);
-  });
-
-  it('the bridge syncs the initial state (after migration)', () => {
-    const storage = createMemoryStorage({ [LEGACY_KEYS.agentId]: 'agent_seed' });
-    const store = new SettingsStore(storage);
-    attachLegacyBridge(store, storage);
-    expect(storage.getItem(LEGACY_KEYS.calibration)).toBeDefined();
-    const parsed = JSON.parse(storage.getItem(LEGACY_KEYS.calibration) ?? '{}') as Record<string, number>;
-    expect(parsed.jawScale).toBe(DEFAULT_CALIBRATION_PROFILE.jawScale);
   });
 });

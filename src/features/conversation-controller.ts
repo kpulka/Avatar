@@ -25,8 +25,8 @@ export interface ConversationControllerDeps {
   say: (text: string) => void;
   /** False while no avatar stands on the stage: still loading, or the file is missing. */
   hasAvatar: () => boolean;
-  /** An agent id is known. */
-  hasAgent: () => boolean;
+  /** The agent that a call would use. Its id is empty when none is known. */
+  getAgent: ConversationService['getAgent'];
 }
 
 /** The microphone always records at this rate (`VoiceBackend.sendMic`). */
@@ -98,7 +98,11 @@ export class ConversationController implements ConversationService {
   }
 
   public hasAgent(): boolean {
-    return this.deps.hasAgent();
+    return this.getAgent().id !== '';
+  }
+
+  public getAgent(): ReturnType<ConversationService['getAgent']> {
+    return this.deps.getAgent();
   }
 
   public stop(): Promise<void> {

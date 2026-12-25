@@ -7,6 +7,7 @@ import { PanelContext, PanelDefinition, PanelHandle } from '../studio/panel-regi
 import { el, uid } from '../shared/dom';
 import { icon } from '../shared/icons';
 import { t } from '../../app/copy';
+import { chosenScene, showLock } from '../shared/setting-controls';
 import { DEFAULT_SETTINGS } from '../../app/store/settings-schema';
 
 export function createUserSettings(): PanelDefinition {
@@ -30,17 +31,19 @@ export function createUserSettings(): PanelDefinition {
       );
       container.append(gear);
 
-      function applyLock(control: HTMLInputElement | HTMLSelectElement, key: string): void {
-        if (store.isLocked(key)) {
-          control.disabled = true;
-          control.title = t('settings.lockTooltip', { key });
-        }
-      }
-
-      /** A build without an agent lets the visitor bring an own one. In a frame it would not count. */
+      /**
+       * A build without an agent lets the visitor bring an own one. An agent in the address comes first, and the
+       * field says so. In a frame an own one would not count at all.
+       */
       function agentField(): HTMLElement[] {
         if (services.isFramed || DEFAULT_SETTINGS.studio.agentId !== '') return [];
-        const hint = el('p', { id: uid('agent-hint'), className: 'drawer-subtitle', text: t('settings.agentIdHint') });
+        const agent = services.conversation.getAgent();
+        const isFixed = agent.source === 'url';
+        const hint = el('p', {
+          id: uid('agent-hint'),
+          className: 'drawer-subtitle',
+          text: t(isFixed ? 'settings.agentFromAddress' : 'settings.agentIdHint'),
+        });
         const input = el('input', {
           id: uid('own-agent'),
           className: 'text-input',
@@ -48,8 +51,10 @@ export function createUserSettings(): PanelDefinition {
           placeholder: t('session.agentPlaceholder'),
           attrs: { autocomplete: 'off', spellcheck: 'false', 'aria-describedby': hint.id },
         });
-        input.value = store.getEffective<string>('agentId');
-        input.addEventListener('change', () => store.setStudio('agentId', input.value.trim()));
+        input.value = agent.id;
+        input.readOnly = isFixed;
+        if (!isFixed) input.addEventListener('change', () => store.setStudio('agentId', input.value.trim()));
+        showLock(store, input, 'agentId');
         return [
           el('div', { className: 'form-group' }, [
             el('label', { text: t('settings.agentIdLabel'), attrs: { for: input.id } }),
@@ -69,7 +74,7 @@ export function createUserSettings(): PanelDefinition {
           // The studio shell appears immediately: get the dialog out of the way.
           if (studioToggle.checked) ui.modal.close();
         });
-        applyLock(studioToggle, 'uiMode');
+        showLock(store, studioToggle, 'uiMode');
         return [
           el('div', { className: 'form-group settings-studio-row' }, [
             el('label', { className: 'engine-toggle', attrs: { for: studioToggle.id } }, [
@@ -82,64 +87,60 @@ export function createUserSettings(): PanelDefinition {
       }
 
       function buildForm(devices: Array<{ id: string; label: string }>): HTMLElement {
-        const volumeValue = el('span', { text: `${Math.round(store.getEffective<number>('volume') * 100)}%` });
+        const volumeValue = el('span', { text: `${Math.round(store.getEffective('volume') * 100)}%` });
         const volumeSlider = el('input', {
           id: uid('volume'),
           type: 'range',
           attrs: { min: '0', max: '1', step: '0.05' },
         });
-        volumeSlider.value = String(store.getEffective<number>('volume'));
+        volumeSlider.value = String(store.getEffective('volume'));
         volumeSlider.addEventListener('input', () => {
           const value = parseFloat(volumeSlider.value);
-          volumeValue.textContent = `${Math.round(value * 100)}%`;
-          store.setUser('volume', value);
+          if (store.setUser('volume', value)) volumeValue.textContent = `${Math.round(value * 100)}%`;
         });
-        applyLock(volumeSlider, 'volume');
+        showLock(store, volumeSlider, 'volume');
 
         const micSelect = el('select', { id: uid('mic'), className: 'engine-select' });
         micSelect.append(el('option', { value: '', text: t('settings.defaultDevice') }));
         for (const device of devices) {
           micSelect.append(el('option', { value: device.id, text: device.label }));
         }
-        micSelect.value = store.getEffective<string | null>('micDeviceId') ?? '';
+        micSelect.value = store.getEffective('micDeviceId') ?? '';
         micSelect.addEventListener('change', () => {
-          store.setUser('micDeviceId', micSelect.value || null);
-          services.conversation.setInputDevice(micSelect.value || null);
+          const deviceId = micSelect.value || null;
+          if (store.setUser('micDeviceId', deviceId)) services.conversation.setInputDevice(deviceId);
         });
-        applyLock(micSelect, 'micDeviceId');
+        showLock(store, micSelect, 'micDeviceId');
 
         const themeSelect = el('select', { id: uid('theme'), className: 'engine-select' });
         themeSelect.append(
           el('option', { value: 'dark', text: t('settings.themeDark') }),
           el('option', { value: 'light', text: t('settings.themeLight') })
         );
-        themeSelect.value = store.getEffective<'dark' | 'light'>('theme');
+        themeSelect.value = store.getEffective('theme');
         themeSelect.addEventListener('change', () => {
           store.setUser('theme', themeSelect.value === 'light' ? 'light' : 'dark');
         });
-        applyLock(themeSelect, 'theme');
+        showLock(store, themeSelect, 'theme');
 
         const presetSelect = el('select', { id: uid('preset'), className: 'engine-select' });
         const availablePresets = services.scenePresets.list();
         if (availablePresets.length >= 2) {
+          presetSelect.append(el('option', { value: '', text: t('settings.followTheme') }));
           for (const preset of availablePresets) {
             presetSelect.append(el('option', { value: preset.id, text: preset.label }));
           }
-          presetSelect.value = services.scenePresets.getCurrentId();
-          presetSelect.addEventListener('change', () => {
-            store.setUser('scenePreset', presetSelect.value);
-            store.setUser('scenePresetManual', true);
-            services.scenePresets.apply(presetSelect.value);
-          });
+          presetSelect.value = chosenScene(ctx) ?? '';
+          presetSelect.addEventListener('change', () => store.chooseScene(presetSelect.value || null));
+          showLock(store, presetSelect, 'scenePreset');
         } else {
           presetSelect.disabled = true;
         }
-        applyLock(presetSelect, 'scenePreset');
 
         const readToggle = el('input', { id: uid('read-answers'), type: 'checkbox' });
-        readToggle.checked = store.getEffective<boolean>('readAnswers');
+        readToggle.checked = store.getEffective('readAnswers');
         readToggle.addEventListener('change', () => store.setUser('readAnswers', readToggle.checked));
-        applyLock(readToggle, 'readAnswers');
+        showLock(store, readToggle, 'readAnswers');
 
         return el('div', { className: 'user-settings-form' }, [
           el('div', { className: 'form-group' }, [

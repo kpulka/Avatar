@@ -5,7 +5,7 @@ import { PosePreview, calibratorPose, CalibratorPhoneme } from './pose-preview';
 import { VisemeTrack, isEnergyFallback, CharMapper } from './viseme-track';
 import { isSpeechShape } from './viseme-scheduler';
 import type { LipSyncEngine } from './lipsync-engine';
-import { loadVisemeOverrides, VisemeOverrideMap } from './viseme-overrides';
+import type { VisemeOverrideMap } from './viseme-overrides';
 import { ProceduralBlink } from './procedural-blink';
 import { EmotionLayer, EmotionType } from '../realism/emotion-layer';
 import { CalibrationProfile } from './calibration';
@@ -96,12 +96,9 @@ export class FaceController {
     this.blinker = new ProceduralBlink();
     this.emotionLayer = new EmotionLayer();
     this.blinkProvider = () => this.blinker.update(this.nowMs() / 1000);
-
-    // Viseme overrides from the Editor (if saved in localStorage)
-    this.applyVisemeOverridesRecord(loadVisemeOverrides());
   }
 
-  /** Replaces the whole viseme override map (called when saving from the Editor). */
+  /** Replaces the whole viseme override map (for a new face, and on each change in the Editor). */
   public applyVisemeOverridesRecord(record: VisemeOverrideMap): void {
     this.letters.setOverrides(record);
   }

@@ -1,20 +1,18 @@
 /**
- * Migration of legacy localStorage → the `avatar_settings_v1` blob (Phase 11).
+ * Takes over the settings of v1.0, which had one localStorage key each, into the `avatar_settings_v1` entry.
+ * Nothing else in the app reads or writes the old keys.
  *
- * Contract (11-01):
- * - reads legacy ONLY when the blob does not exist (idempotence),
+ * - reads them ONLY when the present entry does not exist (idempotence),
  * - before the first write creates a backup `avatar_settings_backup_<ts>` of the raw keys,
  * - a corrupted JSON in one field does not abort the migration (default for that field, the rest kept),
  * - `avatar_settings_mic_sensitivity` is ignored (dead field, UI-05),
- * - legacy keys are NOT removed (write-through mirror until 11-04).
+ * - the old keys are NOT removed.
  */
 import { changedSettings, SettingsStateV1, StorageLike, validateSettings } from './settings-schema';
-import { DEFAULT_CALIBRATION_PROFILE } from '../../lipsync/calibration';
-import { DEFAULT_LIP_SYNC_ENGINE, parseLipSyncEngine } from '../../lipsync/lipsync-engine';
 
 export const BLOB_KEY = 'avatar_settings_v1';
 
-/** Map: logical field → legacy key (mirrored in legacy-bridge). */
+/** Setting → its old key. */
 export const LEGACY_KEYS = {
   calibration: 'avatar_lip_calibration_profile_v3',
   visemeOverrides: 'avatar_viseme_overrides_v1',
@@ -60,28 +58,26 @@ export function migrateLegacy(storage: StorageLike, now: () => number = Date.now
   const rawVolume = readRaw(storage, LEGACY_KEYS.volume);
   const rawA2fUrl = readRaw(storage, LEGACY_KEYS.a2fUrl);
 
-  const parsedCalibration = parseJson(rawCalibration);
-  const candidate: Record<string, unknown> = {
+  // The check of the schema leaves out what is missing or broken.
+  const candidate = {
     schemaVersion: 1,
     user: {
-      theme: rawTheme === 'dark' || rawTheme === 'light' ? rawTheme : undefined,
+      theme: rawTheme,
       volume: rawVolume !== null ? Number.parseFloat(rawVolume) : undefined,
-      animationSource: typeof rawAnimSource === 'string' && rawAnimSource.trim() !== '' ? rawAnimSource : undefined,
+      animationSource: rawAnimSource,
     },
     studio: {
-      agentId: typeof rawAgentId === 'string' ? rawAgentId : undefined,
-      a2fUrl: typeof rawA2fUrl === 'string' ? rawA2fUrl : undefined,
-      lipSyncEngine: parseLipSyncEngine(rawEngine),
-      calibration: parsedCalibration,
+      agentId: rawAgentId,
+      a2fUrl: rawA2fUrl,
+      lipSyncEngine: rawEngine,
+      calibration: parseJson(rawCalibration),
       visemeOverrides: parseJson(rawOverrides),
     },
   };
 
   const result = validateSettings(candidate);
-  const state: SettingsStateV1 = result.ok ? result.value : { ...validateDefaults() };
-  if (!result.ok) {
-    console.warn('[Migrate] Post-migration validation failed — using defaults:', result.error);
-  }
+  if (!result.ok) return null; // cannot happen: `candidate` is an object of this version
+  const state = result.value;
 
   try {
     const backup: Record<string, string> = {};
@@ -98,31 +94,4 @@ export function migrateLegacy(storage: StorageLike, now: () => number = Date.now
   }
 
   return state;
-}
-
-function validateDefaults(): SettingsStateV1 {
-  const fallback = validateSettings({ schemaVersion: 1 });
-  if (fallback.ok) return fallback.value;
-  // validateSettings cannot fail on a valid object — a type safeguard.
-  return {
-    schemaVersion: 1,
-    user: {
-      uiMode: 'user',
-      volume: 1,
-      theme: 'dark',
-      scenePreset: 'studio-dark',
-      scenePresetManual: false,
-      animationSource: 'viseme',
-      micDeviceId: null,
-      readAnswers: true,
-    },
-    studio: {
-      agentId: '',
-      a2fUrl: 'http://127.0.0.1:8000',
-      lipSyncEngine: DEFAULT_LIP_SYNC_ENGINE,
-      calibration: { ...DEFAULT_CALIBRATION_PROFILE },
-      visemeOverrides: {},
-      locks: {},
-    },
-  };
 }

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createUserSettings } from '../src/ui/user/user-settings';
+import { createScenePanel } from '../src/ui/studio/panels/scene-panel';
 import { DEFAULT_SETTINGS } from '../src/app/store/settings-schema';
 import { SettingsStore } from '../src/app/store/settings-store';
 import { createMemoryStorage } from './helpers/memory-storage';
@@ -95,6 +96,46 @@ describe('studio discoverability (15-06)', () => {
   });
 });
 
+describe('the background in Settings', () => {
+  const list = (form: HTMLElement): HTMLSelectElement => form.querySelector('select[id^="a15-preset"]') as HTMLSelectElement;
+  const choose = (select: HTMLSelectElement, value: string): void => {
+    select.value = value;
+    select.dispatchEvent(new Event('change'));
+  };
+
+  it('offers "Follow the theme", which is chosen until the visitor takes a scene', async () => {
+    const { fixture, form } = await openSettings();
+    const select = list(form);
+    expect(select.selectedOptions[0]?.textContent).toBe('Follow the theme');
+
+    choose(select, 'cinema');
+    expect([fixture.store.getEffective('scenePreset'), fixture.store.getEffective('scenePresetManual')]).toEqual(['cinema', true]);
+    choose(select, '');
+    expect([fixture.store.getEffective('scenePreset'), fixture.store.getEffective('scenePresetManual')]).toEqual(['studio-dark', false]);
+  });
+
+  it('a locked background names the scene that stays', async () => {
+    const { form } = await openSettings({ locks: ['scenePreset'] });
+    expect([list(form).disabled, list(form).selectedOptions[0]?.textContent]).toEqual([true, 'Studio Dark']);
+  });
+
+  it('the Studio has the same choice, and a lock closes it at once', () => {
+    const fixture = createUiFixture();
+    const handle = createScenePanel().mount(fixture.ctx);
+    const radios = [...fixture.host.querySelectorAll<HTMLInputElement>('input[name="scene-preset"]')];
+    const checked = (): string | null | undefined => radios.find((radio) => radio.checked)?.parentElement?.textContent;
+    expect(checked()).toBe('Follow the theme');
+    defined(radios[3]).click();
+    expect([checked(), fixture.store.getEffective('scenePreset')]).toEqual(['Cinema', 'cinema']);
+
+    fixture.store.setLock('scenePreset', true);
+    expect(radios.every((radio) => radio.disabled && radio.title.includes('Locked'))).toBe(true);
+    fixture.store.setLock('scenePreset', false);
+    expect(radios.some((radio) => radio.disabled || radio.title)).toBe(false);
+    handle.destroy();
+  });
+});
+
 describe('an own agent in Settings (a build without one)', () => {
   const builtIn = DEFAULT_SETTINGS.studio.agentId;
   afterEach(() => {
@@ -145,6 +186,17 @@ describe('an own agent in Settings (a build without one)', () => {
     createUserSettings().mount(framed.ctx);
     const form = await clickGear(framed);
     expect([field(form), form.querySelector('.settings-studio-row')]).toEqual([null, null]);
+  });
+
+  it('an agent of the address: the field shows it, explains it and cannot be changed (A-8)', async () => {
+    DEFAULT_SETTINGS.studio.agentId = '';
+    const { fixture, form } = await openSettings({ agent: { id: 'agent_of_the_address', source: 'url' }, savedAgent: 'agent_own' });
+    const input = field(form) as HTMLInputElement;
+    expect([input.value, input.readOnly]).toEqual(['agent_of_the_address', true]);
+    const hint = document.getElementById(input.getAttribute('aria-describedby') ?? '')?.textContent;
+    expect(hint).toBe('The address of this page chooses the agent.');
+    enter(input, 'agent_other');
+    expect(fixture.store.getEffective('agentId')).toBe('agent_own'); // the saved one is not lost
   });
 
   it('there is no such field when the build has an agent', async () => {

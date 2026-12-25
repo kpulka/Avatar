@@ -203,6 +203,7 @@ vi.mock('../src/realism/gaze-saccades', () => ({
 
 import { createApp } from '../src/app/container';
 import type { AppEvents } from '../src/app/app-types';
+import type { AnimationController } from '../src/features/animation-controller';
 import type { TypedEventBus } from '../src/app/events';
 import { createMemoryStorage } from './helpers/memory-storage';
 
@@ -336,7 +337,7 @@ describe('createApp (container smoke, jsdom)', () => {
 
     it('carries a change of the scene to its end', () => {
       const { app, frame, renderer } = startLoop();
-      app.services.scenePresets.apply('cinema');
+      app.store.chooseScene('cinema');
       expect(renderer.instance.toneMappingExposure).toBe(1);
       for (let i = 0; i < 20; i++) frame(50);
       expect(renderer.instance.toneMappingExposure).toBe(0.95);
@@ -370,6 +371,82 @@ describe('createApp (container smoke, jsdom)', () => {
     expect(sceneAtStart({ theme: 'light' })).toBe('light');
     expect(sceneAtStart({ theme: 'light', scenePreset: 'cinema', scenePresetManual: true })).toBe('cinema');
     expect(sceneAtStart({ theme: 'dark' })).toBe('studio-dark');
+  });
+
+  it('a locked background stays: the theme no longer changes it, also after a reload (B-08, R15)', () => {
+    const scene = (): string | null => document.body.getAttribute('data-scene');
+    const app = createApp(setupDom());
+    app.start();
+    app.store.setUser('theme', 'light');
+    expect(scene()).toBe('light');
+    app.store.setLock('scenePreset', true);
+    app.store.setUser('theme', 'dark');
+    expect(scene()).toBe('light');
+    app.dispose();
+
+    document.body.removeAttribute('data-scene');
+    const later = createApp(setupDom());
+    later.start();
+    expect([scene(), later.store.getEffective('theme')]).toEqual(['light', 'dark']);
+    later.store.setUser('theme', 'light');
+    later.store.setUser('theme', 'dark');
+    expect(scene()).toBe('light');
+    later.dispose();
+  });
+
+  it('a chosen scene stays when the theme changes, until the theme is followed again', () => {
+    const scene = (): string | null => document.body.getAttribute('data-scene');
+    const app = createApp(setupDom());
+    app.start();
+    app.store.chooseScene('cinema');
+    app.store.setUser('theme', 'light');
+    expect(scene()).toBe('cinema');
+    app.store.chooseScene(null);
+    expect(scene()).toBe('light');
+    app.store.setUser('theme', 'dark');
+    expect(scene()).toBe('studio-dark');
+    app.dispose();
+  });
+
+  it('the face gets the mouth shapes of the settings, not those of an old key', () => {
+    localStorage.setItem('avatar_viseme_overrides_v1', '{"M":{"jawOpen":0.9}}');
+    const user = { volume: 0.5 };
+    localStorage.setItem(
+      'avatar_settings_v1',
+      JSON.stringify({ schemaVersion: 1, user, studio: { visemeOverrides: { AA: { jawOpen: 0.3 } } } })
+    );
+    const app = createApp(setupDom());
+    app.services.scene.loadDemo();
+    const animation = app.services.animation as AnimationController;
+    expect(animation.getFaceController()?.getVisemeOverridesRecord()).toEqual({ AA: { jawOpen: 0.3 } });
+    app.services.animation.applyVisemeOverrides({ AA: { jawOpen: 0.4 } });
+    app.services.scene.loadDemo();
+    expect(animation.getFaceController()?.getVisemeOverridesRecord()).toEqual({ AA: { jawOpen: 0.4 } });
+    expect(localStorage.getItem('avatar_viseme_overrides_v1')).toBe('{"M":{"jawOpen":0.9}}');
+    app.dispose();
+  });
+
+  it('a locked animation source, engine or calibration does not change the face either', () => {
+    const app = createApp(setupDom());
+    const { animation } = app.services;
+    app.store.setLock('animationSource', true);
+    app.store.setLock('calibration', true);
+    animation.setSource('frames');
+    animation.setCalibration({ jawScale: 0.5 });
+    expect([animation.getSource(), animation.updateCalibrationSliders().jawScale]).toEqual(['viseme', 1]);
+    app.dispose();
+  });
+
+  it('the conversation tells which agent counts and where it comes from', () => {
+    const app = createApp(setupDom());
+    const { conversation } = app.services;
+    expect(conversation.getAgent().source).toBe('default');
+    app.store.setStudio('agentId', 'agent_saved');
+    expect(conversation.getAgent()).toEqual({ id: 'agent_saved', source: 'settings' });
+    window.history.replaceState(null, '', '?agent_id=agent_of_the_address');
+    expect(conversation.getAgent()).toEqual({ id: 'agent_of_the_address', source: 'url' });
+    window.history.replaceState(null, '', '/');
+    app.dispose();
   });
 
   it('Esc with an open dialog does not toggle presentation mode (15-04, A10); h works', () => {

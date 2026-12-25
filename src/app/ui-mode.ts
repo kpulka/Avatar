@@ -61,7 +61,7 @@ export function createUiMode(store: SettingsStore, env: UiModeEnv): UiModeContro
   const isLocked = (): boolean => store.isLocked('uiMode');
   // ?studio=1 is session-only (Phase 11.2): a shared link must not turn later visits into Studio.
   // Locked: only ?studio=1 opens the Studio. That is also the way back to the lock itself.
-  let mode: UiMode = fromUrl ? 'studio' : isLocked() || !canOpenStudio ? 'user' : store.getEffective<UiMode>('uiMode');
+  let mode: UiMode = fromUrl ? 'studio' : isLocked() || !canOpenStudio ? 'user' : store.getEffective('uiMode');
 
   const listeners = new Set<(mode: UiMode) => void>();
 

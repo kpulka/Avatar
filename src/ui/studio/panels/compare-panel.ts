@@ -59,7 +59,7 @@ export function createComparePanel(): PanelDefinition {
       const a2fButtons = [...segmentButtons.entries()].filter(([id]) => services.animationSources.get(id)?.short === t('algo.nameA2f'));
       const probeA2fAlive = async (): Promise<boolean> => {
         if (typeof fetch !== 'function') return true;
-        const base = String(store.getEffective<string>('a2fUrl') ?? '').replace(/\/$/, '');
+        const base = store.getEffective('a2fUrl').replace(/\/$/, '');
         const controller = new AbortController();
         const timer = window.setTimeout(() => controller.abort(), A2F_PROBE_TIMEOUT_MS);
         try {

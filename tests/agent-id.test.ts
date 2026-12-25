@@ -1,7 +1,6 @@
 ﻿import { describe, it, expect, vi, afterEach } from 'vitest';
 import { resolveAgentId, DEFAULT_AGENT_CONFIG } from '../src/audio/agent-config';
 import { SettingsStore } from '../src/app/store/settings-store';
-import { attachLegacyBridge } from '../src/app/store/legacy-bridge';
 import { createMemoryStorage } from './helpers/memory-storage';
 
 describe('resolveAgentId', () => {
@@ -23,20 +22,17 @@ describe('agent id persistence', () => {
   it('a saved agent survives an unrelated settings write and a reload', () => {
     const storage = createMemoryStorage();
     const store = new SettingsStore(storage);
-    const unsub = attachLegacyBridge(store, storage);
     store.setStudio('agentId', 'agent_byo123');
     store.setUser('volume', 0.5);
-    expect(store.getEffective<string>('agentId')).toBe('agent_byo123');
-    unsub();
+    expect(store.getEffective('agentId')).toBe('agent_byo123');
     const reloaded = new SettingsStore(storage);
-    expect(reloaded.getEffective<string>('agentId')).toBe('agent_byo123');
+    expect(reloaded.getEffective('agentId')).toBe('agent_byo123');
   });
-  it('the legacy bridge no longer writes elevenlabs_agent_id', () => {
+  it('no key but the present entry gets the id', () => {
     const storage = createMemoryStorage();
     const store = new SettingsStore(storage);
-    attachLegacyBridge(store, storage);
     store.setStudio('agentId', 'agent_byo123');
-    expect(storage.getItem('elevenlabs_agent_id')).toBeNull();
+    expect(Object.keys(storage.dump())).toEqual(['avatar_settings_v1']);
   });
 });
 
@@ -59,7 +55,7 @@ describe('public build', () => {
     const { DEFAULT_AGENT_CONFIG, SettingsStore, resolveAgentId } = await load('1');
     const storage = createMemoryStorage();
     const store = new SettingsStore(storage);
-    const idOf = (from: InstanceType<typeof SettingsStore>, search = '') => resolveAgentId(from.getEffective<string>('agentId'), search).id;
+    const idOf = (from: InstanceType<typeof SettingsStore>, search = '') => resolveAgentId(from.getEffective('agentId'), search).id;
     // Lengths, so that a failure never prints the id into a log.
     expect(DEFAULT_AGENT_CONFIG.agentId.length).toBe(0);
     expect(idOf(store).length).toBe(0);
@@ -81,14 +77,14 @@ describe('public build', () => {
     const store = new SettingsStore(createMemoryStorage());
     if (stored) store.setStudio('agentId', stored);
     const inFrame = (search: string) => {
-      const { id, source } = resolveAgentId(store.getEffective<string>('agentId'), search, true);
+      const { id, source } = resolveAgentId(store.getEffective('agentId'), search, true);
       return [id.length, source]; // the length, so that a failure never prints the id of the owner
     };
     expect(inFrame('')).toEqual([0, 'none']);
     expect(inFrame('?agent_id=')).toEqual([0, 'none']);
     expect(inFrame('?agent_id=%20')).toEqual([0, 'none']);
     expect(inFrame('?agent_id=agent_url')).toEqual([9, 'url']);
-    const outside = resolveAgentId(store.getEffective<string>('agentId'), '', false).source;
+    const outside = resolveAgentId(store.getEffective('agentId'), '', false).source;
     expect(outside).toBe(stored ? 'settings' : publicDemo ? 'none' : 'default');
   });
 

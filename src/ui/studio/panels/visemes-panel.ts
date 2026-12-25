@@ -41,7 +41,7 @@ export function createVisemesPanel(): PanelDefinition {
       let group: 'en' | 'char' = 'en';
       let query = '';
       let selectedKey: string | null = null;
-      let record: VisemeOverrideMap = store.getEffective<VisemeOverrideMap>('visemeOverrides') ?? {};
+      let record: VisemeOverrideMap = store.getEffective('visemeOverrides');
 
       const groupSelect = el('select', { className: 'viseme-group-select', ariaLabel: t('visemes.groupAria') });
       groupSelect.append(

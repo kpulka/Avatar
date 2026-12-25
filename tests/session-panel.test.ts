@@ -6,7 +6,44 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createSessionPanel } from '../src/ui/studio/panels/session-panel';
 import { SettingsStore } from '../src/app/store/settings-store';
 import { createMemoryStorage } from './helpers/memory-storage';
-import { createUiFixture, UiFixture } from './helpers/ui-fixtures';
+import { createUiFixture, FixtureOptions, UiFixture } from './helpers/ui-fixtures';
+
+describe('session panel: agent and locks', () => {
+  const agentRow = (options: FixtureOptions) => {
+    const fixture = createUiFixture(options);
+    const handle = createSessionPanel().mount(fixture.ctx);
+    const input = fixture.host.querySelector('input.text-input') as HTMLInputElement;
+    const save = [...fixture.host.querySelectorAll('button')].find((button) => button.textContent === 'Save agent') as HTMLButtonElement;
+    return { fixture, handle, input, save, says: fixture.host.textContent.includes('The address of this page chooses the agent.') };
+  };
+
+  it('the saved agent can be changed', () => {
+    const { input, save, says, fixture } = agentRow({ savedAgent: 'agent_own' });
+    expect([input.value, input.readOnly, save.disabled, says]).toEqual(['agent_own', false, false, false]);
+    input.value = 'agent_other';
+    save.click();
+    expect(fixture.store.getEffective('agentId')).toBe('agent_other');
+  });
+
+  it.each<[string, FixtureOptions, string]>([
+    ['the address names one', { agent: { id: 'agent_of_the_address', source: 'url' } }, 'agent_of_the_address'],
+    ['a frame without one', { framed: true, agent: { id: '', source: 'none' } }, ''],
+  ])('%s: the field is read-only and says why', (_name, options, value) => {
+    const { input, save, says } = agentRow({ savedAgent: 'agent_own', ...options });
+    expect([input.value, input.readOnly, save.disabled, says]).toEqual([value, true, true, true]);
+  });
+
+  it('locking the volume closes its slider here too', () => {
+    const { fixture, handle } = agentRow({});
+    const slider = fixture.host.querySelector('input[type="range"]') as HTMLInputElement;
+    const lock = fixture.host.querySelector('.locks-list input') as HTMLInputElement;
+    lock.click();
+    expect([slider.disabled, slider.title]).toEqual([true, 'Locked by studio (volume)']);
+    lock.click();
+    expect([slider.disabled, slider.title]).toEqual([false, '']);
+    handle.destroy();
+  });
+});
 
 describe('session panel: import of a profile', () => {
   let fixture: UiFixture;

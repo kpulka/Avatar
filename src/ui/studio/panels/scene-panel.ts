@@ -1,9 +1,10 @@
 /**
  * "Scene" panel (Phase 11, 11-04/11-07): model loading (demo / .glb), model info,
- * scene presets (full switching in 11-07 — here the choice is written to the store).
+ * scene presets (the choice goes to the store, and the stage follows it).
  */
 import { PanelContext, PanelDefinition, PanelHandle } from '../panel-registry';
 import { el } from '../../shared/dom';
+import { chosenScene, showLock } from '../../shared/setting-controls';
 import { setSkinSSSEnabled } from '../../../scene/skin-shader';
 import { t } from '../../../app/copy';
 
@@ -75,20 +76,25 @@ export function createScenePanel(): PanelDefinition {
 
       // --- Scene presets (F11) — picker hidden when fewer than 2 are available
       const presetList = el('div', { className: 'scene-preset-list' });
+      const presetRadios = new Map<string | null, HTMLInputElement>();
       const availablePresets = services.scenePresets.list();
       if (availablePresets.length >= 2) {
-        for (const preset of availablePresets) {
+        for (const { id, label } of [{ id: null, label: t('settings.followTheme') }, ...availablePresets]) {
           const radio = el('input', { type: 'radio', attrs: { name: 'scene-preset' } });
-          radio.value = preset.id;
-          radio.checked = services.scenePresets.getCurrentId() === preset.id;
-          radio.addEventListener('change', () => {
-            store.setUser('scenePreset', preset.id);
-            store.setUser('scenePresetManual', true);
-            services.scenePresets.apply(preset.id);
-          });
-          presetList.append(el('label', { className: 'engine-toggle' }, [radio, el('span', { text: preset.label })]));
+          radio.value = id ?? '';
+          radio.addEventListener('change', () => store.chooseScene(id));
+          presetRadios.set(id, radio);
+          presetList.append(el('label', { className: 'engine-toggle' }, [radio, el('span', { text: label })]));
         }
       }
+      const renderPresets = (): void => {
+        for (const [id, radio] of presetRadios) {
+          radio.checked = id === chosenScene(ctx);
+          showLock(store, radio, 'scenePreset');
+        }
+      };
+      renderPresets();
+      const unsubStore = store.subscribe(renderPresets);
 
       // --- Skin subsurface scattering toggle (uniform flip, no shader recompile)
       const sssToggle = el('input', { type: 'checkbox' });
@@ -118,6 +124,7 @@ export function createScenePanel(): PanelDefinition {
       return {
         destroy(): void {
           unsubLoaded();
+          unsubStore();
           root.remove();
         },
       };

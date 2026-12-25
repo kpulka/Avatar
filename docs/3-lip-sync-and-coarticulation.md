@@ -88,7 +88,7 @@ The default ARKit combos are reference values — on a specific rig (MetaPerson)
 
 - a list of viseme keys in two groups: **EN engine (G2P phonemes)** and **Character path (PL / fallback)**,
 - selecting a viseme key → sliders for ~15 vocal-tract shapes → **live pose preview on the model**,
-- the override is saved automatically (localStorage, `avatar_viseme_overrides_v1`) and takes **precedence over the default tables** in live lip-sync (both the phoneme path and the character path),
+- the override is saved automatically (`studio.visemeOverrides` in the settings, localStorage `avatar_settings_v1`) and takes **precedence over the default tables** in live lip-sync (both the phoneme path and the character path),
 - "↺ Reset this key" restores the default table; "✖ Reset ALL viseme keys" clears everything.
 
 Data layer: `src/lipsync/viseme-overrides.ts` (list of viseme keys, storage, `defaultVisemeShapes`);

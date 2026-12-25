@@ -5,6 +5,8 @@ import { vi } from 'vitest';
 import { TypedEventBus } from '../../src/app/events';
 import { AppEvents, AppServices, type AvatarLoadedEvent } from '../../src/app/app-types';
 import type { SessionState } from '../../src/types/voice';
+import type { LockableKey } from '../../src/app/store/settings-schema';
+import type { AgentIdSource } from '../../src/audio/agent-config';
 import { SettingsStore } from '../../src/app/store/settings-store';
 import { PanelContext, PanelUi } from '../../src/ui/studio/panel-registry';
 import { DEFAULT_CALIBRATION_PROFILE } from '../../src/lipsync/calibration';
@@ -52,11 +54,14 @@ export interface FixtureOptions {
   compareState?: string;
   source?: 'viseme' | 'frames';
   uiMode?: 'user' | 'studio';
-  locks?: string[];
+  locks?: LockableKey[];
   /** The page stands in a frame, without ?studio=1. */
   framed?: boolean;
   /** An agent id is known. Default: yes. */
   hasAgent?: boolean;
+  /** The agent that counts, when it is not the one of the settings. */
+  agent?: { id: string; source: AgentIdSource };
+  savedAgent?: string;
 }
 
 export function createUiFixture(options: FixtureOptions = {}): UiFixture {
@@ -66,6 +71,7 @@ export function createUiFixture(options: FixtureOptions = {}): UiFixture {
 
   const events = new TypedEventBus<AppEvents>();
   const store = new SettingsStore(createMemoryStorage());
+  if (options.savedAgent) store.setStudio('agentId', options.savedAgent);
   for (const key of options.locks ?? []) store.setLock(key, true);
 
   const spies = {
@@ -94,6 +100,7 @@ export function createUiFixture(options: FixtureOptions = {}): UiFixture {
       stop: spies.conversationStop,
       toggleMute: spies.conversationToggleMute,
       hasAgent: () => options.hasAgent ?? true,
+      getAgent: () => options.agent ?? { id: store.getEffective('agentId'), source: 'settings' },
       playDemo: spies.playDemo,
       stopDemo: spies.stopDemo,
       skip: spies.conversationSkip,
@@ -138,14 +145,13 @@ export function createUiFixture(options: FixtureOptions = {}): UiFixture {
     },
     lastTurn: { hasTurn: () => true },
     scenePresets: {
-      apply: vi.fn(),
       list: () => [
         { id: 'studio-dark', label: 'Studio Dark' },
         { id: 'studio-soft', label: 'Studio Soft' },
         { id: 'cinema', label: 'Cinema' },
         { id: 'light', label: 'Light' },
       ],
-      getCurrentId: () => 'studio-dark',
+      getCurrentId: () => store.getEffective('scenePreset'),
     },
     scene: {
       loadDemo: spies.loadDemo,

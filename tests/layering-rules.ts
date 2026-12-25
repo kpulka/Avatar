@@ -61,8 +61,6 @@ export const MODULE_RULES: Readonly<Record<string, { layer: Layer; importableBy?
   'app/store/settings-schema.ts': { layer: 'app-contracts' },
   'app/store/settings-store.ts': { layer: 'app-contracts' },
   'app/store/migrate.ts': { layer: 'app-contracts' },
-  // transitional pre-F11 localStorage mirror: wired by the root only (see the REMOVE WHEN block in the file)
-  'app/store/legacy-bridge.ts': { layer: 'app-contracts', importableBy: ['app-root'] },
   // the composition root: nothing imports it except main.ts
   'app/container.ts': { layer: 'app-root', importableBy: ['entry'] },
 };
