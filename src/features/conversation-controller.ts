@@ -64,6 +64,7 @@ export class ConversationController implements ConversationService {
         else if (!corrected) events.emit('transcript:agent', text); // a correction is only for the embedding page
         embedBridge.notifyTranscript(role, text);
       },
+      onUnheard: () => events.emit('answer:unheard', undefined),
     });
     this.demo = new DemoPlayer({ output, events, isFree: () => deps.hasAvatar() && this.session.getState().phase === 'off' });
     mic.onLost = (error) => this.session.fail(micErrorCode(error));
@@ -74,16 +75,15 @@ export class ConversationController implements ConversationService {
       onConnect: () => void this.start(),
       onDisconnect: () => void this.stop(),
       onInterrupt: () => this.skip(),
-      onSay: (text) => deps.say(text),
+      onSay: (text) => {
+        if (this.isStageReady()) deps.say(text);
+      },
     });
   }
 
   public start(): Promise<void> {
     this.stopDemo();
-    if (!this.deps.hasAvatar()) {
-      console.warn('[Conversation] Not started: there is no avatar on the stage.');
-      return Promise.resolve();
-    }
+    if (!this.isStageReady()) return Promise.resolve();
     if (this.session.getState().phase === 'off' && !this.hasAgent()) {
       this.report('rejected');
       return Promise.resolve();
@@ -144,6 +144,12 @@ export class ConversationController implements ConversationService {
     this.deps.mic.onLost = () => undefined;
     this.deps.mic.onDropped = () => undefined;
     this.deps.embedBridge.setCallbacks({ onConnect: undefined, onDisconnect: undefined, onInterrupt: undefined, onSay: undefined });
+  }
+
+  private isStageReady(): boolean {
+    const isReady = this.deps.hasAvatar();
+    if (!isReady) console.warn('[Conversation] Not started: there is no avatar on the stage.');
+    return isReady;
   }
 
   private report(code: VoiceErrorCode): void {

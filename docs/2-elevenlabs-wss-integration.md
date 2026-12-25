@@ -180,9 +180,16 @@ After an interruption chunks of the old answer can still arrive. `VoiceSession` 
 | somebody else speaks (a sample, a comparison) | like the "Skip" button |
 | `interruption` | the sound stops, its id becomes the lowest valid one, a skip ends |
 | `agent_response_complete`, `user_transcript` | a skip ends |
-| `agent_response` | nothing: the text of a skipped answer can arrive late |
+| `agent_response` | nothing: the text of a skipped answer can arrive late ([below](#which-text-belongs-to-which-answer)) |
 | the "Skip" button | the sound stops. A skip begins when the end of the answer was not seen yet; otherwise the next answer plays at once |
 | the end of the call | a skip ends |
+
+### Which text belongs to which answer
+
+A text names no answer, and no document says that its id does. `VoiceSession` goes by the order: the first text belongs to the first answer. Usually the text comes before or with its sound, and nothing else is needed. The text is used for the captions of an answer without letters and for the expression of the face.
+
+* An answer without a text **keeps its place** when it is cut or skipped, or when the visitor asks something else. The next text goes to that place and is not shown; it is also no sign of the answer that is due. The place is free when the text has come, when `agent_response_correction` has replaced it, or when the connection is left.
+* Perhaps the text of a cut answer never comes. Then the text in its place was that of the next answer, and every later one would come one answer too early. The client cannot see the difference, so from then on a text that comes **after** the first sound of its answer is not shown: no caption is better than a wrong one. The same holds after a second text inside one answer. The order counts again after a text that came before its sound, and after a question that finds every answer with its text.
 
 ### Recording a call
 
@@ -225,6 +232,8 @@ The filter does not know names, phone numbers or a key whose letters are spread 
 4. What does `event_id` mean: which ids belong to one answer?
 5. Do `vad_score` and `is_final` come?
 6. How long does it take from the last word of the visitor to the first sound?
+7. Does `agent_response` come before the first sound of its answer? Does it come for an answer that was interrupted or skipped, also when no sound had been sent, and before or after `agent_response_correction`? Does it have an id that the chunks of its answer have too? If the text of a cut answer never comes, an agent that sends its texts after the sound and no letters stays without captions until the call ends; an id would repair that.
+8. Does `agent_response_complete` come after a tool call, before the answer that follows it?
 
 ### set_emotion
 
@@ -234,7 +243,7 @@ The agent can choose the expression of the avatar with the client tool `set_emot
 | :--- | :--- |
 | Argument | `emotion`: `neutral`, `happy`, `surprised` or `focused` |
 | Answer | `ok`; for anything else an error that lists the four values |
-| Effect | the expression belongs to the answer that is being received, or to the next one when the call comes between two answers. It begins with the first sound of that answer that is heard and stays. The words of the answer do not change it until the visitor has spoken again or the call is over |
+| Effect | the expression belongs to the answer that is being received, or to the next one when the call comes between two answers. It begins with the first sound of that answer that is heard and stays. When nobody hears that answer, because it was interrupted or only text, the choice is dropped with it. The words of the answer do not change it until the visitor has spoken again or a new call begins |
 
 **The owner of the agent has to register it**: a tool of the type "client" with this name, this argument and "wait for response" (`agent_configs/set_emotion.tool.json`, [how to send it](../agent_configs/README.md#how-to-send-the-settings)), and one sentence in the prompt that says when to use it. Without that the agent never calls it, and the expression follows the words as before.
 

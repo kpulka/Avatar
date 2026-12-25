@@ -260,6 +260,30 @@ describe('ConversationController', () => {
     expect(a.say).toHaveBeenCalledWith('Hello');
   });
 
+  // 23-03 R10
+  it('without an avatar a phrase of the embedding page is not spoken, as a call is not started', () => {
+    const a = app({ avatar: false });
+    a.page().onSay?.('Hello');
+    expect(a.say).not.toHaveBeenCalled();
+    a.page().onConnect?.();
+    expect(vi.mocked(console.warn).mock.calls).toEqual([
+      ['[Conversation] Not started: there is no avatar on the stage.'],
+      ['[Conversation] Not started: there is no avatar on the stage.'],
+    ]);
+  });
+
+  // 23-03 R06
+  it('an interruption before any sound reaches the bus', async () => {
+    const a = app();
+    const unheard = vi.fn();
+    a.events.on('answer:unheard', unheard);
+    void a.controller.start();
+    await flush();
+    a.server().ready();
+    a.server().interrupted(1);
+    expect(unheard).toHaveBeenCalledTimes(1);
+  });
+
   it('dispose() ends the call and lets go of the embedding page', async () => {
     const a = app();
     void a.controller.start();

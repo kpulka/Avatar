@@ -266,6 +266,7 @@ describe('a whole call over a socket', () => {
       onState: () => undefined,
       onError: () => undefined,
       onText: () => undefined,
+      onUnheard: () => undefined,
     });
     void session.start();
     for (let i = 0; i < 5; i++) await Promise.resolve();

@@ -92,6 +92,7 @@ async function page() {
     hum: (ms: number, isLast = false) => send(sound(ms), null, isLast),
     text: (text: string) => defined(server).agentText(text, false),
     parentSays: (text: string) => parent.onSay?.(text),
+    skip: () => controller.skip(),
   };
   await p.start();
   return p;
@@ -234,6 +235,114 @@ it('an interruption: the late text of the cut answer does not come back, and the
   p.text('The late one.');
   p.run(200);
   expect(p.shown()).toBeNull();
+  p.text('The new one.');
+  p.hum(1000, true);
+  p.run(200);
+  expect(p.shown()).toBe('AvatarThe new one.');
+});
+
+/** An answer without letters and without its text is cut in the middle of its sound. */
+async function cutAnswer(how: 'the server' | 'Skip') {
+  const p = await page();
+  p.hum(2000, true);
+  p.run(200);
+  if (how === 'Skip') p.skip();
+  else p.server.interrupted(1);
+  return p;
+}
+
+it.each(['the server', 'Skip'] as const)(
+  '23-03 R03: cut by %s, then a question: its late text is not the caption of the next answer',
+  async (how) => {
+    const p = await cutAnswer(how);
+    p.server.userText('And you?');
+    p.text('The cut one.');
+    p.text('The new one.');
+    p.hum(1000, true);
+    p.run(200);
+    expect(p.shown()).toBe('AvatarThe new one.');
+  }
+);
+
+it('23-03 R03: an answer that was heard keeps its place over a question too', async () => {
+  const p = await page();
+  p.hum(300, true);
+  p.run(700);
+  p.server.userText('And you?');
+  p.text('The old one.');
+  p.text('The new one.');
+  p.hum(1000, true);
+  p.run(200);
+  expect(p.shown()).toBe('AvatarThe new one.');
+});
+
+it('23-03 R04: the text of a skipped answer never comes: no answer gets the text of the one after it', async () => {
+  const p = await cutAnswer('Skip');
+  p.text('B.');
+  p.hum(1000, true);
+  p.run(200);
+  p.text('C.');
+  p.run(200);
+  expect(p.shown()).toBeNull();
+  p.run(1000);
+  p.hum(1000, true);
+  p.run(200);
+  expect(p.shown()).toBeNull();
+});
+
+it('23-03 R04: when all texts have come before the next question, the late texts count again', async () => {
+  const p = await cutAnswer('Skip');
+  p.text('The cut one.');
+  p.hum(1000, true);
+  p.run(200);
+  p.text('Perhaps B, perhaps C.');
+  p.run(200);
+  expect(p.shown()).toBeNull();
+  p.server.userText('And you?');
+  p.hum(1000, true);
+  p.run(200);
+  p.text('Surely this one.');
+  p.run(100);
+  expect(p.shown()).toBe('AvatarSurely this one.');
+});
+
+it('23-03 R04: a text that comes while the rest of a skipped answer is dropped may be that of the next answer', async () => {
+  const p = await page();
+  p.text('A.');
+  p.hum(1000);
+  p.run(100);
+  p.skip();
+  p.text('B.');
+  p.server.replyDone();
+  p.hum(1000, true);
+  p.run(100);
+  p.text('C.');
+  p.run(100);
+  expect(p.shown()).toBeNull();
+});
+
+it('23-03: a correction replaces the text of the interrupted answer, so its place is free', async () => {
+  const p = await cutAnswer('the server');
+  p.server.agentText('The cut', true);
+  p.hum(1000, true);
+  p.run(200);
+  p.text('The new one.');
+  p.run(100);
+  expect(p.shown()).toBe('AvatarThe new one.');
+});
+
+it('23-03: a correction of an answer that had its text frees no other place', async () => {
+  const p = await cutAnswer('Skip');
+  p.text('The skipped one.');
+  p.text('The interrupted one.');
+  p.hum(1000);
+  p.run(100);
+  p.server.interrupted(1);
+  p.hum(1000, true);
+  p.run(100);
+  p.skip();
+  p.server.agentText('The interrupted', true);
+  p.text('The late one.');
   p.text('The new one.');
   p.hum(1000, true);
   p.run(200);

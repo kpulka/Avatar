@@ -149,6 +149,7 @@ describe('the expression belongs to the answer that is heard', () => {
     ['a new question', (a) => a.events.emit('transcript:user', 'And you?')],
     ['a lost connection', (a) => a.session('reconnecting')],
     ['the end of the call', (a) => a.session('off')],
+    ['23-03 R06, R07: an answer that nobody hears', (a) => a.events.emit('answer:unheard', undefined)],
   ])('R17: %s drops a choice that waits for its answer', (_name, drop) => {
     const a = app();
     a.choose('happy');
@@ -199,6 +200,21 @@ describe('the expression belongs to the answer that is heard', () => {
     a.chunk(said('Third.'), 2);
     a.at(2.1);
     expect(a.face.at(-1)).toBe('"Third."');
+  });
+
+  it('23-03 R08: a choice that was heard also counts for an answer that is still queued when the agent hangs up', () => {
+    const a = app();
+    a.choose('happy');
+    a.chunk(said('First.'), 0);
+    a.chunk(said('Goodbye.'), 1);
+    a.at(0.1);
+    a.session('off');
+    a.at(1.1);
+    expect(a.face).toEqual(['happy', 'happy']);
+    a.session('mic-prompt');
+    a.chunk(said('Hello.'), 2);
+    a.at(2.1);
+    expect(a.face.at(-1)).toBe('"Hello."');
   });
 
   it('the last sentence after a hang-up keeps its choice; a demo and the next call do not get it', () => {

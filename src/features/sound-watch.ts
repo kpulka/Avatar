@@ -31,9 +31,10 @@ export function watchSound(engine: Pick<AudioEngine, 'isRunning' | 'onStateChang
 
   /** Outside of a click the promise may stay open for ever, so nobody waits for it. `statechange` tells the result. */
   const resume = (): void => void engine.unlock().catch(() => undefined);
+  // Both timers look again: the sound can run while its `statechange` still waits behind them.
   const count = (): void => {
     if (document.hidden) limit.clear();
-    else limit.set(SOUND_LOST_MS, () => hooks.lost());
+    else limit.set(SOUND_LOST_MS, () => (engine.isRunning ? look() : hooks.lost()));
   };
   const onVisibility = (): void => {
     count();
@@ -60,6 +61,10 @@ export function watchSound(engine: Pick<AudioEngine, 'isRunning' | 'onStateChang
       for (const type of GESTURES) document.addEventListener(type, resume, { capture: true }); // before anybody can stop the event
       document.addEventListener('visibilitychange', onVisibility);
       notice.set(PAUSE_NOTICE_MS, () => {
+        if (engine.isRunning) {
+          look();
+          return;
+        }
         isTold = true;
         hooks.paused?.(true);
       });

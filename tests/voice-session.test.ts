@@ -30,6 +30,8 @@ function call(options: { latencySec?: number; tools?: ClientTool[]; holdMic?: bo
   const mics: Array<{ onPcm: (pcm: Int16Array) => void; signal: AbortSignal; open: () => void; refuse: (error: unknown) => void }> = [];
   const log: string[] = [];
   const muteMic = vi.fn<(muted: boolean) => void>();
+  /** Times at which the session said that nobody hears the answer in preparation. */
+  const unheard: number[] = [];
   const session = new VoiceSession({
     backend,
     output: speech.output,
@@ -46,6 +48,7 @@ function call(options: { latencySec?: number; tools?: ClientTool[]; holdMic?: bo
     },
     onError: (code) => log.push(`error ${code}`),
     onText: (role, text) => log.push(`${role}: ${text}`),
+    onUnheard: () => void unheard.push(performance.now()),
   });
   speech.events.on('speech:interruption', (reason) => log.push(reason));
   const last = <T>(list: T[]): T => list[list.length - 1] as T;
@@ -57,6 +60,7 @@ function call(options: { latencySec?: number; tools?: ClientTool[]; holdMic?: bo
     mics,
     connections,
     log,
+    unheard,
     get server() {
       return last(connections).events;
     },
@@ -962,6 +966,27 @@ describe('VoiceSession: the browser stops the sound', () => {
     expect(c.mics).toHaveLength(0);
   });
 
+  // R09
+  it('sound that runs again just before a timer rings, but has not said so yet, counts as running', async () => {
+    const { c } = await suspended();
+    c.setRunning(false);
+    c.engine.isRunning = true;
+    vi.advanceTimersByTime(PAUSE_NOTICE_MS);
+    expect(isPaused(c)).toBe(false);
+    vi.advanceTimersByTime(SOUND_LOST_MS);
+    expect(c.session.getState().phase).toBe('live');
+
+    c.setRunning(false);
+    vi.advanceTimersByTime(SOUND_LOST_MS - 1);
+    expect(isPaused(c)).toBe(true);
+    c.engine.isRunning = true;
+    vi.advanceTimersByTime(1);
+    expect(c.session.getState()).toEqual({ phase: 'live', turn: 'user', muted: false });
+    c.setRunning(true); // the event comes at last
+    expect(c.session.getState().phase).toBe('live');
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it('while the browser asks for the microphone nothing is counted; afterwards the sound is looked at again', async () => {
     pageStub();
     const c = call({ holdMic: true });
@@ -975,5 +1000,51 @@ describe('VoiceSession: the browser stops the sound', () => {
     c.server.ready();
     vi.advanceTimersByTime(PAUSE_NOTICE_MS);
     expect(c.session.getState()).toMatchObject({ phase: 'live', paused: true });
+  });
+});
+
+describe('VoiceSession: a late sign of an answer that was cut', () => {
+  /** An answer without its text is interrupted, and the visitor asks something else. */
+  const asked = async () => {
+    const c = call();
+    await c.live();
+    c.say(500, 1);
+    c.server.interrupted(2);
+    c.server.userText('And you?');
+    return c;
+  };
+
+  // R03
+  it('its text and its end are no sign of the answer that is due', async () => {
+    const c = await asked();
+    vi.advanceTimersByTime(ANSWER_WAIT_MS - 1000);
+    c.server.agentText('The cut one.', false);
+    c.server.replyDone();
+    expect(c.session.getState()).toMatchObject({ turn: 'thinking' });
+    vi.advanceTimersByTime(1000);
+    expect(c.session.getState()).toMatchObject({ turn: 'thinking', slow: true });
+  });
+
+  it('the text after it belongs to the answer that is due: with its end the wait is over', async () => {
+    const c = await asked();
+    c.server.agentText('The cut one.', false);
+    c.server.agentText('Only text.', false);
+    c.server.replyDone();
+    expect(c.session.getState().turn).toBe('user');
+  });
+
+  // R06, R07
+  it('says when nobody will hear the answer in preparation', async () => {
+    const c = call();
+    await c.live();
+    c.server.interrupted(1); // before any sound
+    expect(c.unheard).toHaveLength(1);
+    c.server.agentText('Only text.', false);
+    c.server.replyDone();
+    expect(c.unheard).toHaveLength(2);
+    c.server.agentText('With sound.', false);
+    c.say(100, 1, { isLast: true });
+    c.server.replyDone(); // the second end of the same answer
+    expect(c.unheard).toHaveLength(2);
   });
 });

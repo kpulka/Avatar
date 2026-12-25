@@ -122,6 +122,7 @@ function stage(recorder?: SessionRecorder) {
       speech.events.emit('voice:session', state);
     },
     onError: (code) => note('error', code),
+    onUnheard: () => undefined,
     onText: (role, text, corrected) => {
       note('text', { role, text, corrected });
       if (role === 'user') speech.events.emit('transcript:user', text);
