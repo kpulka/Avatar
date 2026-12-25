@@ -385,6 +385,22 @@ body:not(.avatar-ready) #avatar-canvas {
   color: var(--text-secondary);
 }
 
+/* The call is being recorded */
+.chip-recording {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--text-label);
+}
+
+.chip-recording::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--danger);
+}
+
 .chip-meter {
   width: 40px;
   height: 4px;

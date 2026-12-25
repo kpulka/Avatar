@@ -279,6 +279,12 @@ describe('SessionRecorder: what the file holds', () => {
     expect((await record(known)).messages).toEqual(known);
   });
 
+  // R12
+  it('letters that stand directly in the audio event', async () => {
+    const event = { event_id: 1, chars: ['H', 'i'], char_start_times_ms: [0, 40], char_durations_ms: [40, 60] };
+    expect((await record([{ type: 'audio', audio_event: event }])).messages).toEqual([{ type: 'audio', audio_event: event }]);
+  });
+
   it('the sound of the agent as length and format, or as it came when the box is off', async () => {
     const sound = btoa('\u0001\u0002'.repeat(800));
     const message = { type: 'audio', audio_event: { audio_base_64: sound, event_id: 1 } };
@@ -378,6 +384,127 @@ describe('SessionRecorder: what never gets into the file', () => {
     ]);
     const { alignment } = (messages[0] as { audio_event: { alignment: { chars: string[] } } }).audio_event;
     expect(alignment.chars.join('')).toBe(`is ${'*'.repeat(KEY.length)} ok`);
+  });
+
+  /** Invented secrets as an agent could say or quote them: [what, before, secret, after]. */
+  const SECRETS: Array<[string, string, string, string]> = [
+    ['a word in JSON', 'I got {"password":"', 'roseblue', '"} from it'],
+    ['JSON with spaces', '{ "password" : "', 'rose blue garden', '" }'],
+    ['JSON inside a string', '{\\"apiKey\\":\\"', 'roseblue', '\\"}'],
+    ['a quote inside the value', '{"secret":"', 'ro\\"se blue', '"} ok'],
+    ['single quotes', "{'access_token': '", 'rose blue', "'} ok"],
+    ['capital letters', 'PASSWORD=', 'RoseBlue', ' ok'],
+    ['a name of several words', 'client_secret = ', 'roseblue', ' ok'],
+    ['a name in camel case', 'refreshToken: ', 'roseblue', ' ok'],
+    ['bold text', '**Password:** ', 'roseblue', ' ok'],
+    ['a tag', '<password>', 'roseblue', '</password> ok'],
+    ['a spoken sentence', 'Your password is ', 'rose42blue', ' now'],
+    ['a header', 'Authorization: Bearer ', 'roseblue', ' ok'],
+    ['a prefix without a digit', 'use ', 'sk_abcdefghijklmnopqrstuvwxy', ' ok'],
+    ['a prefix in capital letters', 'use ', 'SK_ABCDEFGHIJKLMNOPQRSTUVWXY', ' ok'],
+    ['another prefix', 'use ', 'ghp_abcdefghijklmnopqrstuvwxyzabcdef', ' ok'],
+    ['the id of an agent without a digit', 'use ', 'agent_abcdefghijklmnopqrstuvwx', ' ok'],
+    ['the known id in capital letters', 'use ', AGENT_ID.toUpperCase(), ' ok'],
+    ['an id of the call', 'use ', CONVERSATION_ID, ' ok'],
+    ['a signed token with a short end', 'use ', 'eyJhbGciOiJIUzI1NiJ9.eyJhIjoxfQ.c2lnbmF0', ' ok'],
+    ['a long word of small letters', 'use ', 'qwertyuiopasdfghjklzxcvbnmqwertyuiop', ' ok'],
+    ['a private key', 'use ', '-----BEGIN PRIVATE KEY-----\nab cd ef\n-----END PRIVATE KEY-----', ' ok'],
+    ['a signed address', 'at ', 'https://files.example/a?sig=roseblue', ' ok'],
+  ];
+  const lettersOf = (messages: unknown[]): string =>
+    messages.flatMap((message) => (message as { audio_event: { alignment: { chars: string[] } } }).audio_event.alignment.chars).join('');
+  /** The text as the voice brings it: every chunk has some letters. */
+  const spoken = (text: string, perChunk: number): unknown[] => {
+    const letters = text.split('');
+    const chunks: unknown[] = [];
+    for (let at = 0; at < letters.length; at += perChunk) {
+      const chars = letters.slice(at, at + perChunk);
+      const times = chars.map((_, i) => i * 40);
+      chunks.push({
+        type: 'audio',
+        audio_event: { event_id: at, alignment: { chars, char_start_times_ms: times, char_durations_ms: times } },
+      });
+    }
+    return chunks;
+  };
+
+  it.each(SECRETS)('a secret in a text: %s', async (_name, before, secret, after) => {
+    const { text } = await record([{ type: 'agent_response', agent_response_event: { agent_response: before + secret + after } }]);
+    for (const word of secret.split(/[\s"\\]+/)) if (word.length > 2) expect(text).not.toContain(word);
+  });
+
+  it.each(SECRETS)('a secret in the letters, over the borders of chunks: %s', async (_name, before, secret, after) => {
+    for (const perChunk of [1, 9, 1000]) {
+      const chunks = spoken(before + secret + after, perChunk);
+      const { messages } = await record(chunks);
+      const kept = lettersOf(messages);
+      expect(kept).toHaveLength((before + secret + after).length);
+      expect(kept.slice(before.length, before.length + secret.length)).toBe('*'.repeat(secret.length));
+      const times = (list: unknown[]): unknown[] =>
+        list.map(
+          (message) =>
+            (message as { audio_event: { alignment: { char_start_times_ms: number[] } } }).audio_event.alignment.char_start_times_ms
+        );
+      expect(times(messages)).toEqual(times(chunks));
+    }
+  });
+
+  const USUAL = [
+    'My password is safe with me, and the key to success is patience.',
+    'The token of my love is a secret that nobody knows.',
+    'In 2024, twenty-four state-of-the-art robots re-entered the room at 10:30.',
+    'An agent-oriented approach needs a key-value store.',
+    'He asked for risk_management and task-switching skills.',
+    'It costs $5.50, or 1,250,000 for everybody!',
+    'Internationalization is an uncharacteristically long word.',
+    'Look at https://example.com/page, it is about monkeys and turkeys.',
+    'My monkey: he eats bananas. "Really?" - "Yes!"',
+    'Ça va? Schöne Grüße, bis später!',
+  ];
+  it.each(USUAL)('usual words stay, in a text and in the letters: %s', async (words) => {
+    const said = { type: 'agent_response', agent_response_event: { agent_response: words } };
+    expect((await record([said])).messages).toEqual([said]);
+    const chunks = spoken(words, 7);
+    expect((await record(chunks)).messages).toEqual(chunks);
+  });
+
+  // R02
+  it('the known id over three chunks, in every kind of letters', async () => {
+    const parts = [AGENT_ID.slice(0, 9), AGENT_ID.slice(9, 18), AGENT_ID.slice(18)];
+    const kinds = [
+      (letters: object) => ({ alignment: letters }),
+      (letters: object) => ({ normalized_alignment: letters }),
+      (letters: object) => ({ alignments: letters }),
+      (letters: object) => letters,
+    ];
+    for (const kind of kinds) {
+      for (const field of ['chars', 'characters']) {
+        const { text, messages } = await record(parts.map((part) => ({ type: 'audio', audio_event: kind({ [field]: part.split('') }) })));
+        expect(text.match(/"\*"/g)).toHaveLength(AGENT_ID.length);
+        expect(messages).toHaveLength(3);
+      }
+    }
+  });
+
+  it('an id that the server names only later is taken out of what was said before', async () => {
+    const later = 'rosebluegarden';
+    const { text } = await record([
+      { type: 'agent_response', agent_response_event: { agent_response: `I open ${later} now.` } },
+      ...spoken(`I open ${later} now.`, 9),
+      { type: 'client_tool_call', client_tool_call: { tool_name: 'x', tool_call_id: later } },
+    ]);
+    expect(text).not.toContain(later);
+    expect(text).toContain(`I open ${REDACTED} now.`);
+    expect(text.match(/"\*"/g)).toHaveLength(later.length);
+  });
+
+  it('a recording that is switched off in the middle of a call is clean too', async () => {
+    const recorder = new SessionRecorder();
+    recorder.setArmed(true);
+    call(recorder);
+    for (const message of spoken(AGENT_ID, 9)) socket().say(message);
+    recorder.setArmed(false);
+    expect((await read(recorder)).text.match(/"\*"/g)).toHaveLength(AGENT_ID.length);
   });
 
   it('a secret in the name of a field or of a message', async () => {

@@ -41,6 +41,7 @@ export const COPY = {
   'status.slowHint': 'You can go on speaking or end the conversation.',
   'status.ended': 'Conversation ended',
   'status.demo': 'Demo',
+  'status.recording': 'Recording',
   'chip.simplifiedLipsync': 'Simplified lip-sync',
   'dock.regionAria': 'Conversation controls',
   'dock.demo': 'Play demo',
