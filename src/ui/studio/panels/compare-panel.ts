@@ -8,6 +8,7 @@ import { PanelContext, PanelDefinition, PanelHandle } from '../panel-registry';
 import { el } from '../../shared/dom';
 import { CompareResultEvent } from '../../../app/app-types';
 import { t } from '../../../app/copy';
+import { placeFocus } from '../../shared/focus';
 
 /** Compare states in which a run is in flight (cancel is offered). */
 const RUNNING_STATES = new Set(['ready', 'predicting', 'playing-a', 'playing-b']);
@@ -119,7 +120,7 @@ export function createComparePanel(): PanelDefinition {
       const statusLine = el('p', {
         className: 'drawer-subtitle algo-status',
         role: 'status',
-        attrs: { 'aria-live': 'polite' },
+        attrs: { 'aria-live': 'polite', tabindex: '-1' }, // holds the focus while Compare is not ready yet
       });
 
       let lastResult: CompareResultEvent | null = null;
@@ -158,17 +159,34 @@ export function createComparePanel(): PanelDefinition {
         });
       };
 
+      /** Compare gets the focus back as soon as it can take it. */
+      let owesFocus = false;
+      /** A button that had the focus is gone: without this a keyboard user would start again at the top. */
+      const returnFocus = (): void => {
+        owesFocus = compareButton.disabled;
+        placeFocus(owesFocus ? statusLine : compareButton);
+      };
+
       revealButton.addEventListener('click', () => {
         if (!lastResult) return;
+        const hadFocus = document.activeElement === revealButton;
         renderResultLine(lastResult);
         labelChips(lastResult);
         revealButton.classList.add('hidden');
+        if (hadFocus) returnFocus();
       });
 
       // Writes the line only when it is empty or holds its own text: a result or an interruption must stay readable.
       const refreshCompare = (): void => {
         const can = services.compare.canCompare();
+        // At the start of a run Cancel takes over.
+        const losesFocus = !can && document.activeElement === compareButton && !cancelButton.classList.contains('hidden');
         compareButton.disabled = !can;
+        if (losesFocus) placeFocus(cancelButton);
+        if (can && owesFocus) {
+          owesFocus = false;
+          if (document.activeElement === statusLine) compareButton.focus(); // unless the visitor has moved on
+        }
         if (can && statusLine.textContent === t('algo.empty')) {
           statusLine.textContent = '';
         } else if (!can && services.compare.getState() === 'idle' && statusLine.textContent === '') {
@@ -185,6 +203,7 @@ export function createComparePanel(): PanelDefinition {
       const unsubState = events.on('compare:state', (state) => {
         const current = ++news;
         const running = RUNNING_STATES.has(state);
+        const cancelHadFocus = !running && document.activeElement === cancelButton;
         cancelButton.classList.toggle('hidden', !running);
         tracks.classList.toggle('hidden', !running && !lastResult);
         if (state === 'ready') {
@@ -209,6 +228,7 @@ export function createComparePanel(): PanelDefinition {
             });
           }
           refreshCompare();
+          if (cancelHadFocus) returnFocus();
         }
       });
       const unsubResult = events.on('compare:result', (result: CompareResultEvent) => {

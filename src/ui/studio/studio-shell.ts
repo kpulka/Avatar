@@ -57,6 +57,8 @@ export function createStudioShell(options: StudioShellOptions): StudioShell {
   const openTab = (id: string): void => {
     const definition = registry.get(id);
     if (!definition || definition.visibleIn !== 'studio' || definition.region === 'left') return;
+    // Mounting the open panel again would end what it is doing. One that failed to mount gets a new try.
+    if (id === activeId && registry.isMounted(id)) return;
     if (activeId && activeId !== id) {
       registry.destroy(activeId);
     }

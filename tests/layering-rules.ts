@@ -57,6 +57,7 @@ export const MODULE_RULES: Readonly<Record<string, { layer: Layer; importableBy?
   'app/events.ts': { layer: 'app-contracts' },
   'app/ui-mode.ts': { layer: 'app-contracts' },
   'app/copy.ts': { layer: 'app-contracts' }, // the English UI string registry; imports nothing
+  'app/safe-url.ts': { layer: 'app-contracts' }, // addresses without their secrets; imports nothing
   'app/store/settings-schema.ts': { layer: 'app-contracts' },
   'app/store/settings-store.ts': { layer: 'app-contracts' },
   'app/store/migrate.ts': { layer: 'app-contracts' },

@@ -18,6 +18,7 @@ import type { Playback, SpeechOutput } from './speech-output';
 import type { TypedEventBus, Unsub } from '../app/events';
 import type { AppEvents, CompareResultEvent } from '../app/app-types';
 import { t } from '../app/copy';
+import { safeError, safeUrl } from '../app/safe-url';
 
 export type CompareState = 'idle' | 'ready' | 'predicting' | 'playing-a' | 'playing-b' | 'done' | 'error';
 
@@ -130,7 +131,10 @@ export class CompareController {
     try {
       const a2f = await this.ensureA2f(turn, playback, upload.signal);
       if (!playback.active) return !failed;
-      if (!a2f) return false;
+      if (!a2f) {
+        playback.cancel(); // nothing will be heard: a late refusal of sound has nothing to report
+        return false;
+      }
       for (const slot of ['playing-a', 'playing-b'] as const) {
         if (slot === 'playing-b') {
           await this.sleep(PAUSE_MS);
@@ -212,8 +216,8 @@ export class CompareController {
       return { clip: parsed.clip, predictMs };
     } catch (error) {
       if (!playback.active) return null;
-      console.warn('[CompareController] /predict failed:', error);
-      return this.failRun(t('compare.a2fDownToast', { url: this.deps.getA2fUrl() }));
+      console.warn('[CompareController] /predict failed:', safeError(error));
+      return this.failRun(t('compare.a2fDownToast', { url: safeUrl(this.deps.getA2fUrl()) }));
     }
   }
 

@@ -48,7 +48,7 @@ Every TypeScript module under `src/` belongs to one layer. The dependency direct
 | `avatar` | `src/avatar/`: description of the shipped avatar (`src/avatar/avatars.ts`: address, size, moving parts), GLB loader, ARKit driver, shape normalizer, procedural test avatar | `types` |
 | `audio` | `src/audio/`: mic capture, audio engine, the voice provider ElevenLabs and its WSS client | `types` |
 | `lipsync` | `src/lipsync/` (including `g2p/`): face controller, viseme scheduler, phoneme layer, A2F client and parser | `types`, `avatar`, `audio`, `realism` |
-| `app-contracts` | `src/app/` contract modules: `app-types`, `events`, `ui-mode`, `copy`, `store/*` | `types`, `audio`, `lipsync` |
+| `app-contracts` | `src/app/` contract modules: `app-types`, `events`, `ui-mode`, `copy`, `safe-url`, `store/*` | `types`, `audio`, `lipsync` |
 | `features` | `src/features/`: one controller per concern | `types`, `core`, `scene`, `prod`, `realism`, `avatar`, `audio`, `lipsync`, `app-contracts` |
 | `ui` | `src/ui/`: user layer, studio shell and panels, shared widgets | `types`, `scene`, `lipsync`, `app-contracts` |
 | `app-root` | `src/app/container.ts`: the composition root | `types`, `core`, `scene`, `prod`, `realism`, `avatar`, `audio`, `lipsync`, `app-contracts`, `features`, `ui` |

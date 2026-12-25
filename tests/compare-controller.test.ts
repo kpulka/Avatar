@@ -23,6 +23,7 @@ interface HarnessOptions {
   predict?: (...args: Parameters<typeof predictFrames>) => Promise<unknown>;
   withTurn?: boolean;
   withFace?: boolean;
+  url?: string;
 }
 
 /** One turn of 400 ms and 600 ms. The sound runs on the fake timers, see `speechFixture`. */
@@ -51,7 +52,7 @@ function makeHarness(options: HarnessOptions = {}) {
     buffer,
     output: speech.output,
     getFaceController: () => (options.withFace === false ? null : (face as never)),
-    getA2fUrl: () => 'http://127.0.0.1:8000',
+    getA2fUrl: () => options.url ?? 'http://127.0.0.1:8000',
     events,
     random: options.random ?? (() => 0.1),
     predict: predict as never,
@@ -361,6 +362,36 @@ describe('CompareController', () => {
     expect(harness.toasts[0]?.message).toContain('http://127.0.0.1:8000');
     expect(harness.toasts[0]?.message).not.toContain('ECONNREFUSED');
     expect(warn).toHaveBeenCalledWith('[CompareController] /predict failed:', error);
+    warn.mockRestore();
+  });
+
+  // R05
+  it('neither the toast nor the console shows user, password, query or fragment of the address', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const address = 'https://admin:s3cret@a2f.example/base?token=t0ken#frag';
+    const harness = makeHarness({
+      url: address,
+      predict: () => Promise.reject(new TypeError(`Request cannot be constructed from a URL with credentials: ${address}/predict`)),
+    });
+    await runToEnd(harness);
+    expect(harness.toasts[0]?.message).toContain('https://a2f.example/base');
+    const shown = [harness.toasts[0]?.message, ...warn.mock.calls.flat().map(String)].join(' ');
+    expect(shown).not.toMatch(/admin|s3cret|t0ken|frag/);
+    warn.mockRestore();
+  });
+
+  // R07
+  it('a failed prediction gives the sound back: a later refusal says nothing', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const harness = makeHarness({ predict: () => Promise.reject(new Error('ECONNREFUSED')) });
+    let refuse!: (error: Error) => void;
+    harness.engine.unlock.mockImplementation(() => new Promise<undefined>((_resolve, reject) => (refuse = reject)));
+    expect(await runToEnd(harness)).toBe(false);
+    expect(harness.output.owner()).toBeNull();
+    refuse(new Error('NotAllowedError'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(harness.toasts).toHaveLength(1);
+    expect(harness.states).toEqual(['ready', 'predicting', 'error']);
     warn.mockRestore();
   });
 
