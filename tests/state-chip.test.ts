@@ -83,6 +83,17 @@ describe('state chip', () => {
     expect(part('label').textContent).toBe('');
   });
 
+  // R12
+  it('the late answer about the demo clip leaves "Conversation ended" alone', () => {
+    const { events, root } = mount();
+    events.emit('voice:session', session());
+    events.emit('voice:session', session({ phase: 'off' }));
+    events.emit('demo:state', 'off');
+    expect(root.dataset.state).toBe('ended');
+    vi.advanceTimersByTime(3000);
+    expect(root.dataset.state).toBe('off');
+  });
+
   it('a call that never went live has not ended', () => {
     const { events, root } = mount();
     events.emit('voice:session', session({ phase: 'connecting' }));

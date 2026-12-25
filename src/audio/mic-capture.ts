@@ -34,6 +34,8 @@ function giveBack(undo: Array<() => void>): void {
 export class MicCapture {
   /** Called when the microphone is gone and no other one could be opened. */
   public onLost: (error: unknown) => void = () => undefined;
+  /** Called as soon as the microphone is gone, before another one is looked for. */
+  public onDropped: () => void = () => undefined;
 
   private audioCtx: AudioContext | null = null;
   private deviceId: string | null = null;
@@ -205,6 +207,7 @@ export class MicCapture {
   /** The browser took the microphone away (never after our own stop): one new start with what is connected now. */
   private async recover(onPcm: (pcm: Int16Array) => void): Promise<void> {
     this.stop();
+    this.onDropped();
     try {
       await this.open(onPcm);
     } catch (error) {

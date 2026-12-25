@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { PanelRegistry } from '../src/ui/studio/panel-registry';
+import { createStudioShell } from '../src/ui/studio/studio-shell';
 import { createComparePanel } from '../src/ui/studio/panels/compare-panel';
 import { CompareResultEvent } from '../src/app/app-types';
 import { CompareController } from '../src/features/compare-controller';
@@ -40,6 +42,59 @@ describe('compare UI (15-05)', () => {
     const fixture = mount({ canCompare: false });
     expect(q<HTMLButtonElement>(fixture, '.panel-compare .btn-small:not(.compare-cancel):not(.compare-reveal)').disabled).toBe(true);
     expect(q(fixture, '.algo-status').textContent).toContain('Nothing to compare');
+  });
+
+  // R08
+  it('choosing the open Compare tab again leaves its run alone', () => {
+    const fixture = createUiFixture();
+    const registry = new PanelRegistry();
+    registry.register(createComparePanel());
+    const shell = createStudioShell({ registry, contextFactory: (container) => ({ ...fixture.ctx, container }), host: fixture.host });
+    shell.open();
+    const tab = q<HTMLButtonElement>(fixture, '[role="tab"]');
+    tab.focus();
+    tab.click();
+    tab.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true, cancelable: true }));
+    expect(fixture.spies.compareCancel).not.toHaveBeenCalled();
+    shell.destroy();
+  });
+
+  // R09
+  it('the focus follows from Compare to Cancel and back, and from Show order to Compare', () => {
+    vi.useFakeTimers();
+    const fixture = createUiFixture();
+    let can = true;
+    fixture.ctx.services.compare.canCompare = () => can;
+    createComparePanel().mount(fixture.ctx);
+    const compare = q<HTMLButtonElement>(fixture, '.panel-compare .btn-small');
+    const cancel = q<HTMLButtonElement>(fixture, '.compare-cancel');
+
+    compare.focus();
+    can = false;
+    fixture.events.emit('compare:state', 'ready');
+    expect(document.activeElement).toBe(cancel);
+
+    fixture.events.emit('compare:state', 'done'); // the mouth is still coming to rest
+    expect(document.activeElement).not.toBe(cancel);
+    expect(document.activeElement).not.toBe(document.body);
+    can = true;
+    vi.advanceTimersByTime(500);
+    expect(document.activeElement).toBe(compare);
+
+    fixture.events.emit('compare:result', result({ blind: true }));
+    const reveal = q<HTMLButtonElement>(fixture, '.compare-reveal');
+    reveal.focus();
+    reveal.click();
+    expect(document.activeElement).toBe(compare);
+  });
+
+  it('a run that ends does not pull the focus from another control', () => {
+    const fixture = mount();
+    const blind = q<HTMLInputElement>(fixture, 'input[type="checkbox"]');
+    fixture.events.emit('compare:state', 'ready');
+    blind.focus();
+    fixture.events.emit('compare:state', 'done');
+    expect(document.activeElement).toBe(blind);
   });
 
   it('clicking Compare runs the service with the blind flag', () => {

@@ -470,6 +470,18 @@ describe('MicCapture — capture', () => {
       s.expectReleased();
     });
 
+    // R10
+    it('is announced before the new one is opened', async () => {
+      const s = setup();
+      const onDropped = vi.fn();
+      s.capture.onDropped = onDropped;
+      await s.capture.start(vi.fn());
+      s.getUserMedia.hold();
+      defined(s.tracks[0]).disappear();
+      expect(onDropped).toHaveBeenCalledTimes(1);
+      s.capture.stop();
+    });
+
     it('is reported once when there is no other one', async () => {
       const s = setup();
       await s.capture.start(vi.fn());
