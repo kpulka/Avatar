@@ -256,32 +256,32 @@ Milestone v1.3 (planned 2026-12-25): what the page shows, says and moves is what
 
 ## v1.4 Requirements — No dead ends, ready to embed (Phases 23–27)
 
-Milestone v1.4 (planned 2026-12-25). Source: `.planning/research/v1.4/04-lead-audit.md` and the three reports next to it.
+Milestone v1.4 (planned and executed 2026-12-25). Source: `.planning/research/v1.4/04-lead-audit.md` and the three reports next to it.
 
-- [ ] **CALL-01**: An answer that does not come is said after 12 s, and the visitor knows what to do
-- [ ] **CALL-02**: Suspended sound is named, repaired at the next click, or ends the call after 20 s with its own message
-- [ ] **CALL-03**: After Skip the next answer is always heard, whatever empty packets came before
-- [ ] **CALL-04**: After a reconnect the visitor learns that the conversation has begun again
-- [ ] **CALL-05**: Compare, captions, latency and emotion refer to the same single answer and the same speaker
-- [ ] **CALL-06**: Changing the avatar never leaves sound without a moving mouth
+- [x] **CALL-01**: An answer that does not come is said after 12 s, and the visitor knows what to do
+- [x] **CALL-02**: Suspended sound is named, repaired at the next click, or ends the call after 20 s with its own message
+- [x] **CALL-03**: After Skip the next answer is always heard, whatever empty packets came before
+- [x] **CALL-04**: After a reconnect the visitor learns that the conversation has begun again
+- [x] **CALL-05**: Compare, captions, latency and emotion refer to the same single answer and the same speaker
+- [x] **CALL-06**: Changing the avatar never leaves sound without a moving mouth
 - [ ] **VIEW-01**: On a first visit no block of the page is longer than 1.5 s
-- [ ] **VIEW-02**: The page asks for one WebGL context only
-- [ ] **VIEW-03**: The first screen covers no part of the face down to 320x480
-- [ ] **VIEW-04**: A screen reader hears loading once, and the visitor decides whether it reads the answers
-- [ ] **VIEW-05**: The page says that the voice service may store the conversation
-- [ ] **PROOF-01**: `npm run acceptance` runs all browser probes from the repository
+- [x] **VIEW-02**: The page asks for one WebGL context only
+- [x] **VIEW-03**: The first screen covers no part of the face down to 320x480
+- [x] **VIEW-04**: A screen reader hears loading once, and the visitor decides whether it reads the answers
+- [x] **VIEW-05**: The page says that the voice service may store the conversation
+- [x] **PROOF-01**: `npm run acceptance` runs all browser probes from the repository
 - [ ] **PROOF-02**: CI checks the public build and the size of the page
 - [ ] **PROOF-03**: A real call can be recorded without the voice of the visitor and played again in a test
-- [ ] **EMB-01**: A page of another origin can embed the avatar with the guide alone
-- [ ] **EMB-02**: In a frame nobody uses the agent of the owner by accident, and no visitor opens the Studio
-- [ ] **EMB-03**: The host learns the id, the end, the reason and the length of each conversation
-- [ ] **EMB-04**: Every error for the host has a code and a sentence
-- [ ] **EMB-05**: The allowed parents can be fixed at build time
-- [ ] **EASY-01**: A new source of mouth movement needs no change in the state machine of the face
-- [ ] **EASY-02**: A wrong name or type of a setting does not compile, and stored settings survive
-- [ ] **EASY-03**: A locked setting is neither stored nor applied, and Settings show which agent really counts
-- [ ] **EASY-04**: After `dispose()` no listener is left, kept by a test
-- [ ] **EASY-05**: The settings that the avatar needs from its agent stand in the repository and are compared with the code
+- [x] **EMB-01**: A page of another origin can embed the avatar with the guide alone
+- [x] **EMB-02**: In a frame nobody uses the agent of the owner by accident, and no visitor opens the Studio
+- [x] **EMB-03**: The host learns the id, the end, the reason and the length of each conversation
+- [x] **EMB-04**: Every error for the host has a code and a sentence
+- [x] **EMB-05**: The allowed parents can be fixed at build time
+- [x] **EASY-01**: A new source of mouth movement needs no change in the state machine of the face
+- [x] **EASY-02**: A wrong name or type of a setting does not compile, and stored settings survive
+- [x] **EASY-03**: A locked setting is neither stored nor applied, and Settings show which agent really counts
+- [x] **EASY-04**: After `dispose()` no listener is left, kept by a test
+- [x] **EASY-05**: The settings that the avatar needs from its agent stand in the repository and are compared with the code
 
 ## Out of Scope
 
@@ -347,11 +347,11 @@ Milestone v1.4 (planned 2026-12-25). Source: `.planning/research/v1.4/04-lead-au
 | SIG-21..22 | Phase 20 | Complete (20-VERIFICATION) |
 | OWN-01..11 | Phase 21 | Complete (21-VERIFICATION); OWN-11 works for a visitor when the owner has registered the tool |
 | USER-01..11 | Phase 22 | Complete (22-VERIFICATION); words and voice to be approved by the owner |
-| CALL-01..06 | Phase 23 | Planned (23-01, 23-02) |
-| VIEW-01..05 | Phase 24 | Planned (24-01, 24-02) |
-| PROOF-01..03 | Phase 25 | Planned (25-01, 25-02) |
-| EMB-01..05 | Phase 26 | Planned (26-01) |
-| EASY-01..05 | Phase 27 | Planned (27-01 to 27-04) |
+| CALL-01..06 | Phase 23 | Complete (23-VERIFICATION); a real call by a person pending |
+| VIEW-01..05 | Phase 24 | Complete, except VIEW-01: met in most loads, not in all (24-VERIFICATION) |
+| PROOF-01..03 | Phase 25 | PROOF-01 complete; PROOF-02 waits for the first CI run, PROOF-03 for one real call (25-VERIFICATION) |
+| EMB-01..05 | Phase 26 | Complete (26-VERIFICATION) |
+| EASY-01..05 | Phase 27 | Complete (27-VERIFICATION) |
 
 **Coverage:**
 
@@ -361,7 +361,8 @@ Milestone v1.4 (planned 2026-12-25). Source: `.planning/research/v1.4/04-lead-au
 - v1.2 requirements (UI dual-persona): 5 total
 - v1.1.x requirements (Portfolio Polish, Fazy 12–18): 58 total (I18N 8, READ 6, ARCH 8, UIX 11, ANIM 10, LIP 7, QUAL 8)
 - v1.3 requirements (Truthful conversation, Phases 19–22): 49 (BASE 8, SIG 19, OWN 11, USER 11). The numbers SIG-18 to SIG-20 are not used
-- Mapped to phases: 142 (93, and 49 of v1.3)
+- v1.4 requirements (No dead ends, ready to embed, Phases 23–27): 24 (CALL 6, VIEW 5, PROOF 3, EMB 5, EASY 5)
+- Mapped to phases: 166 (93, 49 of v1.3 and 24 of v1.4)
 - Unmapped: 0 ✓
 
 ---

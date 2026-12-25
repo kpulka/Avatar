@@ -37,11 +37,11 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 20: Correct signal path** - protocol, playback and mouth timing, comparison, settings, shell, microphone, loader, spoken numbers, emotion words, renderer details (v1.3) — executed 11/11 (20-11 from the code review); automated PASS
 - [x] **Phase 21: One owner each** - one owner of the sound, one owner of the conversation, one interface for a voice provider, the agent tool `set_emotion` (v1.3) — executed 3/3 (21-03 from the code review); automated PASS
 - [x] **Phase 22: User layer and public demo** - first screen that says it is an AI, state text and dock, one message per error, Play demo, captions that follow the voice, Studio polish, public build without the owner's agent (v1.3) — executed 10/10 (22-08 to 22-10 from the code reviews); automated PASS
-- [ ] **Phase 23: No dead ends** - a call and an answer never stand still without a word; Compare, captions, latency and emotion mean the same answer (v1.4) — planned 0/2
-- [ ] **Phase 24: First view** - no freeze when the avatar appears; a first screen for small frames and screen readers (v1.4) — planned 0/2
-- [ ] **Phase 25: Evidence** - the browser probes in the repository and in CI; recorder and player for one real call (v1.4) — planned 0/2
-- [ ] **Phase 26: Ready to embed** - frame rules, identity and end of a call for the host, guide (v1.4) — planned 0/1
-- [ ] **Phase 27: Easier to change** - face layer in three parts, settings from one table, `Scope`, agent settings as code (v1.4) — planned 0/4
+- [x] **Phase 23: No dead ends** - a call and an answer never stand still without a word; Compare, captions, latency and emotion mean the same answer (v1.4) — executed 4/4; automated PASS (23-03 and 23-04 from the code reviews)
+- [x] **Phase 24: First view** - no freeze when the avatar appears; a first screen for small frames and screen readers (v1.4) — executed 2/2; automated PASS, VIEW-01 partly
+- [x] **Phase 25: Evidence** - the browser probes in the repository and in CI; recorder and player for one real call (v1.4) — executed 3/3; automated PASS (25-03 from the code review); first CI run and a real call pending
+- [x] **Phase 26: Ready to embed** - frame rules, identity and end of a call for the host, guide (v1.4) — executed 1/1; automated PASS
+- [x] **Phase 27: Easier to change** - face layer in three parts, settings from one table, `Scope`, agent settings as code (v1.4) — executed 4/4; automated PASS
 
 ## Phase Details
 
@@ -324,11 +324,11 @@ Uzasadnienie: 12 przed 13/14/15/16/17 (tłumaczenie komentarzy przed refaktorami
 | 20. Correct signal path | 11/11 | Executed; automated PASS; a real call by a person pending | 2026-12-25 |
 | 21. One owner each | 3/3 | Executed; automated PASS; `set_emotion` waits for its entry in the dashboard (owner) | 2026-12-25 |
 | 22. User layer and public demo | 10/10 | Executed; automated PASS; words, voice and a screen reader wait for a person | 2026-12-25 |
-| 23. No dead ends | 0/2 | Planned (wave 1 and 2) | - |
-| 24. First view | 0/2 | Planned (wave 1 and 2) | - |
-| 25. Evidence | 0/2 | Planned (wave 1 and 2) | - |
-| 26. Ready to embed | 0/1 | Planned (wave 3) | - |
-| 27. Easier to change | 0/4 | Planned (wave 1, 2, 4 and 5) | - |
+| 23. No dead ends | 4/4 | Executed; automated PASS; open points in 23-VERIFICATION | 2026-12-25 |
+| 24. First view | 2/2 | Executed; automated PASS; open points in 24-VERIFICATION | 2026-12-25 |
+| 25. Evidence | 3/3 | Executed; automated PASS; open points in 25-VERIFICATION | 2026-12-25 |
+| 26. Ready to embed | 1/1 | Executed; automated PASS; open points in 26-VERIFICATION | 2026-12-25 |
+| 27. Easier to change | 4/4 | Executed; automated PASS; open points in 27-VERIFICATION | 2026-12-25 |
 
 ### Phase 11: UI dual-persona i modularny frontend — user/studio, scene presets, porównywarka algorytmów
 
