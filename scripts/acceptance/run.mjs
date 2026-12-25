@@ -47,7 +47,9 @@ const unknown = [
   ...groups.filter((group) => !Object.values(probes).some(([g]) => g === group)),
 ];
 if (unknown.length) cannotRun(`no probe or group is called ${unknown.join(', ')}`);
-const ids = Object.keys(probes).filter((id) => (only.length === 0 || only.includes(id)) && !skip.includes(id) && (groups.length === 0 || groups.includes(probes[id][0])));
+const ids = Object.keys(probes).filter(
+  (id) => (only.length === 0 || only.includes(id)) && !skip.includes(id) && (groups.length === 0 || groups.includes(probes[id][0]))
+);
 if (!ids.length) cannotRun('these options leave no probe to run');
 
 const dist = resolve(opt('dist', 'dist'));
@@ -65,7 +67,7 @@ try {
 const runProbe = async (id) => {
   const [, text, run] = probes[id];
   let ok = false;
-  let info = '';
+  let info;
   try {
     [ok, info] = await withPages(run);
   } catch (e) {
@@ -97,5 +99,7 @@ for (const id of ids) {
 const failed = results.filter((r) => r.ok === false).length;
 const passed = results.filter((r) => r.ok === true).length;
 const second = results.filter((r) => r.second).length;
-console.log(`\nACCEPTANCE: ${passed}/${passed + failed} pass${second ? ` (${second} only in the second run)` : ''} in ${((Date.now() - t0) / 1000).toFixed(0)}s`);
+console.log(
+  `\nACCEPTANCE: ${passed}/${passed + failed} pass${second ? ` (${second} only in the second run)` : ''} in ${((Date.now() - t0) / 1000).toFixed(0)}s`
+);
 process.exit(failed ? 1 : 0);

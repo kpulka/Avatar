@@ -94,7 +94,7 @@ for (const key of baseKeys) {
   if (stems.some((s) => tier1Priority.has(s)) && !tier1Priority.has(key)) tier1Priority.set(key, 1);
 }
 const tier1 = [...tier1Priority.keys()].sort(
-  (a, b) => tier1Priority.get(a) - tier1Priority.get(b) || a.length - b.length || (a < b ? -1 : 1),
+  (a, b) => tier1Priority.get(a) - tier1Priority.get(b) || a.length - b.length || (a < b ? -1 : 1)
 );
 
 // ---- tier 2: prose frequency ------------------------------------------------------------------
@@ -118,16 +118,17 @@ baseKeys
   .filter((word) => /^[a-z]+$/.test(word) && !taken.has(word))
   .sort((a, b) => a.length - b.length || (a < b ? -1 : 1))
   .forEach(take);
-baseKeys.filter((word) => !taken.has(word)).sort().forEach(take);
+baseKeys
+  .filter((word) => !taken.has(word))
+  .sort()
+  .forEach(take);
 
 // ---- artifact serialization -------------------------------------------------------------------
 const stripStress = (pronunciation) => pronunciation.replace(/[0-2]/g, '');
 
 function serialize(words) {
   const sorted = [...words].sort();
-  const cmuVersion = JSON.parse(
-    readFileSync(join(ROOT, 'node_modules', 'cmu-pronouncing-dictionary', 'package.json'), 'utf8'),
-  ).version;
+  const cmuVersion = JSON.parse(readFileSync(join(ROOT, 'node_modules', 'cmu-pronouncing-dictionary', 'package.json'), 'utf8')).version;
   const meta = {
     source: 'cmu-pronouncing-dictionary',
     sourceVersion: cmuVersion,
@@ -167,11 +168,13 @@ console.log(`corpus: ${GATE_TOKENS.length} tokens (control + conversational), ga
 console.log('N        hit-rate   raw (kB)   gzip-9 (kB)');
 for (const row of rows) {
   console.log(
-    `${String(row.n).padEnd(8)} ${(row.rate * 100).toFixed(1).padStart(6)}%   ${(row.raw / 1000).toFixed(1).padStart(8)}   ${(row.gzip / 1000).toFixed(1).padStart(8)}`,
+    `${String(row.n).padEnd(8)} ${(row.rate * 100).toFixed(1).padStart(6)}%   ${(row.raw / 1000).toFixed(1).padStart(8)}   ${(row.gzip / 1000).toFixed(1).padStart(8)}`
   );
 }
 
 const finalN = forcedN ? Number(forcedN.slice('--n='.length)) : (chosen ?? ranked.length);
 const finalWords = ranked.slice(0, finalN);
 writeFileSync(OUT, serialize(finalWords));
-console.log(`gate pick: N=${chosen ?? 'none (full dictionary)'}; wrote ${finalWords.length} entries to src/lipsync/g2p/dict-en-pruned.json`);
+console.log(
+  `gate pick: N=${chosen ?? 'none (full dictionary)'}; wrote ${finalWords.length} entries to src/lipsync/g2p/dict-en-pruned.json`
+);

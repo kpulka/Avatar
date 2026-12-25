@@ -104,7 +104,7 @@ npm test              # vitest: unit tests, the language gate, the import-layer 
 npm run build         # tsc (strict, src only) + vite production build
 npm run build:public  # the page for visitors: no agent ID inside, address /Avatar/, checks its own result
 npm run lint          # ESLint (typescript-eslint, type-checked), zero warnings, layering rule
-npm run format:check  # Prettier over src, tests and the TS config files
+npm run format:check  # Prettier over src, tests, scripts and the TS config files
 ```
 
 A build reads three optional variables. `VITE_PRIVACY_URL` puts a link "Privacy" behind the AI notice of the first screen. `VITE_NEXT_URL` together with `VITE_NEXT_LABEL` puts a link there after the demo has been heard. Both addresses must begin with `https://`. A fourth one, `VITE_EMBED_ORIGINS`, fixes the pages that may talk to the avatar in a frame ([docs/8](docs/8-embedding.md)).

@@ -9,7 +9,8 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 
-const TEXT = "Hello! I'm a digital person, and I live in your browser. My lips follow every sound of my voice. In a real conversation, you can interrupt me at any time, and I will stop and listen.";
+const TEXT =
+  "Hello! I'm a digital person, and I live in your browser. My lips follow every sound of my voice. In a real conversation, you can interrupt me at any time, and I will stop and listen.";
 const RATE = 24000;
 /** Bit rates of MP3 by their number in the frame header, for MPEG 1 and for MPEG 2 and 2.5. */
 const MP3_KBPS_V1 = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320];
@@ -66,11 +67,14 @@ async function fromElevenLabs() {
   if (!key) throw new ClipError('Set ELEVENLABS_API_KEY');
   const voice = process.env.ELEVENLABS_VOICE_ID || 'JBFqnCBsd6RMkjVDRZzb';
   const model = process.env.ELEVENLABS_MODEL_ID || 'eleven_multilingual_v2';
-  const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voice)}/with-timestamps?output_format=pcm_${RATE}`, {
-    method: 'POST',
-    headers: { 'xi-api-key': key, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text: TEXT, model_id: model }),
-  });
+  const res = await fetch(
+    `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voice)}/with-timestamps?output_format=pcm_${RATE}`,
+    {
+      method: 'POST',
+      headers: { 'xi-api-key': key, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: TEXT, model_id: model }),
+    }
+  );
   if (!res.ok) throw new ClipError(`ElevenLabs request failed (HTTP ${res.status})`);
   const { audio_base64: audio, alignment } = await res.json();
   if (typeof audio !== 'string' || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(audio)) {
@@ -127,11 +131,17 @@ function toMilliseconds(alignment) {
   const chars = alignment?.characters;
   const startSeconds = alignment?.character_start_times_seconds;
   const endSeconds = alignment?.character_end_times_seconds;
-  if (!Array.isArray(chars) || !chars.length || !Array.isArray(startSeconds) || !Array.isArray(endSeconds)
-      || chars.length !== startSeconds.length || chars.length !== endSeconds.length
-      || chars.some((c) => typeof c !== 'string' || !c.length)
-      || startSeconds.some((s, i) => !Number.isFinite(s) || s < 0 || (i > 0 && s < startSeconds[i - 1]))
-      || endSeconds.some((e, i) => !Number.isFinite(e) || e < startSeconds[i])) {
+  if (
+    !Array.isArray(chars) ||
+    !chars.length ||
+    !Array.isArray(startSeconds) ||
+    !Array.isArray(endSeconds) ||
+    chars.length !== startSeconds.length ||
+    chars.length !== endSeconds.length ||
+    chars.some((c) => typeof c !== 'string' || !c.length) ||
+    startSeconds.some((s, i) => !Number.isFinite(s) || s < 0 || (i > 0 && s < startSeconds[i - 1])) ||
+    endSeconds.some((e, i) => !Number.isFinite(e) || e < startSeconds[i])
+  ) {
     throw new ClipError('Invalid character alignment');
   }
   const starts = startSeconds.map((s) => Math.round(s * 1000));

@@ -16,7 +16,8 @@ async function studioFindings(inDialog) {
   const walk = document.createTreeWalker(shell, NodeFilter.SHOW_TEXT);
   while (walk.nextNode()) {
     const text = walk.currentNode.nodeValue;
-    if (/\p{Extended_Pictographic}/u.test(text) && !/^ALIGN/.test(text) && seen(walk.currentNode.parentElement)) out.push(`emoji: ${text.trim()}`);
+    if (/\p{Extended_Pictographic}/u.test(text) && !/^ALIGN/.test(text) && seen(walk.currentNode.parentElement))
+      out.push(`emoji: ${text.trim()}`);
   }
   for (const p of shell.querySelectorAll('.panel')) {
     const s = [...p.querySelectorAll(':scope > .drawer-section')].filter(seen);
@@ -28,36 +29,52 @@ async function studioFindings(inDialog) {
   if ([...document.querySelectorAll('.left-drawer')].filter(seen).length > 1) out.push('two left drawers are open');
   for (const t of document.querySelectorAll('.studio-left-toggle')) {
     const r = t.getBoundingClientRect();
-    if (seen(t) && !t.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2))) out.push(`covered: ${t.textContent.trim()}`);
+    if (seen(t) && !t.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)))
+      out.push(`covered: ${t.textContent.trim()}`);
   }
   return out;
 }
 
 export default {
-  'studio-clean': ['studio', 'every Studio tab, both left drawers and the settings: no accessibility finding, no unstyled button, no emoji, no covered or crowded part', async () => {
-    const bad = new Map();
-    const note = (what, where) => bad.set(what, [...(bad.get(what) ?? []), where]);
-    for (const [width, height, theme] of [[1440, 900, 'dark'], [1152, 648, 'light']]) {
-      const a = await open('?studio=1', { width, height, calm: true, theme });
-      await a.page.evaluate(AXE);
-      const look = async (where, inDialog = false) => {
-        for (const f of await a.page.evaluate(studioFindings, inDialog)) note(f, `${width} ${where}`);
-      };
-      for (const tab of await a.page.$$('[role=tab]')) {
-        await tab.click();
-        await a.page.waitForTimeout(150);
-        await look((await tab.textContent()).trim());
+  'studio-clean': [
+    'studio',
+    'every Studio tab, both left drawers and the settings: no accessibility finding, no unstyled button, no emoji, no covered or crowded part',
+    async () => {
+      const bad = new Map();
+      const note = (what, where) => bad.set(what, [...(bad.get(what) ?? []), where]);
+      for (const [width, height, theme] of [
+        [1440, 900, 'dark'],
+        [1152, 648, 'light'],
+      ]) {
+        const a = await open('?studio=1', { width, height, calm: true, theme });
+        await a.page.evaluate(AXE);
+        const look = async (where, inDialog = false) => {
+          for (const f of await a.page.evaluate(studioFindings, inDialog)) note(f, `${width} ${where}`);
+        };
+        for (const tab of await a.page.$$('[role=tab]')) {
+          await tab.click();
+          await a.page.waitForTimeout(150);
+          await look((await tab.textContent()).trim());
+        }
+        for (const i of [0, 1]) {
+          await a.page.evaluate((n) => document.querySelectorAll('.studio-left-toggle')[n]?.click(), i);
+          await a.page.waitForTimeout(150);
+          await look(`left drawer ${i + 1}`);
+        }
+        await a.page.locator('.user-settings-btn').click();
+        await a.page.waitForSelector('dialog[open]');
+        await look('settings', true);
+        await a.close();
       }
-      for (const i of [0, 1]) {
-        await a.page.evaluate((n) => document.querySelectorAll('.studio-left-toggle')[n]?.click(), i);
-        await a.page.waitForTimeout(150);
-        await look(`left drawer ${i + 1}`);
-      }
-      await a.page.locator('.user-settings-btn').click();
-      await a.page.waitForSelector('dialog[open]');
-      await look('settings', true);
-      await a.close();
-    }
-    return [bad.size === 0, bad.size ? `${bad.size} findings: ${[...bad].slice(0, 12).map(([w, at]) => `${w} (${[...new Set(at)][0]})`).join(' | ')}` : 'nothing found in 2 sizes and both themes'];
-  }],
+      return [
+        bad.size === 0,
+        bad.size
+          ? `${bad.size} findings: ${[...bad]
+              .slice(0, 12)
+              .map(([w, at]) => `${w} (${[...new Set(at)][0]})`)
+              .join(' | ')}`
+          : 'nothing found in 2 sizes and both themes',
+      ];
+    },
+  ],
 };

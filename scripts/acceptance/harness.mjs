@@ -23,7 +23,8 @@ const PATIENCE = Number(process.env.ACCEPTANCE_PATIENCE ?? 1);
 function chromeFlags() {
   const media = ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'];
   if (process.env.CI) return ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-audio-output', ...media];
-  const picture = process.platform === 'win32' ? ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] : ['--enable-unsafe-swiftshader'];
+  const picture =
+    process.platform === 'win32' ? ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] : ['--enable-unsafe-swiftshader'];
   return [...picture, '--mute-audio', ...media];
 }
 
@@ -35,7 +36,8 @@ let browser;
 /** A browser that, like the one of a visitor, plays nothing before the first click. Started only when a probe needs it. */
 let strictBrowser = null;
 
-const launch = (autoplay) => chromium.launch({ channel: 'chrome', headless: true, args: [...chromeFlags(), `--autoplay-policy=${autoplay}`] });
+const launch = (autoplay) =>
+  chromium.launch({ channel: 'chrome', headless: true, args: [...chromeFlags(), `--autoplay-policy=${autoplay}`] });
 
 /** Serves the build in `folder` and starts Chrome. */
 export async function start(folder, pagesFolder) {
@@ -54,7 +56,18 @@ export async function stop() {
 
 /** Records scheduled audio, microphone tracks and prompt timing; runs in the page before any app code. */
 function instrument(opts) {
-  const R = (globalThis.__rec = { starts: [], stops: 0, mic: 0, tracks: [], ctx: null, contexts: [], loader: [], jaw: 0, jawNow: 0, faces: 0 });
+  const R = (globalThis.__rec = {
+    starts: [],
+    stops: 0,
+    mic: 0,
+    tracks: [],
+    ctx: null,
+    contexts: [],
+    loader: [],
+    jaw: 0,
+    jawNow: 0,
+    faces: 0,
+  });
   // Every context of the app, the one of the microphone too: a probe suspends them like a phone call does.
   globalThis.AudioContext = class extends globalThis.AudioContext {
     constructor(...args) {
@@ -144,7 +157,11 @@ export async function withPages(run) {
 /** Opens the app; `o.server(s, n)` scripts the voice agent for the n-th connection. */
 export async function open(path = '', o = {}) {
   const from = o.strictSound ? await (strictBrowser ??= launch('document-user-activation-required')) : browser;
-  const ctx = await from.newContext({ viewport: { width: o.width ?? 1280, height: o.height ?? 800 }, permissions: ['microphone'], reducedMotion: o.calm ? 'reduce' : 'no-preference' });
+  const ctx = await from.newContext({
+    viewport: { width: o.width ?? 1280, height: o.height ?? 800 },
+    permissions: ['microphone'],
+    reducedMotion: o.calm ? 'reduce' : 'no-preference',
+  });
   opened.getStore()?.push(ctx);
   const page = await ctx.newPage();
   page.setDefaultTimeout(30_000 * PATIENCE);
@@ -154,7 +171,11 @@ export async function open(path = '', o = {}) {
   page.on('pageerror', (e) => logs.push(`[pageerror] ${e.message}`));
   page.on('request', (r) => requests.push(r.url()));
   await page.addInitScript(instrument, { micDelay: o.micDelay ?? 0, micError: o.micError ?? null, micErrorOnce: !!o.micErrorOnce, face });
-  if (o.theme) await page.addInitScript((theme) => localStorage.setItem('avatar_settings_v1', JSON.stringify({ schemaVersion: 1, user: { theme } })), o.theme);
+  if (o.theme)
+    await page.addInitScript(
+      (theme) => localStorage.setItem('avatar_settings_v1', JSON.stringify({ schemaVersion: 1, user: { theme } })),
+      o.theme
+    );
   if (o.route) await o.route(page);
   // With `noOpen` the socket never opens; with `server` the probe says what the agent does.
   const sockets = await mockAgent(page, o.noOpen ? () => new Promise(() => {}) : o.server);
@@ -163,7 +184,10 @@ export async function open(path = '', o = {}) {
     await page.waitForFunction(
       () => {
         const l = document.querySelector('.loader-overlay');
-        return document.querySelector('.user-dock') && (!l || l.classList.contains('hidden') || getComputedStyle(l).display === 'none' || getComputedStyle(l).visibility === 'hidden');
+        return (
+          document.querySelector('.user-dock') &&
+          (!l || l.classList.contains('hidden') || getComputedStyle(l).display === 'none' || getComputedStyle(l).visibility === 'hidden')
+        );
       },
       undefined,
       { timeout: 60_000 * PATIENCE }
@@ -172,7 +196,11 @@ export async function open(path = '', o = {}) {
   }
   const btn = (re) => page.locator('.user-layer').getByRole('button', { name: re });
   const a = {
-    page, ctx, logs, requests, sockets,
+    page,
+    ctx,
+    logs,
+    requests,
+    sockets,
     start: btn(/start conversation/i),
     end: btn(/end conversation/i),
     interrupt: btn(/interrupt|skip|take your turn/i),
@@ -188,7 +216,9 @@ export async function open(path = '', o = {}) {
       ),
     alerts: () =>
       page.evaluate(() =>
-        [...document.querySelectorAll('[role=alert]')].filter((e) => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden' && e.textContent.trim()).map((e) => e.textContent.trim().slice(0, 90))
+        [...document.querySelectorAll('[role=alert]')]
+          .filter((e) => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden' && e.textContent.trim())
+          .map((e) => e.textContent.trim().slice(0, 90))
       ),
     rec: (f) => page.evaluate(f),
     starts: () => page.evaluate(() => globalThis.__rec.starts.length),
@@ -197,7 +227,8 @@ export async function open(path = '', o = {}) {
     caption: () =>
       page.evaluate(() => {
         const c = document.querySelector('.user-captions');
-        if (!c || !c.getClientRects().length || getComputedStyle(c).visibility === 'hidden' || getComputedStyle(c).opacity === '0') return '';
+        if (!c || !c.getClientRects().length || getComputedStyle(c).visibility === 'hidden' || getComputedStyle(c).opacity === '0')
+          return '';
         return c.innerText.trim();
       }),
     close: () => ctx.close(),
@@ -206,11 +237,15 @@ export async function open(path = '', o = {}) {
   a.live = async () => {
     const n = sockets.length;
     await a.start.first().click();
-    const ok = await until(() => sockets.length > n && sockets.at(-1).received.some((m) => m.type === 'conversation_initiation_client_data'), 9000);
+    const ok = await until(
+      () => sockets.length > n && sockets.at(-1).received.some((m) => m.type === 'conversation_initiation_client_data'),
+      9000
+    );
     if (!ok) throw new Error(`no conversation after the click on Start (connections: ${sockets.length})`);
     return ok;
   };
-  a.sample = () => page.evaluate(() => [...document.querySelectorAll('button')].find((b) => /Sample speech \(EN\)/.test(b.textContent)).click());
+  a.sample = () =>
+    page.evaluate(() => [...document.querySelectorAll('button')].find((b) => /Sample speech \(EN\)/.test(b.textContent)).click());
   return a;
 }
 

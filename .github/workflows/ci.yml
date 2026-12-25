@@ -43,7 +43,7 @@ jobs:
       - name: Lint
         run: npm run lint
 
-      # Prettier check over src, tests and the two TypeScript config files.
+      # Prettier check over src, tests, scripts and the two TypeScript config files.
       - name: Format check
         run: npm run format:check
 

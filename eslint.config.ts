@@ -8,7 +8,8 @@
  *     the SAME rule table (tests/layering-rules.ts) and the SAME decision function
  *     (tests/layering-check.ts) as the CI gate tests/layering.test.ts, so the editor and CI cannot
  *     disagree;
- *  3. a handful of sensible base rules (eqeqeq, prefer-const, no-console).
+ *  3. a handful of sensible base rules (eqeqeq, prefer-const, no-console);
+ *  4. the base rules over scripts/ (plain JavaScript for Node, without type information).
  *
  * This file is TypeScript on purpose: ESLint loads it through jiti (devDependency), which is also
  * what lets it import the .ts rule data directly. Nothing here is ever bundled.
@@ -24,6 +25,17 @@ import { violationOf } from './tests/layering-check';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const SRC = join(ROOT, 'src');
+/** The probes in scripts/ also hold functions that run inside the page, so they use names of Node and of the browser. */
+const SCRIPT_GLOBALS = Object.fromEntries(
+  [
+    'process Buffer console URL fetch performance setTimeout setInterval',
+    'document navigator localStorage addEventListener getComputedStyle innerWidth innerHeight',
+    'Element NodeFilter MutationObserver DOMException',
+    'AudioContext AudioBufferSourceNode MediaDevices WebGL2RenderingContext',
+  ]
+    .flatMap((names) => names.split(' '))
+    .map((name) => [name, 'readonly' as const])
+);
 
 /** Resolve a relative specifier to a module name under src/ ('a/b.ts'), or undefined (non-code, unknown). */
 function resolveModule(fromModule: string, imported: string): string | undefined {
@@ -63,7 +75,7 @@ const importLayers: Rule.RuleModule = {
 };
 
 export default defineConfig(
-  { ignores: ['dist/**', 'node_modules/**', 'a2f/**', 'scripts/**', '.claude/**', '.planning/**'] },
+  { ignores: ['dist/**', 'node_modules/**', 'a2f/**', '.claude/**', '.planning/**'] },
   js.configs.recommended,
   ...tseslint.configs.recommendedTypeChecked,
   {
@@ -92,5 +104,16 @@ export default defineConfig(
     files: ['src/**/*.ts'],
     plugins: { layering: { rules: { 'import-layers': importLayers } } },
     rules: { 'layering/import-layers': 'error' },
+  },
+  {
+    // Tools and browser probes: no type information, and the console is their output.
+    files: ['scripts/**/*.{mjs,mts}'],
+    extends: [tseslint.configs.disableTypeChecked],
+    languageOptions: { globals: SCRIPT_GLOBALS },
+    rules: {
+      eqeqeq: ['error', 'always', { null: 'ignore' }],
+      'prefer-const': 'error',
+      '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_', caughtErrorsIgnorePattern: '^_' }],
+    },
   }
 );
