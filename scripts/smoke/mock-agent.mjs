@@ -1,5 +1,5 @@
 /**
- * The scripted voice agent of the browser smoke check (run.mjs).
+ * The scripted voice agent of the browser checks: the smoke check (run.mjs) and the probes (../acceptance/).
  *
  * It answers the WebSocket of the app with the messages that the ElevenLabs Agents protocol documents
  * (docs/2-elevenlabs-wss-integration.md), so this file also shows what a call looks like from the other side.
@@ -42,7 +42,10 @@ export const message = {
     agent_response_event: { agent_response: text, event_id: eventId },
   }),
 
-  /** One chunk of the voice with the time of each letter. Here the letters are spread evenly over the chunk. */
+  /**
+   * One chunk of the voice with the time of each letter. Here the letters are spread evenly over the chunk.
+   * `isLast: null` leaves the end marker out: the app must work without it too.
+   */
   audio: (eventId, ms, { text = 'Hello there', isLast = false } = {}) => {
     const letters = [...text];
     const letterMs = ms / letters.length;
@@ -51,7 +54,7 @@ export const message = {
       audio_event: {
         audio_base_64: tone(ms),
         event_id: eventId,
-        is_final: isLast,
+        ...(isLast !== null && { is_final: isLast }),
         alignment: {
           chars: letters,
           char_start_times_ms: letters.map((_, i) => i * letterMs),
@@ -62,19 +65,23 @@ export const message = {
   },
 };
 
-/** Lets the scripted agent answer every call of `page`. Returns the list of connections, the oldest first. */
-export async function mockAgent(page) {
+/**
+ * Lets the scripted agent answer every call of `page`. Returns the list of connections, the oldest first.
+ * `answer(connection, number)` is what the agent does with a new call; a promise that never ends keeps the call unanswered.
+ */
+export async function mockAgent(page, answer = (connection) => connection.send(message.metadata())) {
   const connections = [];
-  await page.routeWebSocket(/elevenlabs\.io/, (socket) => {
+  await page.routeWebSocket(/elevenlabs\.io/, async (socket) => {
     const connection = {
-      /** Everything the app has sent. */
+      /** Everything the app has sent. Each message knows when it arrived (`at`), outside of its own fields. */
       received: [],
       send: (body) => socket.send(JSON.stringify(body)),
-      hangUp: () => socket.close({ code: 1000, reason: 'The agent ended the call' }),
+      close: (code, reason) => socket.close({ code, reason }),
+      hangUp: () => connection.close(1000, 'The agent ended the call'),
     };
-    socket.onMessage((text) => connection.received.push(JSON.parse(text)));
+    socket.onMessage((text) => connection.received.push(Object.defineProperty(JSON.parse(String(text)), 'at', { value: Date.now() })));
     connections.push(connection);
-    connection.send(message.metadata());
+    await answer(connection, connections.length);
   });
   return connections;
 }

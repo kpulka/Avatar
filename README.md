@@ -106,13 +106,14 @@ npm run lint          # ESLint (typescript-eslint, type-checked), zero warnings,
 npm run format:check  # Prettier over src, tests and the TS config files
 ```
 
-One more check runs the app itself. It opens the production build in Google Chrome and talks to a scripted voice agent, so it needs a build and an installed Chrome:
+Two more checks run the app itself. They open the production build in Google Chrome and talk to a scripted voice agent, so they need a build and an installed Chrome:
 
 ```bash
 npm run smoke         # does the avatar load, speak and stop? never calls the real voice agent
+npm run acceptance    # the browser probes: what a visitor should experience, also with a scripted agent
 ```
 
-The workflow in [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs `npm ci`, `typecheck`, `lint`, `format:check`, `test`, `build` and `smoke` on Node 22 for every push to `master` and every pull request. Its status:
+The workflow in [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs `npm ci`, `typecheck`, `lint`, `format:check`, `test`, `build` and `smoke` on Node 22 for every push to `master` and every pull request. A second job builds the public page, checks its size and runs the probes that fit it. Its status:
 
 [![CI](https://github.com/kpulka/Avatar/actions/workflows/ci.yml/badge.svg)](https://github.com/kpulka/Avatar/actions/workflows/ci.yml)
 
@@ -120,4 +121,4 @@ The workflow in [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs `npm
 
 Copyright (c) 2026 kpulka. All rights reserved. This project is **All Rights Reserved**: no license is granted to use, copy, modify or distribute it. See [LICENSE](LICENSE) for the terms. Commercial use requires written permission from the owner, requested through [github.com/kpulka](https://github.com/kpulka).
 
-Third-party dependencies keep their own licenses. All lock-file entries declare permissive licenses (MIT, Apache-2.0, BSD, ISC and similar), except the build tool `lightningcss` (MPL-2.0, none of its code is in the bundle), as recorded in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+Third-party dependencies keep their own licenses. All lock-file entries declare permissive licenses (MIT, Apache-2.0, BSD, ISC and similar), except the build tool `lightningcss` and the test tool `axe-core` (both MPL-2.0, none of their code is in the bundle), as recorded in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

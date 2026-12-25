@@ -4,9 +4,9 @@ This file lists the third-party software that this project depends on, with the 
 
 ## How the licenses were verified
 
-- Audit date: 2026-12-25, for the lock file of plan 19-04.
+- Audit date: 2026-12-25, for the lock file of plan 19-04; `axe-core` added and checked with plan 25-01.
 - Source of truth: the `license` field in each package's own `package.json` under `node_modules/`, compared with the `license` field recorded in `package-lock.json` (lockfileVersion 3).
-- Result: all 189 installed packages match their lockfile entry. No mismatches.
+- Result: all 190 installed packages match their lockfile entry. No mismatches.
 
 Re-audit the counts (Node.js, from the repository root; prints the count per declared license):
 
@@ -26,7 +26,8 @@ node -e "const l=require('./package-lock.json');const c={};for(const[k,m]of Obje
 | `vite` | 8.4.6 | development | MIT | `devDependencies` |
 | `vitest` | 4.1.12 | development | MIT | `devDependencies` |
 | `jsdom` | 29.1.1 | development | MIT | `devDependencies` |
-| `playwright-core` | 1.66.1 | development | Apache-2.0 | `devDependencies` (browser check; it downloads no browser) |
+| `playwright-core` | 1.66.1 | development | Apache-2.0 | `devDependencies` (browser checks; it downloads no browser) |
+| `axe-core` | 4.14.1 | development | MPL-2.0 | `devDependencies` (accessibility rules in the browser probes) |
 | `eslint` | 10.15.0 | development | MIT | `devDependencies` |
 | `@eslint/js` | 10.0.1 | development | MIT | `devDependencies` |
 | `typescript-eslint` | 8.74.0 | development | MIT | `devDependencies` |
@@ -37,13 +38,13 @@ Only `three` is a runtime dependency. Every other direct dependency is used for 
 
 ## Transitive dependencies
 
-`package-lock.json` has 215 package entries (all direct and transitive packages, runtime and development), with these declared licenses:
+`package-lock.json` has 216 package entries (all direct and transitive packages, runtime and development), with these declared licenses:
 
 | License | Entries |
 |---|---|
 | MIT | 159 |
 | Apache-2.0 | 17 |
-| MPL-2.0 | 12 |
+| MPL-2.0 | 13 |
 | ISC | 9 |
 | BSD-2-Clause | 8 |
 | BSD-3-Clause | 4 |
@@ -51,9 +52,10 @@ Only `three` is a runtime dependency. Every other direct dependency is used for 
 | MIT-0 | 2 |
 | CC0-1.0 | 1 |
 
-- 189 entries were installed and checked against their own `package.json`.
+- 190 entries were installed and checked against their own `package.json`.
 - 26 entries are platform-specific optional binaries (`@rolldown/binding-*`, `lightningcss-*`, `fsevents`) that were not installed on the audit machine. Their licenses were checked against the lockfile only (MIT, and MPL-2.0 for `lightningcss-*`).
 - Flagged license: MPL-2.0 for `lightningcss` 1.33.0 and its 11 platform binaries. Vite 8 uses it to minimise the CSS. It runs only at build time, it is unmodified, and none of its code is in the production bundle. The MPL-2.0 asks for the source of changed MPL files only, so it does not affect the code of this project.
+- Flagged license: MPL-2.0 for `axe-core`. The browser probes run it inside the page under test, unmodified. It is not part of the production bundle and not of the repository.
 - No other copyleft license (GPL, LGPL, AGPL, EPL, or similar) and no unknown, missing or UNLICENSED license appears in the lockfile.
 
 ## Data and assets
