@@ -13,7 +13,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function samples(options: { file?: boolean; url?: string; face?: boolean; predict?: (...args: Parameters<typeof predictFrames>) => Promise<unknown> } = {}) {
+function samples(
+  options: { file?: boolean; url?: string; face?: boolean; predict?: (...args: Parameters<typeof predictFrames>) => Promise<unknown> } = {}
+) {
   const speech = speechFixture();
   vi.stubGlobal(
     'fetch',
