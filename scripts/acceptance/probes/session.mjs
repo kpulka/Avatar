@@ -115,11 +115,11 @@ export default {
     await a.page.waitForTimeout(300);
     await a.sample();
     await a.page.waitForTimeout(3400);
-    const before = a.mic(0);
-    await a.page.waitForTimeout(500);
-    const sending = a.mic(0) > before;
+    const before = a.mic(0); // of the first connection
+    const sending = await until(() => a.mic(0) > before + 2, 2000);
     const end = (await a.end.count()) > 0;
-    return [end === sending, `microphone still sending: ${sending}; End offered: ${end}`];
+    const played = await a.starts();
+    return [end && sending && played > 0 && a.sockets.length === 1, `sample played: ${played > 0}; microphone still sending: ${sending}; End offered: ${end}; conversations: ${a.sockets.length}`];
   }],
   'start-stop-start-in-prompt': ['session', 'Start, cancel, Start while the browser asks for the microphone ends in one live conversation', async () => {
     const a = await open('', { micDelay: 700 });
@@ -204,15 +204,30 @@ export default {
     a.sockets[0].send(audio(1, 8000, { is_final: true }));
     await until(async () => (await a.starts()) === 1);
     await a.page.waitForTimeout(500);
-    await a.rec(() => Promise.all(globalThis.__rec.contexts.map((c) => c.suspend())));
-    await a.page.waitForTimeout(700);
+    // This browser plays without a click, so the app could bring the sound back by itself. Like a telephone call,
+    // the page holds the sound until a real click comes.
+    await a.rec(() => {
+      const { resume } = AudioContext.prototype;
+      let isHeld = true;
+      AudioContext.prototype.resume = function () {
+        return isHeld ? new Promise(() => {}) : resume.call(this);
+      };
+      const release = (e) => {
+        if (e.isTrusted) isHeld = false;
+      };
+      addEventListener('pointerdown', release, { capture: true });
+      return Promise.all(globalThis.__rec.contexts.map((c) => c.suspend()));
+    });
+    await a.page.waitForTimeout(300); // what was on its way has arrived
     const sent = a.mic(0);
     const heard = await a.rec(() => globalThis.__rec.ctx.currentTime);
+    await a.page.waitForTimeout(700);
+    const stood = a.mic(0) === sent && (await a.rec(() => globalThis.__rec.ctx.currentTime)) === heard;
     await a.page.mouse.click(640, 200);
     const goesOn = await until(() => a.page.evaluate((t) => globalThis.__rec.ctx.currentTime > t + 0.5, heard), 3000);
     const sends = await until(() => a.mic(0) > sent + 2, 3000);
     const cut = await a.rec(() => globalThis.__rec.starts[0].stopped);
-    return [goesOn && sends && !cut, `after the click: the sound goes on: ${goesOn}; the answer was cut: ${cut}; the microphone sends again: ${sends}`];
+    return [stood && goesOn && sends && !cut, `sound and microphone stood: ${stood}; after the click: the sound goes on: ${goesOn}; the answer was cut: ${cut}; the microphone sends again: ${sends}`];
   }],
   'no-answer-is-said': ['session', 'when no answer comes for 15 s the screen says that it still waits, and the call stays open', async () => {
     const a = await open('');
