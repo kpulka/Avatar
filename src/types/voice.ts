@@ -8,10 +8,14 @@ export interface SessionState {
   phase: SessionPhase;
   turn: Turn;
   muted: boolean;
+  /** The browser has stopped the sound: nothing is heard and nothing is recorded. Absent while everything runs. */
+  paused?: boolean;
+  /** The answer is long overdue. Only with the turn `thinking`; absent otherwise. The call goes on. */
+  slow?: boolean;
 }
 
 /** Why a call failed. `src/app/copy.ts` holds the sentences. */
-export type VoiceErrorCode = 'mic-denied' | 'mic-missing' | 'unreachable' | 'rejected';
+export type VoiceErrorCode = 'mic-denied' | 'mic-missing' | 'unreachable' | 'rejected' | 'sound-lost';
 
 export interface VoiceAudioChunk {
   /** 16-bit PCM, mono, little endian. Empty when only `isLast` is reported. */

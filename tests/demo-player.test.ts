@@ -154,6 +154,24 @@ describe('DemoPlayer', () => {
     }
   });
 
+  // R06
+  it('only a demo that was heard to its end is finished', async () => {
+    const d = await ready();
+    const finished = vi.fn<(last?: string) => void>();
+    d.events.on('demo:finished', () => finished(d.log.at(-1)));
+    const playing = d.player.play();
+    d.request(0).done(SOUND);
+    await playing;
+    d.player.stop();
+    expect(finished).not.toHaveBeenCalled();
+
+    const again = d.player.play();
+    d.request(1).done(SOUND);
+    await again;
+    d.last().hooks.drained?.();
+    expect(finished.mock.calls).toEqual([['off']]); // once, and the page already knows that it is over
+  });
+
   it('stop() ends it; while it loads, nothing plays afterwards', async () => {
     const d = await ready();
     const playing = d.player.play();

@@ -14,6 +14,7 @@ const REASON: Record<VoiceErrorCode, CopySlot> = {
   'mic-missing': 'errors.mic.missing',
   unreachable: 'errors.agent.unreachable',
   rejected: 'errors.agent.rejected',
+  'sound-lost': 'errors.sound.lost',
 };
 
 export function createConnectionBanner(): PanelDefinition {

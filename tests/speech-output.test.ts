@@ -1,8 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CLIP, letters, RATE, sound, speechFixture } from './helpers/speech-fixture';
+import { SOUND_LOST_MS } from '../src/features/sound-watch';
+import { CLIP, letters, pageStub, RATE, sound, speechFixture } from './helpers/speech-fixture';
 
 beforeEach(() => void vi.useFakeTimers());
-afterEach(() => void vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 describe('SpeechOutput', () => {
   it('a new claim stops the sound, closes the mouth and tells the old owner once', () => {
@@ -164,5 +168,40 @@ describe('SpeechOutput', () => {
     playback.play(sound(100), RATE, { clip: CLIP });
     expect(seen).toHaveBeenCalledTimes(count);
     if (count) expect(seen).toHaveBeenCalledWith({ bytes: sound(100), alignment: letters(), epoch: 0, startTime: 0, sampleRate: RATE });
+  });
+});
+
+describe('SpeechOutput: the browser stops the sound', () => {
+  it.each(['demo', 'studio', 'compare'] as const)('%s: it tries to go on, and after 20 s the claim ends', (owner) => {
+    const page = pageStub();
+    const { output, engine, setRunning, stateListeners } = speechFixture();
+    const hooks = { drained: vi.fn(), cancelled: vi.fn() };
+    output.claim(owner, hooks).play(sound(2000), RATE, null);
+    engine.unlock.mockClear();
+    setRunning(false);
+    page.dispatchEvent(new Event('keydown'));
+    expect(engine.unlock).toHaveBeenCalledTimes(2);
+    vi.advanceTimersByTime(SOUND_LOST_MS - 1);
+    expect(hooks.cancelled).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(hooks.cancelled).toHaveBeenCalledTimes(1);
+    expect(hooks.drained).not.toHaveBeenCalled();
+    expect(output.sounding).toBe(false);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(stateListeners.size).toBe(0);
+  });
+
+  it('sound that comes back is heard to its end, and nobody watches a silent output', () => {
+    pageStub();
+    const { output, setRunning, stateListeners } = speechFixture();
+    const hooks = { drained: vi.fn(), cancelled: vi.fn() };
+    output.claim('demo', hooks).play(sound(2000), RATE, null);
+    setRunning(false);
+    vi.advanceTimersByTime(5000);
+    setRunning(true);
+    vi.advanceTimersByTime(2100);
+    expect(hooks.drained).toHaveBeenCalledTimes(1);
+    expect(hooks.cancelled).not.toHaveBeenCalled();
+    expect(stateListeners.size).toBe(0);
   });
 });

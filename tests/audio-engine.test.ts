@@ -203,3 +203,37 @@ describe('AudioEngine', () => {
     });
   });
 });
+
+describe('AudioEngine: the state of the audio context', () => {
+  function engineWith(state: string) {
+    const ctx = Object.assign(new EventTarget(), {
+      state,
+      resume: vi.fn(async () => undefined),
+      createGain: () => ({ gain: { value: 1 }, connect: () => undefined }),
+    });
+    return { ctx, engine: new AudioEngine(ctx as unknown as AudioContext) };
+  }
+
+  it('says when the browser stops or starts the sound, until nobody wants to know', () => {
+    const { ctx, engine } = engineWith('running');
+    const seen: boolean[] = [];
+    const off = engine.onStateChange(() => seen.push(engine.isRunning));
+    ctx.state = 'suspended';
+    ctx.dispatchEvent(new Event('statechange'));
+    ctx.state = 'running';
+    ctx.dispatchEvent(new Event('statechange'));
+    off();
+    ctx.dispatchEvent(new Event('statechange'));
+    expect(seen).toEqual([false, true]);
+  });
+
+  it.each([
+    ['suspended', 1],
+    ['interrupted', 1], // Safari, during a telephone call
+    ['running', 0],
+  ])('unlock() in the state "%s" resumes %i times', async (state, times) => {
+    const { ctx, engine } = engineWith(state);
+    await engine.unlock();
+    expect(ctx.resume).toHaveBeenCalledTimes(times);
+  });
+});

@@ -65,7 +65,7 @@ export class ConversationController implements ConversationService {
         embedBridge.notifyTranscript(role, text);
       },
     });
-    this.demo = new DemoPlayer({ output, events, isFree: () => this.session.getState().phase === 'off' });
+    this.demo = new DemoPlayer({ output, events, isFree: () => deps.hasAvatar() && this.session.getState().phase === 'off' });
     mic.onLost = (error) => this.session.fail(micErrorCode(error));
     mic.onDropped = () => {
       if (this.isHearing) this.clearLevel(); // the bar would stand at its last value until the new one is open
@@ -151,8 +151,8 @@ export class ConversationController implements ConversationService {
     this.deps.embedBridge.notifyError(code);
   }
 
-  private setHearing({ phase, turn, muted }: Readonly<SessionState>): void {
-    const isHearing = phase === 'live' && turn === 'user' && !muted;
+  private setHearing({ phase, turn, muted, paused }: Readonly<SessionState>): void {
+    const isHearing = phase === 'live' && turn === 'user' && !muted && !paused;
     if (isHearing === this.isHearing) return;
     this.isHearing = isHearing;
     if (!isHearing) this.clearLevel();

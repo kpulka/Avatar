@@ -356,6 +356,7 @@ body:not(.avatar-ready) #avatar-canvas {
 }
 
 .chip-dot {
+  flex-shrink: 0;
   width: 8px;
   height: 8px;
   border-radius: 50%;
@@ -367,11 +368,18 @@ body:not(.avatar-ready) #avatar-canvas {
 }
 
 .state-chip[data-state='muted'] .chip-dot,
-.state-chip[data-state='reconnecting'] .chip-dot {
+.state-chip[data-state='reconnecting'] .chip-dot,
+.state-chip[data-state='paused'] .chip-dot,
+.state-chip[data-state='slow'] .chip-dot {
   background: var(--warning);
 }
 
-.chip-hint {
+.chip-notice {
+  margin-left: var(--space-1);
+}
+
+.chip-hint,
+.chip-notice {
   font-size: var(--text-label);
   font-weight: var(--fw-regular);
   color: var(--text-secondary);
@@ -1553,6 +1561,9 @@ dialog.settings-dialog::backdrop {
 
 @media (max-width: 900px), (max-height: 480px) and (orientation: landscape) {
   .chip-hint, .brand-title { display: none; }
+  /* A notice takes two lines here, and the captions make room for it. */
+  .user-layer:has(.has-notice) { --chip-height: 52px; }
+  .state-chip.has-notice { width: max-content; max-width: calc(100% - 2 * var(--space-4)); border-radius: var(--radius-lg); white-space: normal; line-height: 1.3; }
   .user-status { padding: 0; border: 0; background: none; box-shadow: none; backdrop-filter: none; }
   .user-hero { top: var(--space-4); left: var(--space-4); right: calc(var(--space-6) + 46px); width: auto; transform: none; padding: var(--space-3); gap: var(--space-1); }
   .user-hero h1 { font-size: var(--text-heading); line-height: 1.25; }
@@ -1572,6 +1583,7 @@ dialog.settings-dialog::backdrop {
   .user-hero { top: var(--space-4); right: auto; width: calc(50vw - 10vh - 32px); }
   .user-hero:not(.hero-alone) .hero-more { display: none; }
   .state-chip { left: auto; right: var(--space-4); bottom: calc(var(--space-4) + var(--dock-height) + var(--space-2)); transform: none; }
+  .state-chip.has-notice { max-width: calc(50vw - 10vh - 32px); }
   .user-captions { left: var(--space-4); bottom: var(--space-4); transform: none; width: calc(50vw - 10vh - 32px); max-width: 320px; }
   .conn-error { top: auto; bottom: var(--space-4); right: auto; width: calc(50vw - 10vh - 32px); }
 }

@@ -130,6 +130,77 @@ describe('state chip', () => {
     expect((root.querySelector('.chip-meter > span') as HTMLElement).style.transform).toBe('scaleX(0.4)');
   });
 
+  describe('something is in the way', () => {
+    const PAUSED = ['paused', 'status.paused', 'status.pausedHint'] as const;
+    it.each([
+      [{ paused: true }, ...PAUSED],
+      [{ paused: true, phase: 'mic-prompt' }, ...PAUSED],
+      [{ paused: true, phase: 'reconnecting' }, ...PAUSED],
+      [{ paused: true, turn: 'agent' }, ...PAUSED],
+      [{ paused: true, muted: true }, ...PAUSED],
+      [{ paused: true, turn: 'thinking', slow: true }, ...PAUSED],
+      [{ paused: true, turn: 'thinking', slow: true, muted: true }, ...PAUSED],
+      [{ turn: 'thinking', slow: true }, 'slow', 'status.slow', 'status.slowHint'],
+      // "You can go on speaking" would be wrong while the microphone is off.
+      [{ turn: 'thinking', slow: true, muted: true }, 'slow', 'status.slow', 'status.muted'],
+    ] as Array<[Partial<SessionState>, string, CopySlot, CopySlot]>)('%j shows and reads out %s', (state, name, label, notice) => {
+      const { events, root, part } = mount();
+      events.emit('voice:session', session(state));
+      expect(root.dataset.state).toBe(name);
+      expect(part('label').getAttribute('role')).toBe('status');
+      expect(part('label').textContent).toBe(`${t(label)} ${t(notice)}`);
+      expect(part('notice').textContent).toBe(t(notice));
+      expect(part('hint').textContent).toBe(''); // a small screen hides it
+      expect(part('meter').classList.contains('hidden')).toBe(true);
+      expect(root.classList.contains('has-notice')).toBe(true);
+
+      events.emit('voice:session', session({ phase: 'connecting' }));
+      expect(part('label').textContent).toBe(t('status.connecting'));
+      expect(root.classList.contains('has-notice')).toBe(false);
+    });
+  });
+
+  describe('after a reconnect', () => {
+    const FORGOTTEN = t('status.reconnected');
+    const reconnected = (state: Partial<SessionState> = {}) => {
+      const chip = mount();
+      chip.events.emit('voice:session', session({ phase: 'reconnecting' }));
+      chip.events.emit('voice:session', session(state));
+      return chip;
+    };
+    const notice = ({ root }: ReturnType<typeof mount>): string => root.querySelector('.chip-notice')?.textContent ?? '';
+
+    it('it says for 6 s that the avatar may have forgotten what was said', () => {
+      const chip = reconnected();
+      expect(chip.part('label').textContent).toBe(`${t('status.listening')} ${FORGOTTEN}`);
+      vi.advanceTimersByTime(3000);
+      chip.events.emit('voice:session', session({ turn: 'agent' }));
+      expect(chip.part('label').textContent).toBe(`${t('status.speaking')} ${FORGOTTEN}`);
+      vi.advanceTimersByTime(2999);
+      expect(notice(chip)).toBe(FORGOTTEN);
+      vi.advanceTimersByTime(1);
+      expect(notice(chip)).toBe('');
+      expect(chip.part('hint').textContent).toBe(t('status.speakingHint'));
+    });
+
+    it('a pause of the sound counts more', () => {
+      expect(notice(reconnected({ paused: true }))).toBe(t('status.pausedHint'));
+    });
+
+    it('it is over when the connection is lost again or the call ends, and a first greeting does not say it', () => {
+      for (const phase of ['reconnecting', 'off'] as const) {
+        const chip = reconnected();
+        chip.events.emit('voice:session', session({ phase }));
+        expect(notice(chip)).toBe('');
+        chip.events.emit('voice:session', session({ phase: 'connecting' }));
+        chip.events.emit('voice:session', session());
+        expect(notice(chip)).toBe('');
+        chip.handle.destroy();
+      }
+      expect(vi.getTimerCount()).toBe(0);
+    });
+  });
+
   it('destroy() leaves no timer and no element behind', () => {
     const { events, handle, host } = mount();
     events.emit('voice:session', session());

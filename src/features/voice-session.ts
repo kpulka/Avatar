@@ -16,6 +16,7 @@ import type {
   VoiceErrorCode,
   VoiceToolCall,
 } from '../types/voice';
+import { Alarm } from './alarm';
 import type { Playback, SpeechOutput } from './speech-output';
 
 /** From the open microphone to the greeting of the agent. */
@@ -26,6 +27,8 @@ export const RECONNECT_LIMIT_MS = 35_000;
 export const ANSWER_GRACE_MS = 300;
 /** Without an end marker a skipped answer is over after this long without a chunk. */
 export const SKIP_QUIET_MS = 2000;
+/** After this long without a sign of the answer the state says so. The call goes on: the agent may use a slow tool. */
+export const ANSWER_WAIT_MS = 12_000;
 
 export interface VoiceSessionDeps {
   backend: VoiceBackend;
@@ -40,28 +43,6 @@ export interface VoiceSessionDeps {
   /** Comes after the state `off`, in the same task. */
   onError(code: VoiceErrorCode): void;
   onText(role: 'user' | 'agent', text: string, corrected: boolean): void;
-}
-
-/** One timer that is set, set again or cleared. */
-class Alarm {
-  private id: ReturnType<typeof setTimeout> | null = null;
-
-  public get isSet(): boolean {
-    return this.id !== null;
-  }
-
-  public set(ms: number, ring: () => void): void {
-    this.clear();
-    this.id = setTimeout(() => {
-      this.id = null;
-      ring();
-    }, ms);
-  }
-
-  public clear(): void {
-    if (this.id !== null) clearTimeout(this.id);
-    this.id = null;
-  }
 }
 
 export class VoiceSession {
@@ -89,6 +70,11 @@ export class VoiceSession {
   /** Set while everything was heard, but more of the answer may come. */
   private readonly grace = new Alarm();
   private readonly limit = new Alarm();
+  /** Runs while the turn is `thinking` and no tool works. */
+  private readonly overdue = new Alarm();
+  /** Tools of the present conversation that have not answered yet. */
+  private runningTools = 0;
+  private endSoundWatch: (() => void) | null = null;
 
   constructor(private readonly deps: VoiceSessionDeps) {}
 
@@ -104,6 +90,7 @@ export class VoiceSession {
     const { signal } = run;
     const { deps } = this;
     const playback = this.claimOutput(); // still in the click: unlocks the sound and stops a running sample
+    this.watchSound();
     this.set({ phase: 'mic-prompt', turn: 'user', muted: false });
     try {
       await playback.unlocked;
@@ -114,6 +101,8 @@ export class VoiceSession {
       return;
     }
     if (signal.aborted) return;
+    // The question of the browser may stand as long as the visitor likes, and it may stop the sound meanwhile.
+    this.leaveSound();
     try {
       const opened = deps.openMic((pcm) => {
         if (!signal.aborted && this.state.phase === 'live' && !this.state.muted) deps.backend.sendMic(pcm);
@@ -128,6 +117,7 @@ export class VoiceSession {
       return;
     }
     if (signal.aborted) return;
+    this.watchSound();
     this.set({ phase: 'connecting' });
     if (signal.aborted) return; // whoever was told "connecting" has ended the call: no limit may outlive it
     this.limit.set(CONNECT_LIMIT_MS, () => this.finish('unreachable'));
@@ -192,6 +182,7 @@ export class VoiceSession {
         if (!corrected) {
           this.answerTextSeen = true;
           this.assignText(text);
+          this.waitAgain();
         }
         this.deps.onText('agent', text, corrected);
       }),
@@ -203,6 +194,7 @@ export class VoiceSession {
         this.answerTextSeen = false;
         this.deps.onText('user', text, false);
         this.settle();
+        this.waitAgain();
       }),
 
       interrupted: guard((firstValidEventId) => {
@@ -233,12 +225,12 @@ export class VoiceSession {
       else if (hasSound) this.dropRestOfReply();
       return;
     }
-    if (hasSound || !isLast) this.openAnswer();
+    if (!hasSound && !isLast) return; // it says nothing, so it neither begins an answer nor makes one longer
+    if (hasSound) this.openAnswer();
     else this.endOfTextOnly();
     if (isLast) this.endReply();
     if (!hasSound) {
-      if (isLast) this.settle();
-      else if (this.grace.isSet) this.onHeard();
+      this.settle();
       return;
     }
     this.grace.clear();
@@ -246,7 +238,8 @@ export class VoiceSession {
     const playback = this.playback?.active ? this.playback : this.claimOutput();
     const mouth = { alignment: alignment ?? generateEnergyFallbackAlignment(pcm, sampleRate) };
     playback.play(pcm, sampleRate, mouth, this.answer);
-    this.set({ turn: 'agent' });
+    // A listener of the sound may have ended the call. A hang-up of the agent leaves the playback active.
+    if (playback.active && this.playback === playback) this.set({ turn: 'agent' });
   }
 
   /** A chunk belongs to the open answer. Without one it begins the next. */
@@ -351,12 +344,40 @@ export class VoiceSession {
     this.grace.clear();
     this.answerDue = false;
     this.answerTextSeen = false;
+    this.runningTools = 0;
+  }
+
+  /** A sign of the agent or a new question: the waiting begins anew. */
+  private waitAgain(): void {
+    this.set({ slow: false });
+    this.watchForAnswer();
+  }
+
+  private watchForAnswer(): void {
+    this.overdue.clear();
+    if (this.state.turn !== 'thinking' || this.runningTools > 0) return;
+    this.overdue.set(ANSWER_WAIT_MS, () => this.set({ slow: true }));
+  }
+
+  private watchSound(): void {
+    this.endSoundWatch = this.deps.output.watch({
+      paused: (paused) => this.set({ paused }),
+      lost: () => this.finish('sound-lost'),
+    });
+  }
+
+  private leaveSound(): void {
+    this.endSoundWatch?.();
+    this.endSoundWatch = null;
+    this.set({ paused: false });
   }
 
   private async runTool(call: VoiceToolCall, signal: AbortSignal): Promise<void> {
     const { conversation } = this;
     let result: string;
     let isError = false;
+    this.runningTools++;
+    this.waitAgain();
     try {
       const tool = this.deps.tools.find((entry) => entry.name === call.name);
       if (!tool) throw new Error(`Unknown tool: ${call.name}`);
@@ -365,9 +386,10 @@ export class VoiceSession {
       isError = true;
       result = error instanceof Error ? error.message : String(error);
     }
-    if (call.expectsResult && !signal.aborted && conversation === this.conversation) {
-      this.deps.backend.sendToolResult(call.id, result, isError);
-    }
+    if (signal.aborted || conversation !== this.conversation) return;
+    if (call.expectsResult) this.deps.backend.sendToolResult(call.id, result, isError);
+    this.runningTools--;
+    this.waitAgain();
   }
 
   private finish(error: VoiceErrorCode | null): void {
@@ -377,15 +399,24 @@ export class VoiceSession {
     run.abort();
     this.limit.clear();
     this.leaveConversation();
+    this.endSoundWatch?.();
+    this.endSoundWatch = null;
     this.cancelPlayback('stopped');
-    this.set({ phase: 'off', turn: 'user', muted: false });
+    this.set({ phase: 'off', turn: 'user', muted: false, paused: false });
     if (error) this.deps.onError(error);
   }
 
   private set(patch: Partial<SessionState>): void {
-    const next = { ...this.state, ...patch };
-    if (next.phase === this.state.phase && next.turn === this.state.turn && next.muted === this.state.muted) return;
+    const last = this.state;
+    const { phase, turn, muted, paused, slow } = { ...last, ...patch };
+    const next: SessionState = { phase, turn, muted };
+    if (paused) next.paused = true;
+    if (slow && turn === 'thinking') next.slow = true;
+    const isSame =
+      phase === last.phase && turn === last.turn && muted === last.muted && next.paused === last.paused && next.slow === last.slow;
+    if (isSame) return;
     this.state = next;
+    if (turn !== last.turn) this.watchForAnswer();
     this.deps.onState(next);
   }
 }

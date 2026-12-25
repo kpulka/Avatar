@@ -76,6 +76,8 @@ export interface AppEvents {
   'mic:level': number;
   /** The recorded demo. The first `off` says that a clip exists; without a clip the event never comes. */
   'demo:state': 'off' | 'loading' | 'playing';
+  /** The demo was heard to its end, not stopped. Comes after its `off`. */
+  'demo:finished': void;
   'transcript:user': string;
   'transcript:agent': string;
   'audio:chunk': AudioChunkEvent;
@@ -116,7 +118,7 @@ export interface ConversationService {
   skip(): void;
   /** An agent id is known: from the address, the settings or the build. Without one, `start()` only reports `rejected`. */
   hasAgent(): boolean;
-  /** Speaks the recorded clip. Call it directly in the click. Does nothing without a clip and during a conversation. */
+  /** Speaks the recorded clip. Call it directly in the click. Does nothing without a clip, without an avatar and during a conversation. */
   playDemo(): Promise<void>;
   stopDemo(): void;
   setInputDevice(deviceId: string | null): void;

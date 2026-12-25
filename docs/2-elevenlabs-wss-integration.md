@@ -150,13 +150,19 @@ While the connection is lost, sound that has arrived is heard to its end, the mu
 
 ### Limits and the end of an answer
 
-`VoiceSession` (`src/features/voice-session.ts`) does not wait for ever. Both limits end the call with the error `unreachable`:
+`VoiceSession` (`src/features/voice-session.ts`) does not wait for ever. The first two limits end the call with the error `unreachable`:
 
 | Wait | Limit |
 | :--- | :--- |
 | for the microphone, while the browser asks the visitor | none, "End conversation" is the way out |
 | from the open microphone to the metadata, also when the first connection is tried again | 8 s |
 | from a lost connection to the metadata of the new one | 35 s: the five pauses take 31 s |
+| from the last word of the visitor to the sound of the answer | 12 s, then the page says that it still waits (`slow`). The call goes on, because a tool of the agent may be slow |
+| for sound that the browser has stopped | 20 s, then the error `sound-lost` ([docs/4](4-audio-and-barge-in.md#when-the-browser-stops-the-sound)) |
+
+The 12 s begin again with a text of the agent, a new question and a finished client tool. While a client tool runs they do not count. A packet without sound and a corrected text are no sign of the answer.
+
+A reconnect is a new conversation for the agent too. For 6 s after the new metadata the page says that the avatar may have forgotten what was said.
 
 An answer is over when everything was **heard** (not only sent to the sound card) and its end was seen: `is_final` or `agent_response_complete`. Not every agent sends one of them, so 300 ms without a chunk after the last sound count as the end too.
 

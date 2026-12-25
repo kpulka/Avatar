@@ -1,6 +1,7 @@
 /**
  * StateChip: the one place that tells the visitor whose turn it is. It stands above the dock and follows
  * `voice:session` and `demo:state`. While the visitor can speak, a bar shows that the microphone hears something.
+ * When a call does not go on by itself, a notice says why and what to do.
  */
 import { PanelContext, PanelDefinition, PanelHandle } from '../studio/panel-registry';
 import { el } from '../shared/dom';
@@ -9,6 +10,8 @@ import type { AppEvents } from '../../app/app-types';
 
 /** How long "Conversation ended" stays. */
 const ENDED_MS = 3000;
+/** How long the chip says that a reconnect was a new conversation. */
+const RECONNECTED_MS = 6000;
 
 export interface ChipView {
   /** Value of `data-state`: the style sheet picks the colour of the dot by it. */
@@ -17,10 +20,13 @@ export interface ChipView {
   hint: string;
   /** The level bar of the microphone is shown. */
   meter: boolean;
+  /** Something is in the way. Stands in place of the hint, at every width, and is read out with the label. */
+  notice?: string;
 }
 
-export function chipView({ phase, turn, muted }: AppEvents['voice:session'], demoActive = false): ChipView {
+export function chipView({ phase, turn, muted, paused, slow }: AppEvents['voice:session'], demoActive = false): ChipView {
   const view = (state: string, label = '', hint = '', meter = false): ChipView => ({ state, label, hint, meter });
+  if (paused) return { ...view('paused', t('status.paused')), notice: t('status.pausedHint') };
   switch (phase) {
     case 'off':
       return demoActive ? view('demo', t('status.demo')) : view('off');
@@ -31,6 +37,8 @@ export function chipView({ phase, turn, muted }: AppEvents['voice:session'], dem
     case 'reconnecting': // whatever the turn is: the end of the old answer may still be heard
       return view('reconnecting', t('status.reconnecting'), t('status.reconnectingHint'));
     case 'live':
+      // Muted counts more than slow: "You can go on speaking" would be wrong then.
+      if (slow) return { ...view('slow', t('status.slow')), notice: muted ? t('status.muted') : t('status.slowHint') };
       if (turn === 'thinking') return view('thinking', t('status.thinking'), muted ? t('status.muted') : '');
       if (turn === 'agent') return view('speaking', t('status.speaking'), muted ? t('status.muted') : t('status.speakingHint'));
       if (muted) return view('muted', t('status.muted'), t('status.mutedHint'));
@@ -64,22 +72,41 @@ export function createStateChip(): PanelDefinition {
       };
       const show = (view: ChipView): void => {
         if (root.dataset.state !== view.state) root.dataset.state = view.state;
-        write(label, view.label);
-        write(hint, view.hint);
+        const { notice } = view;
+        root.classList.toggle('has-notice', notice !== undefined);
+        if (notice === undefined) write(label, view.label);
+        else if (label.textContent !== `${view.label} ${notice}`) {
+          label.replaceChildren(`${view.label} `, el('span', { className: 'chip-notice', text: notice }));
+        }
+        write(hint, notice === undefined ? view.hint : '');
         meter.classList.toggle('hidden', !view.meter);
       };
 
       let session: AppEvents['voice:session'] = { phase: 'off', turn: 'user', muted: false };
       let demoActive = false;
       let endedTimer: number | undefined;
+      let reconnectedTimer: number | undefined;
       const render = (): void => {
         window.clearTimeout(endedTimer);
-        show(chipView(session, demoActive));
+        const view = chipView(session, demoActive);
+        if (reconnectedTimer !== undefined) view.notice ??= t('status.reconnected');
+        show(view);
+      };
+      const forgetReconnect = (): void => {
+        window.clearTimeout(reconnectedTimer);
+        reconnectedTimer = undefined;
       };
 
       const unsubs = [
         events.on('voice:session', (next) => {
           const hasEnded = next.phase === 'off' && (session.phase === 'live' || session.phase === 'reconnecting');
+          if (next.phase !== 'live') forgetReconnect();
+          else if (session.phase === 'reconnecting') {
+            reconnectedTimer = window.setTimeout(() => {
+              forgetReconnect();
+              render();
+            }, RECONNECTED_MS);
+          }
           session = next;
           render();
           if (!hasEnded) return;
@@ -100,6 +127,7 @@ export function createStateChip(): PanelDefinition {
       return {
         destroy(): void {
           window.clearTimeout(endedTimer);
+          forgetReconnect();
           for (const unsub of unsubs) unsub();
           root.remove();
         },
