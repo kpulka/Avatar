@@ -11,6 +11,17 @@ compares them with the code. Nothing here is sent anywhere by itself: only the o
 `avatar.json` is **not a whole agent**. Language, first message and your own prompt are not in it. Never push it as it
 is; copy its values into the file that you have pulled.
 
+## Never connect a private assistant
+
+The id of the agent is public: it stands in the code and in every page that uses it. Everybody who knows it can talk to
+the agent, and the agent runs its tools for them. So the agent of the avatar
+
+- has no tool besides `set_emotion` and "end call": no mail, calendar, notes or webhook to your own computer;
+- accepts calls only from your hosts (`auth.allowlist`) and refuses calls without an origin (`auth.require_origin_header`).
+  A script can invent an origin, so this only keeps honest pages out. The limits below are the real ceiling.
+
+An assistant with private tools is another agent, with `auth.enable_auth` on.
+
 ## Values
 
 The values suit the **free plan** of ElevenLabs: 15 minutes a month, taken from 10,000 credits that all products share.
@@ -19,7 +30,7 @@ The last column is for a paid plan and a page with visitors.
 | Setting | Value | What it does | Paid plan |
 | --- | --- | --- | --- |
 | `tts.voice_id` | Eddie, an "Infinity" voice | See "The voice" | any voice |
-| `tts.model_id` | `eleven_v4_turbo` | All voice models cost the same inside a call | the same |
+| `tts.model_id` | `eleven_flash_v2` | English only. Its letter times fit the sound of every packet, so the lips are exact. All voice models cost the same inside a call | the same |
 | `tts.agent_output_audio_format` | `pcm_16000` | The speech API gives 44.1 kHz only from the plan Pro on; for agents nothing is said | the same |
 | `prompt.llm` | `gpt-6-luna` | About $0.001 a minute; the default of the service, Gemini 3.5 Flash, about $0.02. The minute itself costs $0.08 | the same |
 | `prompt.backup_llm_config` | two other cheap models | Without it the service may choose an expensive one | the same |
@@ -48,6 +59,11 @@ Library are not available to free accounts through the API, and does not say whe
 agents. If the voice is refused, make an own one: "Voice Design" in the dashboard, from a description such as "a friendly
 young man, warm, calm, clear English". It takes one of the 3 free places and a few credits. Do not copy the voice of
 a real person.
+
+**Voice model and lips**, measured on 2026-12-25 in three short calls: with `eleven_v4_turbo`, the default of the service,
+the voice is livelier, but the first packets of an answer have no letter times, and the later times do not count from the
+start of their packet. The lips are then up to about 0.3 s late. An agent in another language than English cannot use
+`eleven_flash_v2`; take `eleven_flash_v2_5` and measure. Details: `.planning/notes/letter-times-by-voice-model.md`.
 
 Replace `OWNER_CHOOSES_DAYS` with a number of days, and tell the visitors the same number. With
 `privacy.apply_to_existing_conversations` (not set here) the new time also reaches old conversations.

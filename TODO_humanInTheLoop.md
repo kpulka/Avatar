@@ -29,7 +29,7 @@
 ## 0. After v1.4 — the points with the most effect (~1 hour)
 
 - [ ] **Limits in the ElevenLabs dashboard**: calls per day, calls at the same time, length of a call, storage time of conversations. The agent id is public, so these limits are the only protection of your account.
-- [ ] **Voice before 31 December 2026**: the Default voices of ElevenLabs end on that day. Set the values of `agent_configs/README.md` (free plan) at your agent.
+- [x] **Agent of its own** (2026-12-25): the avatar has its own agent without private tools, with the voice Eddie and the values of `agent_configs/README.md`. It accepts calls from `localhost` only. Add your host to its allowlist before you publish a page that uses it, or test on a phone.
 - [ ] **One real call of 2 minutes, recorded** (2 of the 15 free minutes of a month): Studio → Session → "Record the next conversation", then talk, interrupt the avatar once, press "Skip" once, "End", "Save recording". Read the file before you give it to anybody. It becomes a test (PROOF-03).
 - [ ] **Safari, Firefox and one phone**: "Play demo", then a short conversation.
 - [ ] **A screen reader** (NVDA): the first screen, "Play demo", Settings → "Read answers aloud with my screen reader".

@@ -9,6 +9,8 @@ export interface AgentConfig {
 }
 
 export const DEFAULT_AGENT_CONFIG: AgentConfig = {
+  // This id is public, like everything here. So the agent behind it must have no access to private data (no mail, no
+  // calendar, no notes) and needs the limits of agent_configs/avatar.json.
   // The public build (npm run build:public) ships without an agent. The bundler removes the id from its output.
   agentId: import.meta.env.VITE_PUBLIC_DEMO === '1' ? '' : 'agent_9701maqm9w46fw4teaa8bma2ht1v',
   wssBaseUrl: 'wss://api.elevenlabs.io/v1/convai/conversation',
