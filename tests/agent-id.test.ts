@@ -1,4 +1,4 @@
-﻿import { describe, it, expect } from 'vitest';
+﻿import { describe, it, expect, vi, afterEach } from 'vitest';
 import { resolveAgentId, DEFAULT_AGENT_CONFIG } from '../src/audio/agent-config';
 import { SettingsStore } from '../src/app/store/settings-store';
 import { attachLegacyBridge } from '../src/app/store/legacy-bridge';
@@ -34,5 +34,42 @@ describe('agent id persistence', () => {
     attachLegacyBridge(store, storage);
     store.setStudio('agentId', 'agent_byo123');
     expect(storage.getItem('elevenlabs_agent_id')).toBeNull();
+  });
+});
+
+describe('public build', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+
+  /** The switch is read when the module is loaded, so every case loads the modules anew. */
+  async function load(publicDemo: string) {
+    vi.stubEnv('VITE_PUBLIC_DEMO', publicDemo);
+    vi.resetModules();
+    const config = await import('../src/audio/agent-config');
+    const settings = await import('../src/app/store/settings-store');
+    return { ...config, ...settings };
+  }
+
+  it('ships no default agent, and an agent of the visitor still wins', async () => {
+    const { DEFAULT_AGENT_CONFIG, SettingsStore, resolveAgentId } = await load('1');
+    const storage = createMemoryStorage();
+    const store = new SettingsStore(storage);
+    const idOf = (from: InstanceType<typeof SettingsStore>, search = '') => resolveAgentId(from.getEffective<string>('agentId'), search).id;
+    // Lengths, so that a failure never prints the id into a log.
+    expect(DEFAULT_AGENT_CONFIG.agentId.length).toBe(0);
+    expect(idOf(store).length).toBe(0);
+    expect(idOf(store, '?agent_id=agent_url')).toBe('agent_url');
+    store.setStudio('agentId', 'agent_byo123');
+    expect(idOf(store)).toBe('agent_byo123');
+    store.setStudio('agentId', '');
+    expect(idOf(store).length).toBe(0);
+    expect(idOf(new SettingsStore(storage)).length).toBe(0);
+  });
+
+  it('keeps the default agent in every other build', async () => {
+    const { DEFAULT_AGENT_CONFIG } = await load('');
+    expect(DEFAULT_AGENT_CONFIG.agentId.length).toBeGreaterThan(0);
   });
 });

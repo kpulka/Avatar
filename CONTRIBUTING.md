@@ -16,6 +16,7 @@ npm install          # or `npm ci` for a reproducible install from package-lock.
 npm run dev          # dev server on http://localhost:5310 (port pinned in vite.config.ts)
 npm test             # vitest: unit tests plus the language gate
 npm run build        # tsc (strict) followed by the Vite production build
+npm run build:public # the page for visitors: no agent ID inside, address /Avatar/, checks its own result
 npm run typecheck    # tsc over src AND tests (tsconfig.test.json)
 npm run lint         # ESLint, zero warnings, includes the import-layer rule
 npm run format:check # Prettier (npm run format rewrites)

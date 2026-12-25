@@ -20,7 +20,7 @@ Requires **Node.js 20.19 or newer** (ESLint 10 sets that floor; CI runs Node 22)
 
 - **The avatar appears with no setup.** The MetaPerson model is committed in the repo (`public/models/avatar.glb`, 11.9 MB) and loads at startup.
 - **Hear it right away (no agent, no microphone, no backend):** press **Play demo**. The avatar speaks a short recording (an AI voice, made with ElevenLabs) with captions. For developers: in the Studio (`?studio=1` or Ctrl+Shift+D) **Sample speech (EN)** in the tab **Animation** speaks with generated tones, and **A2F demo (frames)** in the tab **A2F** plays `public/demo/demo-speech.wav` with generated frames.
-- **To talk with it:** in Studio → **Session**, paste the public `agent_id` of an ElevenLabs Conversational AI agent, press **Start conversation** in the dock, and allow microphone access. A `?agent_id=` URL parameter takes priority over the saved value. If neither is set, the app uses the default agent ID bundled in `src/audio/agent-config.ts`.
+- **To talk with it:** in Studio → **Session**, paste the public `agent_id` of an ElevenLabs Conversational AI agent, press **Start conversation** in the dock, and allow microphone access. A `?agent_id=` URL parameter takes priority over the saved value. If neither is set, the app uses the default agent ID bundled in `src/audio/agent-config.ts`. The public build has none: a visitor hears the recorded demo, or enters an own agent ID in Settings.
 - **Presentation mode:** press **H** to hide the controls; **H** or **Esc** brings them back. Captions stay.
 
 <details>
@@ -100,6 +100,7 @@ One chain, stops at the first failing step (the failing step is the last one nam
 npm run typecheck     # tsc over src AND tests (tsconfig.test.json), noUncheckedIndexedAccess on
 npm test              # vitest: unit tests, the language gate, the import-layer gate
 npm run build         # tsc (strict, src only) + vite production build
+npm run build:public  # the page for visitors: no agent ID inside, address /Avatar/, checks its own result
 npm run lint          # ESLint (typescript-eslint, type-checked), zero warnings, layering rule
 npm run format:check  # Prettier over src, tests and the TS config files
 ```
