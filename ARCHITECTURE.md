@@ -120,9 +120,9 @@ The event surface is small and closed: the keys of `src/app/app-types.ts#AppEven
 | `mic:level` | `number`, 0 to 1 | `conversation-controller.ts` | `state-chip.ts` |
 | `demo:state` | `'off'`, `'loading'` or `'playing'` | `demo-player.ts` | `last-turn-buffer.ts`, `conversation-dock.ts`, `state-chip.ts`, `welcome.ts` |
 | `transcript:user` | `string` | `conversation-controller.ts`, `studio-samples.ts` | `animation-controller.ts`, `compare-controller.ts`, `last-turn-buffer.ts`, `telemetry-controller.ts`, `caption-timeline.ts`, `captions.ts` |
-| `transcript:agent` | `string` | `conversation-controller.ts`, `demo-player.ts`, `studio-samples.ts` | `animation-controller.ts`, `last-turn-buffer.ts`, `caption-timeline.ts` |
+| `transcript:agent` | `string` | `conversation-controller.ts`, `demo-player.ts`, `studio-samples.ts` | `animation-controller.ts`, `last-turn-buffer.ts` |
 | `audio:chunk` | `AudioChunkEvent` (`app-types.ts`) | `speech-output.ts` | `last-turn-buffer.ts`, `telemetry-controller.ts`, `status-pill.ts`, `caption-timeline.ts` |
-| `caption:line` | `{ text, spokenChars }` or `null` | `caption-timeline.ts` | `captions.ts` |
+| `caption:line` | `{ text, spokenChars, isOpen? }` or `null` | `caption-timeline.ts` | `captions.ts` |
 | `speech:interruption` | `CutReason` (`app-types.ts`) | `speech-output.ts` | `telemetry-controller.ts`, `caption-timeline.ts`, `captions.ts` |
 | `a2f:stats` | `A2fStatsEvent` (`app-types.ts`) | `studio-samples.ts` | `telemetry-controller.ts`, `a2f-panel.ts` |
 | `toast` | `{ message, type }` | `animation-controller.ts`, `compare-controller.ts`, `demo-player.ts`, `studio-samples.ts` | `container.ts` |
@@ -142,7 +142,7 @@ Three events describe the conversation. `voice:session` is the whole truth for t
 
 Two events describe the sound. `speech:interruption` means that queued sound was cut before it had been heard; it comes once per cut and never when everything was heard. `audio:chunk` comes for sound with letters, but not for a replay by Compare.
 
-`caption:line` is the text under the avatar. `src/features/caption-timeline.ts#CaptionTimeline` takes the letters and their times from `audio:chunk`, because `transcript:agent` can come 1.2 s after the sound; only an answer without letters uses that text. It runs on the clock of what is heard (`src/audio/audible-clock.ts#createAudibleClock`) and emits one event per word. Only `speech:interruption` cuts a caption, to the words that were heard.
+`caption:line` is the text under the avatar. `src/features/caption-timeline.ts#CaptionTimeline` takes the letters and their times from `audio:chunk`, because the text of the service can come 1.2 s after the sound; only an answer without letters uses that text. Every chunk names its answer (`src/app/app-types.ts#Answer`, one object per answer): `src/features/voice-session.ts#VoiceSession` decides where an answer begins and ends and which text belongs to it, and the demo and each sample are one answer. So an answer that is queued behind another one is shown when its own sound begins, and a late text never comes with the wrong answer. `isOpen` says that more text can follow: until then a full stop at the end is not read out as the end of a sentence ("3." can become "3.50"). An empty text means that an answer is heard whose words nobody knows (yet); the question goes then. It runs on the clock of what is heard (`src/audio/audible-clock.ts#createAudibleClock`) and emits one event per word. Only `speech:interruption` cuts a caption, to the words that were heard.
 
 Every producer and consumer lives under `src/app`, `src/features` or `src/ui` (the `ui` consumers are in `ui/user/` and `ui/studio/panels/`). Not on this bus: the messages of the embed bridge to a parent window. They go out by `postMessage` (`src/prod/embed-bridge.ts#EmbedBridge.emit`) and are a separate protocol:
 

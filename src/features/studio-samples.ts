@@ -1,6 +1,7 @@
 /**
  * StudioSamples: speech without a call, for tests in the Studio and for `avatar:say` of an embedding page.
  */
+import { blankAudioTags } from '../audio/alignment-normalize';
 import { predictFrames } from '../lipsync/a2f-backend';
 import { buildDemoFrames, synthesizeDemoAudio } from '../lipsync/demo-frames';
 import type { CharAlignment, FramesClip } from '../types/avatar';
@@ -28,7 +29,7 @@ export interface StudioSamplesDeps {
   predict?: typeof predictFrames;
 }
 
-/** A tone with the loudness of a sentence, and the letters spread evenly over it. */
+/** A tone with the loudness of a sentence, and the letters spread evenly over it. Stage directions stay silent, as in a call. */
 export function sampleSpeech(text: string): { pcm: Uint8Array; sampleRate: number; alignment: CharAlignment } {
   const samples = new Int16Array(Math.floor(SAMPLE_RATE * SAMPLE_SEC));
   for (let i = 0; i < samples.length; i++) {
@@ -37,7 +38,7 @@ export function sampleSpeech(text: string): { pcm: Uint8Array; sampleRate: numbe
     const voice = 0.5 * tone(140) + 0.3 * tone(280) + 0.2 * tone(420);
     samples[i] = Math.floor(voice * Math.sin((sec / SAMPLE_SEC) * Math.PI) * 12000);
   }
-  const chars = text.split('');
+  const chars = blankAudioTags(text.split(''));
   const letterMs = (SAMPLE_SEC * 1000) / chars.length;
   return {
     pcm: new Uint8Array(samples.buffer),

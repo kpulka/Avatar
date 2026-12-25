@@ -6,7 +6,7 @@
  */
 import { generateEnergyFallbackAlignment } from '../audio/energy-fallback';
 import { micErrorCode } from '../audio/mic-capture';
-import type { CutReason } from '../app/app-types';
+import type { Answer, CutReason } from '../app/app-types';
 import type {
   ClientTool,
   SessionState,
@@ -76,8 +76,12 @@ export class VoiceSession {
   private answerDue = false;
   /** The text of the due answer has come. */
   private answerTextSeen = false;
-  /** Chunks of an answer have come and its end was not seen. */
-  private replyOpen = false;
+  /** The answer whose chunks came last. It is open until its end was seen. */
+  private answer: Answer | undefined;
+  /** Answers whose text has not come yet, the oldest first. The service sends the texts in the order of the answers. */
+  private textless: Answer[] = [];
+  /** Texts that came before the first chunk of their answer. */
+  private waitingTexts: string[] = [];
   /** Audio with a lower event id belongs to an answer that the server has interrupted. */
   private firstValidEventId = 0;
   /** Set while the rest of a skipped answer is dropped. */
@@ -179,18 +183,22 @@ export class VoiceSession {
       audio: guard((chunk) => this.onAudio(chunk)),
 
       replyDone: guard(() => {
+        this.endOfTextOnly();
         this.endReply();
-        if (this.answerTextSeen) this.answerDue = false; // an answer that is only text
         this.settle();
       }),
 
       agentText: guard((text, corrected) => {
-        if (!corrected) this.answerTextSeen = true;
+        if (!corrected) {
+          this.answerTextSeen = true;
+          this.assignText(text);
+        }
         this.deps.onText('agent', text, corrected);
       }),
 
       userText: guard((text) => {
         this.endReply(); // what comes now belongs to the next answer
+        this.forgetTexts();
         this.answerDue = true;
         this.answerTextSeen = false;
         this.deps.onText('user', text, false);
@@ -201,6 +209,7 @@ export class VoiceSession {
         this.firstValidEventId = Math.max(this.firstValidEventId, firstValidEventId);
         // The server has stopped the answer itself, so a skip ends too: going on would swallow the next answer.
         this.endReply();
+        this.waitingTexts = [];
         this.cancelPlayback('user_interrupted');
         this.settle();
       }),
@@ -224,9 +233,10 @@ export class VoiceSession {
       else if (hasSound) this.dropRestOfReply();
       return;
     }
-    this.replyOpen = !isLast;
+    if (hasSound || !isLast) this.openAnswer();
+    else this.endOfTextOnly();
+    if (isLast) this.endReply();
     if (!hasSound) {
-      if (isLast && this.answerTextSeen) this.answerDue = false; // an answer that is only text
       if (isLast) this.settle();
       else if (this.grace.isSet) this.onHeard();
       return;
@@ -234,8 +244,38 @@ export class VoiceSession {
     this.grace.clear();
     this.answerDue = false;
     const playback = this.playback?.active ? this.playback : this.claimOutput();
-    playback.play(pcm, sampleRate, { alignment: alignment ?? generateEnergyFallbackAlignment(pcm, sampleRate) });
+    const mouth = { alignment: alignment ?? generateEnergyFallbackAlignment(pcm, sampleRate) };
+    playback.play(pcm, sampleRate, mouth, this.answer);
     this.set({ turn: 'agent' });
+  }
+
+  /** A chunk belongs to the open answer. Without one it begins the next. */
+  private openAnswer(): void {
+    if (this.isReplyOpen()) return;
+    this.answer = { text: this.waitingTexts.shift() ?? '', isOver: false };
+    if (this.answer.text === '') this.textless.push(this.answer);
+  }
+
+  private assignText(text: string): void {
+    const answer = this.textless.shift();
+    if (answer) answer.text = text;
+    else if (!this.isReplyOpen()) this.waitingTexts.push(text);
+    // Otherwise it is a second text inside one answer. The next answer must not get it.
+  }
+
+  /** An end marker without an open answer: what was due has a text at most, and that text belongs to no sound. */
+  private endOfTextOnly(): void {
+    if (!this.isReplyOpen()) this.waitingTexts = [];
+    if (this.answerTextSeen) this.answerDue = false;
+  }
+
+  private forgetTexts(): void {
+    this.textless = [];
+    this.waitingTexts = [];
+  }
+
+  private isReplyOpen(): boolean {
+    return this.answer?.isOver === false;
   }
 
   private claimOutput(): Playback {
@@ -271,10 +311,10 @@ export class VoiceSession {
 
   /** The queue was heard. The answer is over when its end was seen, otherwise after a short wait for more. */
   private onHeard(): void {
-    if (!this.replyOpen) this.settle();
+    if (!this.isReplyOpen()) this.settle();
     else {
       this.grace.set(ANSWER_GRACE_MS, () => {
-        this.replyOpen = false;
+        this.endReply();
         this.settle();
       });
     }
@@ -289,7 +329,7 @@ export class VoiceSession {
 
   /** The sound of the answer was cut. What still comes of it is dropped. */
   private dropAnswer(): void {
-    if (this.replyOpen) this.dropRestOfReply();
+    if (this.isReplyOpen()) this.dropRestOfReply();
     this.settle();
   }
 
@@ -300,13 +340,14 @@ export class VoiceSession {
 
   private endReply(): void {
     this.skipped.clear();
-    this.replyOpen = false;
+    if (this.answer) this.answer.isOver = true;
   }
 
   /** The connection has changed: nothing more comes of the answer that was open or due. Queued sound stays. */
   private leaveConversation(): void {
     this.conversation++;
     this.endReply();
+    this.forgetTexts();
     this.grace.clear();
     this.answerDue = false;
     this.answerTextSeen = false;

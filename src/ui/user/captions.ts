@@ -7,7 +7,7 @@ import { el } from '../shared/dom';
 import { t } from '../../app/copy';
 
 const LOG_ENTRIES = 50;
-/** End of a sentence, with a closing quote or bracket, before a blank or the end of what was heard. */
+/** End of a sentence, with a closing quote or bracket, before a blank or the end of the text. */
 const SENTENCE_END = /[.!?…]+["'”’»)\]]*(?=\s|$)/g;
 
 export function createCaptions(): PanelDefinition {
@@ -73,12 +73,19 @@ export function createCaptions(): PanelDefinition {
           }
           heard = line.text.slice(0, line.spokenChars);
           // One event can cross several sentences: a hidden tab has no frames.
-          for (const { index, 0: mark } of heard.matchAll(SENTENCE_END)) {
-            if (index + mark.length > written) writeUpTo(index + mark.length);
+          for (const { index, 0: mark } of line.text.matchAll(SENTENCE_END)) {
+            const end = index + mark.length;
+            if (end > heard.length) break;
+            // "3." can become "3.50" while the answer goes on.
+            if (end > written && !(line.isOpen && end === line.text.length)) writeUpTo(end);
           }
           spoken.textContent = heard;
           pending.textContent = line.text.slice(line.spokenChars);
           if (isCovered) return;
+          if (line.text === '') {
+            show(null); // the question was answered, but nobody knows the words
+            return;
+          }
           show(agentLine);
           // The line of the present word in the middle, the one that was just heard above it.
           const lineHeight = parseFloat(getComputedStyle(agentText).lineHeight) || 0;

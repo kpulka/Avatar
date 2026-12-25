@@ -8,7 +8,7 @@ import type { AudioEngine } from '../audio/audio-engine';
 import { createAudibleClock } from '../audio/audible-clock';
 import type { FaceController } from '../lipsync/face-controller';
 import type { TypedEventBus } from '../app/events';
-import type { AppEvents, CutReason } from '../app/app-types';
+import type { Answer, AppEvents, CutReason } from '../app/app-types';
 import type { AnimationMode, CharAlignment, FramesClip } from '../types/avatar';
 
 export type SpeechOwner = 'live' | 'demo' | 'compare' | 'studio';
@@ -28,8 +28,11 @@ export interface Playback {
   readonly active: boolean;
   /** Settles when the browser allows sound; rejects when it does not. Nobody has to wait for it. */
   readonly unlocked: Promise<void>;
-  /** Queues one chunk. Returns its start on the audio clock in seconds, 0 when the playback is over. */
-  play(pcm: Uint8Array, sampleRate: number, mouth: Mouth | null): number;
+  /**
+   * Queues one chunk. Returns its start on the audio clock in seconds, 0 when the playback is over.
+   * Who sends an answer in several chunks names it with each of them.
+   */
+  play(pcm: Uint8Array, sampleRate: number, mouth: Mouth | null, answer?: Answer): number;
   cancel(reason?: CutReason): void;
 }
 
@@ -84,7 +87,7 @@ export class SpeechOutput {
         return isActive();
       },
       unlocked,
-      play: (pcm, sampleRate, mouth) => (isActive() ? this.play(claim, pcm, sampleRate, mouth) : 0),
+      play: (pcm, sampleRate, mouth, answer) => (isActive() ? this.play(claim, pcm, sampleRate, mouth, answer) : 0),
       cancel: (reason) => {
         if (isActive()) this.cancel(reason);
       },
@@ -106,7 +109,7 @@ export class SpeechOutput {
     ended.hooks.cancelled?.();
   }
 
-  private play(claim: Claim, pcm: Uint8Array, sampleRate: number, mouth: Mouth | null): number {
+  private play(claim: Claim, pcm: Uint8Array, sampleRate: number, mouth: Mouth | null, answer?: Answer): number {
     const { engine, events } = this.deps;
     const startTime = engine.playChunk(pcm, sampleRate);
     const epoch = engine.getEpoch();
@@ -121,7 +124,7 @@ export class SpeechOutput {
     this.setSounding(claim.owner, true);
     this.waitUntilHeard(claim);
     if (mouth && 'alignment' in mouth && claim.owner !== 'compare') {
-      events.emit('audio:chunk', { bytes: pcm, alignment: mouth.alignment, epoch, startTime, sampleRate });
+      events.emit('audio:chunk', { bytes: pcm, alignment: mouth.alignment, epoch, startTime, sampleRate, answer });
     }
     return startTime;
   }

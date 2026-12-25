@@ -12,7 +12,7 @@ In the PoC/MVP we use the **character alignment** delivered by ElevenLabs (in Mo
 Since v1.1 (Phase 7), English has a **G2P phoneme layer** (see below): letters → ARPAbet phonemes (a pruned ~10k-word CMUdict lexicon plus letter-to-sound rules) → visemes. Since Phase 17 Polish has its own **rule-based phoneme path** (no lexicon). The character→viseme table remains as the fallback for every language (G2P not ready, no phonemes produced, or the engine select set to "Character table").
 
 Limitations we must keep in mind:
-1. **The alignment gives the written text** — a number arrives as digits. The browser reads it as words (`src/lipsync/g2p/number-words.ts`). Stage directions such as `[laughs]` are silent: they become blanks. The captions show the written form without stage directions.
+1. **The alignment gives the written text** — a number arrives as digits. The browser reads it as words (`src/lipsync/g2p/number-words.ts`). Stage directions such as `[laughs]` are silent: they become blanks, also in the samples and in `avatar:say`. The captions show the written form without stage directions.
 2. **The alignment gives letters, not phonemes** — in EN we reconstruct phonemes with the G2P layer; in PL (nearly phonetic spelling) a deterministic rules engine handles digraphs, softness, devoicing and nasals; the character table remains the fallback.
 3. **Languages without a phonetic script** (other than EN, handled by G2P/CMUdict, and other than PL) → acoustic fallback, jaw-only (no alignment), or in Phase 2 Rhubarb/MFCC ([docs/6](6-opensource-analysis-and-future.md)).
 
