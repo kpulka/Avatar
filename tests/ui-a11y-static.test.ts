@@ -113,7 +113,7 @@ describe('modal focus management on the native <dialog> path (UIX-04)', () => {
     modal.open('Settings', document.createElement('div'));
     expect(showModal).toHaveBeenCalledTimes(1);
     const dialog = found(host.querySelector('dialog'), 'dialog');
-    const title = found(dialog.querySelector('h3'), 'h3');
+    const title = found(dialog.querySelector('h2'), 'h2');
     expect(dialog.getAttribute('aria-labelledby')).toBe(title.id);
     // Browsers focus the first focusable element on showModal(); it must be the visible close control.
     const firstFocusable = dialog.querySelector('button, a[href], input, select, textarea, [tabindex]');

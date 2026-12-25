@@ -785,6 +785,10 @@ body[data-mode="user"] .studio-shell {
   z-index: var(--z-studio);
 }
 
+.studio-shell.left-open .studio-left-toggles {
+  left: calc(var(--space-5) + 340px + var(--space-2));
+}
+
 .side-drawer {
   position: fixed;
   top: 72px;
@@ -841,10 +845,11 @@ body[data-mode="user"] .studio-shell {
 }
 
 .drawer-header-icon {
-  font-size: 20px;
+  display: inline-flex;
+  color: var(--accent);
 }
 
-.drawer-header h3 {
+.drawer-header h2 {
   font-size: var(--text-heading);
   font-weight: var(--fw-semibold);
   color: var(--text-primary);
@@ -880,6 +885,11 @@ body[data-mode="user"] .studio-shell {
   gap: var(--space-2);
   border-bottom: 1px solid var(--border-subtle);
   background: var(--surface-dim);
+}
+
+/* The search field takes the room; the button beside it keeps its words on one line. */
+.drawer-toolbar .btn-tiny {
+  flex: none;
 }
 
 .drawer-body {
@@ -1004,10 +1014,6 @@ body.presentation-mode .btn-exit-presentation {
   transform: translateY(-1px);
 }
 
-.btn-neutral {
-  color: var(--text-secondary);
-}
-
 .sample-speech-buttons {
   display: flex;
   gap: var(--space-2);
@@ -1108,7 +1114,8 @@ input[type="range"] {
   font-size: var(--text-body);
 }
 .engine-select { width: 100%; max-width: 260px; }
-.viseme-chip-list { display: flex; flex-wrap: wrap; gap: var(--space-1); max-height: 170px; overflow-y: auto; padding: var(--space-1) 0; }
+.panel-visemes { flex: 1 0 auto; display: flex; flex-direction: column; }
+.viseme-chip-list { flex: 1 1 170px; min-height: 170px; align-content: flex-start; display: flex; flex-wrap: wrap; gap: var(--space-1); overflow-y: auto; padding: var(--space-1) 0; }
 .viseme-chip {
   min-height: var(--target-min);
   background: var(--surface-input);
@@ -1131,7 +1138,6 @@ input[type="range"] {
 .viseme-shape-sliders .slider-group { margin: var(--space-1) 0; }
 .viseme-shape-sliders input[type="range"] { width: 100%; }
 .viseme-detail-actions { display: flex; gap: var(--space-2); margin-top: var(--space-2); flex-wrap: wrap; }
-.btn-danger { border-color: var(--danger); color: var(--danger-text); }
 .viseme-hint { margin-top: var(--space-2); font-size: var(--text-label); color: var(--text-muted); line-height: 1.4; }
 
 /* Inspector: L/R symmetry toggle */
@@ -1176,6 +1182,10 @@ input[type="range"] {
   margin-top: var(--space-1);
 }
 
+.panel > .drawer-section + .drawer-section {
+  margin-top: var(--space-4);
+}
+
 /* ===== 5. PRIMITIVES ===== */
 .btn {
   min-height: var(--target-min);
@@ -1184,7 +1194,9 @@ input[type="range"] {
   font-size: var(--text-label);
   font-weight: var(--fw-semibold);
   cursor: pointer;
-  border: 1px solid transparent;
+  border: 1px solid var(--border-ctrl);
+  background: var(--surface-ctrl);
+  color: var(--text-ctrl);
   transition: var(--transition-ctrl);
 }
 
@@ -1228,8 +1240,19 @@ input[type="range"] {
   color: var(--text-primary);
 }
 
+/* Behind .btn and .btn-tiny: with the same weight the later rule gives the colour. */
+.btn-danger {
+  border-color: var(--danger);
+  color: var(--danger-text);
+}
+
+.btn-neutral {
+  color: var(--text-secondary);
+}
+
 .search-input {
   flex: 1;
+  min-width: 0;
   min-height: var(--target-min);
   padding: var(--space-1) var(--space-3);
   border-radius: var(--radius-sm);
@@ -1274,7 +1297,7 @@ dialog.settings-dialog::backdrop {
   margin-bottom: var(--space-4);
 }
 
-.dialog-header h3 {
+.dialog-header h2 {
   font-size: var(--text-heading);
   font-weight: var(--fw-semibold);
 }
@@ -1520,6 +1543,7 @@ dialog.settings-dialog::backdrop {
 @media (max-width: 1280px) {
   .cinema-captions { max-width: 520px; }
   .left-drawer { width: 300px; }
+  .studio-shell.left-open .studio-left-toggles { left: calc(var(--space-5) + 300px + var(--space-2)); }
   .studio-left-toggles { gap: var(--space-1); }
 }
 

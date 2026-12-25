@@ -6,14 +6,12 @@ import { PanelContext, PanelDefinition, PanelHandle } from '../panel-registry';
 import { el, uid } from '../../shared/dom';
 import { t } from '../../../app/copy';
 
-const LOCK_KEYS = ['volume', 'theme', 'scenePreset', 'animationSource', 'uiMode'];
-
 /** `reload` is injected in tests. */
 export function createSessionPanel({ reload = () => window.location.reload() }: { reload?: () => void } = {}): PanelDefinition {
   return {
     id: 'session',
     title: t('panel.title.session'),
-    icon: '📊',
+    icon: 'chart',
     visibleIn: 'studio',
     region: 'right',
     mount(ctx: PanelContext): PanelHandle {
@@ -82,11 +80,18 @@ export function createSessionPanel({ reload = () => window.location.reload() }: 
 
       // --- Settings locks for the user
       const locksSection = el('div', { className: 'locks-list' });
-      for (const key of LOCK_KEYS) {
+      const locks = [
+        { key: 'volume', label: t('session.lock.volume') },
+        { key: 'theme', label: t('session.lock.theme') },
+        { key: 'scenePreset', label: t('session.lock.scenePreset') },
+        { key: 'animationSource', label: t('session.lock.animationSource') },
+        { key: 'uiMode', label: t('session.lock.uiMode') },
+      ];
+      for (const { key, label } of locks) {
         const checkbox = el('input', { type: 'checkbox' });
         checkbox.checked = store.isLocked(key);
         checkbox.addEventListener('change', () => store.setLock(key, checkbox.checked));
-        locksSection.append(el('label', { className: 'engine-toggle' }, [checkbox, el('span', { text: t('session.lockLabel', { key }) })]));
+        locksSection.append(el('label', { className: 'engine-toggle' }, [checkbox, el('span', { text: label })]));
       }
 
       // --- Profile: export/import

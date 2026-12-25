@@ -13,6 +13,7 @@ import { el } from '../shared/dom';
 import { ToastHandle } from '../shared/toast';
 import { LoaderHandle } from '../shared/loader';
 import { ModalHandle } from '../shared/modal';
+import type { IconName } from '../shared/icons';
 import { t } from '../../app/copy';
 
 export type PanelLayer = 'user' | 'studio';
@@ -39,7 +40,8 @@ export interface PanelHandle {
 export interface PanelDefinition {
   id: string;
   title: string;
-  icon: string;
+  /** Shown in the Studio; '' for a panel of the user layer, which has no tab. */
+  icon: IconName | '';
   visibleIn: PanelLayer;
   /** Region in the studio layer: right drawer with tabs ('right') or left drawer ('left'). */
   region?: 'right' | 'left';

@@ -135,7 +135,7 @@ export function createInspectorPanel(): PanelDefinition {
   return {
     id: 'inspector',
     title: t('panel.title.inspector'),
-    icon: '🧪',
+    icon: 'face',
     visibleIn: 'studio',
     region: 'left',
     mount(ctx: PanelContext): PanelHandle {

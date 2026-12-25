@@ -1,7 +1,8 @@
 /**
  * Inline SVG icons for the user layer and shell chrome (Phase 15-04, UIX-10).
  *
- * 16x16 Lucide-style strokes (MIT licensed path data), `currentColor`, always `aria-hidden`
+ * 16x16 Lucide-style strokes (MIT licensed path data; the shapes of the Studio panels are drawn for this
+ * project), `currentColor`, always `aria-hidden`
  * because the adjacent text or `aria-label` carries the meaning. No icon dependency.
  */
 
@@ -60,6 +61,34 @@ const SHAPES = {
     ['path', { d: 'm6 6 12 12' }],
   ],
   dot: [['circle', { cx: '12', cy: '12', r: '5', fill: 'currentColor' }]],
+  sliders: [
+    ['path', { d: 'M4 6h16M4 12h16M4 18h16' }],
+    ['circle', { cx: '9', cy: '6', r: '2', fill: 'currentColor' }],
+    ['circle', { cx: '15', cy: '12', r: '2', fill: 'currentColor' }],
+    ['circle', { cx: '8', cy: '18', r: '2', fill: 'currentColor' }],
+  ],
+  chip: [
+    ['rect', { x: '6', y: '6', width: '12', height: '12', rx: '2' }],
+    ['path', { d: 'M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4' }],
+  ],
+  chart: [['path', { d: 'M3 21h18M6 17v-6M12 17V5M18 17v-9' }]],
+  image: [
+    ['rect', { x: '3', y: '4', width: '18', height: '16', rx: '2' }],
+    ['circle', { cx: '9', cy: '10', r: '2' }],
+    ['path', { d: 'M21 16l-5-5-9 9' }],
+  ],
+  columns: [
+    ['rect', { x: '3', y: '4', width: '18', height: '16', rx: '2' }],
+    ['path', { d: 'M12 4v16' }],
+  ],
+  mouth: [
+    ['path', { d: 'M2 12c3-4 6-6 8-6 1 0 1.5.7 2 .7s1-.7 2-.7c2 0 5 2 8 6-3 4-6 6-10 6s-7-2-10-6z' }],
+    ['path', { d: 'M2 12c4 1.5 16 1.5 20 0' }],
+  ],
+  face: [
+    ['circle', { cx: '12', cy: '12', r: '9' }],
+    ['path', { d: 'M9 9.5v.5M15 9.5v.5M8.5 14.5c2 2 5 2 7 0' }],
+  ],
 } satisfies Record<string, Shape[]>;
 
 export type IconName = keyof typeof SHAPES;

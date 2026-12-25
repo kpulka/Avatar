@@ -21,7 +21,7 @@ function makeDefinition(id: string, visibleIn: 'user' | 'studio', mountImpl: (ct
   return {
     id,
     title: `Panel ${id}`,
-    icon: '🧩',
+    icon: 'settings',
     visibleIn,
     mount: mountImpl,
   };

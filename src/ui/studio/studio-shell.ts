@@ -5,7 +5,7 @@
  */
 import { PanelContext, PanelRegistry } from './panel-registry';
 import { el, uid } from '../shared/dom';
-import { icon } from '../shared/icons';
+import { icon, IconName } from '../shared/icons';
 import { t } from '../../app/copy';
 
 export interface StudioShellOptions {
@@ -23,6 +23,8 @@ export interface StudioShell {
   destroy(): void;
 }
 
+const panelIcon = (name: IconName | '', size?: number): SVGSVGElement[] => (name ? [icon(name, size)] : []);
+
 export function createStudioShell(options: StudioShellOptions): StudioShell {
   const { registry, contextFactory, host } = options;
   const rightPanels = registry.list('studio').filter((panel) => (panel.region ?? 'right') === 'right');
@@ -38,14 +40,14 @@ export function createStudioShell(options: StudioShellOptions): StudioShell {
     },
     [icon('close')]
   );
-  const drawer = el('aside', { className: 'side-drawer right-drawer hidden' });
+  const drawer = el('section', { className: 'side-drawer right-drawer hidden', ariaLabel: t('studio.title') });
   const tablist = el('div', { className: 'studio-tabs', attrs: { role: 'tablist', 'aria-label': t('studio.tabsAria') } });
   // One shared tabpanel: WAI-ARIA Tabs allow a single panel element whose labelling follows the active tab.
   const body = el('div', { id: uid('studio-tabpanel'), className: 'drawer-body studio-tab-body', role: 'tabpanel' });
   const header = el('div', { className: 'drawer-header' }, [
     el('div', { className: 'drawer-title-group' }, [
-      el('span', { className: 'drawer-header-icon', text: '🛠️' }),
-      el('div', {}, [el('h3', { text: t('studio.title') }), el('p', { className: 'drawer-subtitle', text: t('studio.subtitle') })]),
+      el('span', { className: 'drawer-header-icon' }, [icon('settings', 20)]),
+      el('div', {}, [el('h2', { text: t('studio.title') }), el('p', { className: 'drawer-subtitle', text: t('studio.subtitle') })]),
     ]),
   ]);
   header.append(closeButton);
@@ -84,7 +86,7 @@ export function createStudioShell(options: StudioShellOptions): StudioShell {
         type: 'button',
         attrs: { role: 'tab', 'aria-selected': 'false', 'aria-controls': body.id, 'data-panel': panel.id, tabindex: '-1' },
       },
-      [el('span', { className: 'btn-icon', text: panel.icon }), el('span', { className: 'btn-label', text: panel.title })]
+      [el('span', { className: 'btn-icon' }, panelIcon(panel.icon)), el('span', { className: 'btn-label', text: panel.title })]
     );
     button.addEventListener('click', () => openTab(panel.id));
     tabButtons.set(panel.id, button);
@@ -128,8 +130,11 @@ export function createStudioShell(options: StudioShellOptions): StudioShell {
   const root = el('div', { className: 'studio-shell hidden' });
   const leftColumn = el('div', { className: 'studio-left-toggles' });
 
+  /** The two left drawers stand in the same place: at most one is open. */
+  let closeLeft: (() => void) | null = null;
+
   for (const panel of leftPanels) {
-    const drawerEl = el('aside', { className: 'side-drawer left-drawer hidden' });
+    const drawerEl = el('section', { className: 'side-drawer left-drawer hidden', ariaLabel: panel.title });
     const panelBody = el('div', { className: 'drawer-body' });
     const panelClose = el(
       'button',
@@ -142,8 +147,8 @@ export function createStudioShell(options: StudioShellOptions): StudioShell {
     );
     const panelHeader = el('div', { className: 'drawer-header' }, [
       el('div', { className: 'drawer-title-group' }, [
-        el('span', { className: 'drawer-header-icon', text: panel.icon }),
-        el('div', {}, [el('h3', { text: panel.title })]),
+        el('span', { className: 'drawer-header-icon' }, panelIcon(panel.icon, 20)),
+        el('div', {}, [el('h2', { text: panel.title })]),
       ]),
     ]);
     panelHeader.append(panelClose);
@@ -154,27 +159,41 @@ export function createStudioShell(options: StudioShellOptions): StudioShell {
       {
         className: 'dock-icon-btn studio-left-toggle',
         type: 'button',
-        ariaLabel: t('studio.leftOpenAria', { panel: panel.title }),
+        attrs: { 'aria-expanded': 'false' },
       },
-      [el('span', { className: 'btn-icon', text: panel.icon }), el('span', { className: 'icon-label', text: panel.title })]
+      [el('span', { className: 'btn-icon' }, panelIcon(panel.icon)), el('span', { className: 'icon-label', text: panel.title })]
     );
 
     let mounted = false;
 
+    const setOpen = (open: boolean): void => {
+      drawerEl.classList.toggle('hidden', !open);
+      toggleButton.classList.toggle('active', open);
+      toggleButton.setAttribute('aria-expanded', String(open));
+      root.classList.toggle('left-open', open); // the buttons move out of the way of the drawer
+    };
     const close = (): void => {
-      drawerEl.classList.add('hidden');
-      toggleButton.classList.remove('active');
+      setOpen(false);
+      closeLeft = null;
     };
 
     toggleButton.addEventListener('click', () => {
-      const hidden = drawerEl.classList.toggle('hidden');
-      toggleButton.classList.toggle('active', !hidden);
-      if (!hidden && !mounted) {
+      if (!drawerEl.classList.contains('hidden')) {
+        close();
+        return;
+      }
+      closeLeft?.();
+      setOpen(true);
+      closeLeft = close;
+      if (!mounted) {
         registry.mount(panel.id, contextFactory(panelBody));
         mounted = true;
       }
     });
-    panelClose.addEventListener('click', close);
+    panelClose.addEventListener('click', () => {
+      close();
+      toggleButton.focus();
+    });
 
     leftColumn.append(toggleButton);
     root.append(drawerEl);

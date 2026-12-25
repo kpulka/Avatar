@@ -42,6 +42,13 @@ describe('copy registry (English UI strings)', () => {
     expect(offenders).toEqual([]);
   });
 
+  it('has no emoji but the two warnings: icons are drawn, not typed', () => {
+    const offenders = Object.entries(COPY)
+      .filter(([, value]) => /\p{Extended_Pictographic}/u.test(value))
+      .map(([slot]) => slot);
+    expect(offenders).toEqual(['session.alignFallback', 'webgl.title']);
+  });
+
   it('keeps representative slots stable (snapshot of 5 slots)', () => {
     expect({
       status: t('status.thinking'),
@@ -151,7 +158,6 @@ const PHASE15_SLOTS = [
   'presentation.showAria',
   'loader.default',
   'loader.model',
-  'toast.agentChanged',
   'poc.start',
   'poc.interrupt1',
   'poc.interrupt2',
@@ -163,7 +169,6 @@ const PHASE15_SLOTS = [
   'studio.subtitle',
   'studio.tabsAria',
   'studio.closeAria',
-  'studio.leftOpenAria',
   'studio.leftCloseAria',
   'panel.errorTitle',
   'panel.retry',
@@ -176,7 +181,6 @@ const PHASE15_SLOTS = [
   'session.alignEl',
   'session.alignFallback',
   'session.locksTitle',
-  'session.lockLabel',
   'session.profileTitle',
   'session.exportProfile',
   'session.importProfile',
@@ -208,7 +212,6 @@ const PHASE15_SLOTS = [
   'animation.phonemesTitle',
   'animation.phrasePl',
   'animation.phraseEn',
-  'animation.demoA2f',
   'animation.geometryTitle',
   'animation.dynamicsTitle',
   'animation.save',

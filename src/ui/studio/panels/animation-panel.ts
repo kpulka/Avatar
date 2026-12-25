@@ -1,6 +1,6 @@
 /**
  * "Animation" panel (Phase 11, 11-04): lip-sync engine (A/B), animation source, presets
- * and calibration sliders, phoneme/phrase tests, A2F demo. 1:1 from the calibrator section of hud.ts.
+ * and calibration sliders, phoneme/phrase tests. 1:1 from the calibrator section of hud.ts.
  */
 import { PanelContext, PanelDefinition, PanelHandle } from '../panel-registry';
 import { el, uid } from '../../shared/dom';
@@ -79,7 +79,7 @@ export function createAnimationPanel(): PanelDefinition {
   return {
     id: 'animation',
     title: t('panel.title.animation'),
-    icon: '🎛️',
+    icon: 'sliders',
     visibleIn: 'studio',
     region: 'right',
     mount(ctx: PanelContext): PanelHandle {
@@ -166,15 +166,11 @@ export function createAnimationPanel(): PanelDefinition {
       phrasePl.addEventListener('click', () => services.samples.phrase('pl'));
       const phraseEn = el('button', { className: 'btn btn-small', type: 'button', text: t('animation.phraseEn') });
       phraseEn.addEventListener('click', () => services.samples.phrase('en'));
-      const demoA2f = el('button', { className: 'btn btn-small', type: 'button', text: t('animation.demoA2f') });
-      demoA2f.addEventListener('click', () => {
-        void services.samples.a2f();
-      });
       root.append(
         el('div', { className: 'drawer-section' }, [
           el('span', { className: 'section-title', text: t('animation.phonemesTitle') }),
           phonemeRow,
-          el('div', { className: 'sample-speech-buttons' }, [phrasePl, phraseEn, demoA2f]),
+          el('div', { className: 'sample-speech-buttons' }, [phrasePl, phraseEn]),
         ])
       );
 
