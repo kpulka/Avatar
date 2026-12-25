@@ -1,36 +1,28 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const FALLBACK = '<canvas id="avatar-canvas"></canvas><div id="webgl-fallback" class="overlay hidden"></div>';
-
-/** Loads `main.ts` as the page does. Returns the errors that reach the window. */
-async function openPage(): Promise<unknown[]> {
-  const errors: unknown[] = [];
-  const onError = (event: ErrorEvent): void => {
-    event.preventDefault();
-    errors.push(event.error);
-  };
+/** Loads `main.ts` as the page does. What it puts off waits for `vi.runAllTimers()`. */
+async function openPage(): Promise<void> {
   const listen = vi.spyOn(window, 'addEventListener');
   await import('../src/main');
   const start = listen.mock.calls.find(([type]) => type === 'DOMContentLoaded')?.[1] as EventListener;
-  window.addEventListener('error', onError);
-  window.dispatchEvent(new Event('DOMContentLoaded'));
-  window.removeEventListener('error', onError);
   window.removeEventListener('DOMContentLoaded', start);
-  return errors;
+  start(new Event('DOMContentLoaded'));
 }
 
 const isFallbackShown = (): boolean => document.querySelector('#webgl-fallback:not(.hidden) .error-card') !== null;
 
-describe('start without WebGL', () => {
+describe('start of the page', () => {
   beforeEach(() => {
     vi.resetModules();
-    document.body.innerHTML = FALLBACK;
+    vi.useFakeTimers();
+    document.body.innerHTML = '<canvas id="avatar-canvas"></canvas><div id="webgl-fallback" class="overlay hidden"></div>';
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
   });
   afterEach(() => {
     vi.doUnmock('../src/app/container');
+    vi.useRealTimers();
     vi.restoreAllMocks();
   });
 
@@ -40,21 +32,25 @@ describe('start without WebGL', () => {
       asked.push(this.id);
       return null;
     });
-    expect(await openPage()).toEqual([]);
+    await openPage();
     expect(isFallbackShown()).toBe(true);
     expect(new Set(asked)).toEqual(new Set(['avatar-canvas']));
+    expect(vi.getTimerCount()).toBe(0); // no application is built
   });
 
-  it('does not blame WebGL for another error at the start', async () => {
+  it('builds the renderer and the rest in two tasks, and does not blame WebGL for an error in the rest', async () => {
     const fault = new Error('a fault in the application');
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({} as never);
-    vi.doMock('../src/app/container', () => ({
-      WebGLUnavailableError: class extends Error {},
-      createApp: () => {
-        throw fault;
-      },
-    }));
-    expect(await openPage()).toEqual([fault]);
+    const AppRenderer = vi.fn(class {});
+    const createApp = vi.fn(() => {
+      throw fault;
+    });
+    vi.doMock('../src/app/container', () => ({ AppRenderer, createApp }));
+    await openPage();
+    expect(AppRenderer).toHaveBeenCalledTimes(1);
+    expect(createApp).not.toHaveBeenCalled();
+
+    expect(() => vi.runAllTimers()).toThrow(fault);
+    expect(createApp).toHaveBeenCalledWith(document.getElementById('avatar-canvas'), AppRenderer.mock.instances[0]);
     expect(isFallbackShown()).toBe(false);
   });
 });

@@ -69,7 +69,7 @@ What `tests/layering.test.ts` asserts, beyond the allow-table: only `src/feature
 
 `src/app/container.ts#createApp` is the single wiring point. It builds, in this order:
 
-1. renderer (without WebGL it throws `src/core/renderer.ts#WebGLUnavailableError`, and `src/main.ts` shows the fallback card), camera, scene, lights, environment and the avatar loader;
+1. renderer (`src/main.ts` builds it one task earlier, so that the start is not one long block; when that fails, it shows the fallback card for missing WebGL), camera, scene, lights, environment and the avatar loader;
 2. the audio engine and the embed bridge;
 3. the settings store and the UI mode;
 4. the event bus and the shared UI (toast, loader indicator, modal);

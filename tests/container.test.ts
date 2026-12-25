@@ -28,7 +28,6 @@ vi.mock('../src/app/events', async (importOriginal) => {
   return { ...actual, TypedEventBus: TrackedBus };
 });
 vi.mock('../src/core/renderer', () => ({
-  WebGLUnavailableError: class extends Error {},
   AppRenderer: class {
     instance = { render: vi.fn(), compileAsync: vi.fn(async () => undefined), toneMappingExposure: 1 };
     maxPixelRatio = 2;

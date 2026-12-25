@@ -1,5 +1,5 @@
 import { handleWebGLFailure } from './ui/webgl-fallback';
-import { createApp, WebGLUnavailableError } from './app/container';
+import { AppRenderer, createApp } from './app/container';
 
 /**
  * Application bootstrap (Phase 11): the whole composition lives in `src/app/container.ts`,
@@ -12,13 +12,16 @@ function initApp(): void {
     return;
   }
 
+  let renderer: AppRenderer;
   try {
-    createApp(canvas).start();
-  } catch (error) {
-    // Building the renderer is the check: a context made only to ask would cost another 0.2 to 0.3 s.
-    if (!(error instanceof WebGLUnavailableError)) throw error;
+    // This is also the check for WebGL: a context made only to ask would cost another 0.2 to 0.3 s.
+    renderer = new AppRenderer({ canvas });
+  } catch {
     handleWebGLFailure();
+    return;
   }
+  // The rest takes as long again. In a task of its own it does not add up to one long block.
+  setTimeout(() => createApp(canvas, renderer).start());
 }
 
 window.addEventListener('DOMContentLoaded', initApp);

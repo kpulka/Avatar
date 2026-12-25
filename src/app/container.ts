@@ -69,12 +69,12 @@ export interface AppHandle {
   dispose(): void;
 }
 
-export function createApp(canvas: HTMLCanvasElement): AppHandle {
+/** `main.ts` builds the renderer beforehand, in a task of its own: that alone takes up to half a second. */
+export function createApp(canvas: HTMLCanvasElement, renderer = new AppRenderer({ canvas })): AppHandle {
   canvas.setAttribute('role', 'img');
   canvas.setAttribute('aria-label', t('canvas.label'));
 
   // ---- Core 3D + lighting/environment (docs/5)
-  const renderer = new AppRenderer({ canvas });
   const camera = new AppCamera(canvas);
   const scene = new AppScene();
   const lighting = new StudioLighting();
@@ -451,6 +451,6 @@ export function createApp(canvas: HTMLCanvasElement): AppHandle {
 }
 
 /** For `main.ts`, which may not import from `core`. */
-export { WebGLUnavailableError } from '../core/renderer';
+export { AppRenderer };
 /** Re-export for components (11-06). */
 export type { AppEvents, AppServices } from './app-types';
