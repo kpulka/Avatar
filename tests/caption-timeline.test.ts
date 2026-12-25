@@ -38,6 +38,7 @@ function timeline() {
       epoch: 0,
       startTime,
       sampleRate: RATE,
+      owner: 'live',
       answer,
     });
     return startTime + soundSec;
@@ -147,6 +148,7 @@ describe('CaptionTimeline: an answer with letters', () => {
       epoch: 0,
       startTime: 0.05,
       sampleRate: RATE,
+      owner: 'demo',
     });
     t.runTo(seconds + 0.1);
     expect(t.heard()).toBe(script.text);
@@ -209,6 +211,34 @@ describe('CaptionTimeline: an answer without letters follows the text', () => {
     t.answer().text = 'The new one.';
     t.captions.update();
     expect(t.last()?.text).toBe('The new one.');
+  });
+
+  it('A-5: a text that is longer than its sound is complete when the sound ends, and goes 3 s later', () => {
+    const t = timeline();
+    const text = 'word '.repeat(18).trim(); // 5.9 s at the guessed speed
+    t.begin(text);
+    const end = t.hum(4);
+    t.runTo(end - 0.1);
+    expect(t.heard()?.length).toBeLessThan(text.length);
+    t.runTo(end + 0.02);
+    expect(t.heard()).toBe(text);
+    const count = t.lines.length;
+    t.runTo(end + 2.9);
+    expect(t.lines).toHaveLength(count);
+    t.runTo(end + 3.1);
+    expect(t.last()).toBeNull();
+  });
+
+  it('A-5: while the answer is open, a pause in the sound does not finish it; its end does', () => {
+    const t = timeline();
+    const text = 'word '.repeat(18).trim();
+    t.begin(text).isOver = false;
+    const end = t.hum(2);
+    t.runTo(end + 0.1);
+    expect(t.heard()?.length).toBeLessThan(text.length);
+    t.answer().isOver = true;
+    t.captions.update();
+    expect(t.heard()).toBe(text);
   });
 
   it('a sound that goes on longer than its text keeps the text', () => {

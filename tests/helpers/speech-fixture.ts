@@ -1,7 +1,7 @@
 import { vi } from 'vitest';
 import { TypedEventBus } from '../../src/app/events';
-import type { AppEvents } from '../../src/app/app-types';
-import { SpeechOutput, type SpeechOwner } from '../../src/features/speech-output';
+import type { AppEvents, SpeechOwner } from '../../src/app/app-types';
+import { SpeechOutput } from '../../src/features/speech-output';
 import type { AnimationMode, CharAlignment, FramesClip } from '../../src/types/avatar';
 
 export const RATE = 16000;

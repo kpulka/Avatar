@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { loadDemoScript, parseWavPcm16, type DemoScript } from '../src/audio/demo-clip';
 
 const ALIGNMENT = { chars: ['H', 'i'], char_start_times_ms: [0, 100], char_durations_ms: [100, 100] };
@@ -95,9 +95,9 @@ describe('parseWavPcm16: a file that is cut off or wrong', () => {
 describe('scripts/make-demo-clip.mjs', () => {
   const script = resolve('scripts/make-demo-clip.mjs');
   const fakeFetch = "data:text/javascript,globalThis.fetch=async()=>{console.log('SENT');return new Response('',{status:500})}";
-  const run = (args: string[]) =>
+  const run = (args: string[], cwd = tmpdir()) =>
     spawnSync(process.execPath, ['--import', fakeFetch, script, ...args], {
-      cwd: tmpdir(), // nothing may be written into the repository
+      cwd, // nothing may be written into the repository
       env: { ...process.env, ELEVENLABS_API_KEY: 'fake-test-key' },
       encoding: 'utf8',
     });
@@ -109,6 +109,37 @@ describe('scripts/make-demo-clip.mjs', () => {
       expect(stdout).not.toContain('SENT');
       expect(status).toBe(2);
       expect(stderr).toContain('Usage:');
+    },
+    60_000
+  );
+
+  /** Two frames of silence, 144 bytes each: MPEG 2, layer III, 48 kbit/s, 24 kHz. */
+  const mp3 = Buffer.alloc(288);
+  for (const at of [0, 144]) mp3.set([0xff, 0xf3, 0x64, 0xc4], at);
+
+  it.each([
+    ['sound that begins with -1', Buffer.from([0xff, 0xff, 0xff, 0xff, 0xfe, 0xff]), true],
+    ['sound that begins with 255', Buffer.from([0xff, 0x00, 0xff, 0x00]), true],
+    ['sound that begins like one MP3 frame', Buffer.concat([mp3.subarray(0, 4), Buffer.alloc(284)]), true],
+    ['an MP3 file', mp3, false],
+    ['an MP3 file with a tag', Buffer.from('ID3\x04\x00\x00'), false],
+    ['a WAV file', Buffer.from('RIFF\x00\x00\x00\x00'), false],
+    ['an Ogg file', Buffer.from('OggS\x00\x02'), false],
+  ])(
+    'A-10: %s',
+    (_name, pcm, isAccepted) => {
+      const dir = mkdtempSync(join(tmpdir(), 'demo-clip-'));
+      try {
+        writeFileSync(join(dir, 'sound.pcm'), pcm);
+        const timestamps = { characters: ['H'], character_start_times_seconds: [0], character_end_times_seconds: [0.1] };
+        writeFileSync(join(dir, 'result.json'), JSON.stringify({ timestamps }));
+        const { status, stderr } = run(['--result', 'result.json', '--pcm', 'sound.pcm'], dir);
+        expect(stderr).toBe(isAccepted ? '' : 'Ask fal.ai for output_format pcm_24000\n');
+        expect(status).toBe(isAccepted ? 0 : 1);
+        expect(existsSync(join(dir, 'public/demo/demo-hello.wav'))).toBe(isAccepted);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
     },
     60_000
   );

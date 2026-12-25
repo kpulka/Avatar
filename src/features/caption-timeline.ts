@@ -72,22 +72,31 @@ export class CaptionTimeline {
     if (!segment) return;
     const now = this.now();
     for (let next = this.segments[1]; next && now >= segment.soundEndsAt; next = this.segments[1]) {
-      // Its sound is over, so all of it was heard, also when a guessed speed is behind.
-      this.takeText(segment);
-      segment.begun = segment.text.length;
-      this.show(segment, now);
+      this.finish(segment, now);
       this.segments.shift();
       this.hide();
       segment = next;
     }
-    this.takeText(segment);
-    while (segment.begun < segment.text.length && (segment.begins[segment.begun] ?? 0) <= now) segment.begun++;
-    this.show(segment, now);
+    if (segment.answer.isOver && now >= segment.soundEndsAt) {
+      this.finish(segment, now);
+    } else {
+      this.takeText(segment);
+      while (segment.begun < segment.text.length && (segment.begins[segment.begun] ?? 0) <= now) segment.begun++;
+      this.show(segment, now);
+    }
     if (now > Math.max(segment.lettersEndAt, segment.soundEndsAt) + KEEP_SEC) this.forget();
   }
 
   public dispose(): void {
     for (const unsub of this.unsubs.splice(0)) unsub();
+  }
+
+  /** Nothing more is heard of it, so all of it was heard, also when a guessed speed is behind. */
+  private finish(segment: Segment, now: number): void {
+    this.takeText(segment);
+    segment.begun = segment.text.length;
+    segment.lettersEndAt = Math.min(segment.lettersEndAt, segment.soundEndsAt);
+    this.show(segment, now);
   }
 
   private addChunk({ alignment, startTime, bytes, sampleRate, answer }: AudioChunkEvent): void {

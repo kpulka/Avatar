@@ -27,6 +27,9 @@ export interface Answer {
   isOver: boolean;
 }
 
+/** Who speaks: the agent in a call, the recorded demo, a comparison, a sample of the Studio. */
+export type SpeechOwner = 'live' | 'demo' | 'compare' | 'studio';
+
 export interface AudioChunkEvent {
   /** Raw 16-bit LE mono PCM (a view on the buffer; consumers copy if they keep it). */
   bytes: Uint8Array;
@@ -36,7 +39,8 @@ export interface AudioChunkEvent {
   startTime: number;
   /** Actual sampleRate of the agent output (per session; NOT hardcoded). */
   sampleRate: number;
-  /** The answer it belongs to. Without one the chunk is a whole answer: the demo and the samples send only one. */
+  owner: SpeechOwner;
+  /** The answer it belongs to. Without one the chunk is a whole answer whose text nobody knows. */
   answer?: Answer;
 }
 
@@ -97,7 +101,8 @@ export interface AppEvents {
   'scene:preset': string;
   'compare:state': string;
   'compare:result': CompareResultEvent;
-  'compare:cancelled': void;
+  /** `user_interrupted`: the visitor has spoken. `replaced`: somebody else speaks now. Otherwise it was stopped. */
+  'compare:cancelled': CutReason;
 }
 
 export interface TelemetrySample {
@@ -135,7 +140,7 @@ export interface StudioSamplesService {
 export interface CompareService {
   run(options?: { blind?: boolean }): Promise<boolean>;
   /** Safe at any time: it ends only a running comparison. */
-  cancel(reason?: string): void;
+  cancel(reason?: CutReason): void;
   canCompare(): boolean;
   getState(): string;
 }

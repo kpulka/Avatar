@@ -167,7 +167,8 @@ describe('SpeechOutput', () => {
     playback.play(sound(100), RATE, null);
     playback.play(sound(100), RATE, { clip: CLIP });
     expect(seen).toHaveBeenCalledTimes(count);
-    if (count) expect(seen).toHaveBeenCalledWith({ bytes: sound(100), alignment: letters(), epoch: 0, startTime: 0, sampleRate: RATE });
+    if (count)
+      expect(seen).toHaveBeenCalledWith({ bytes: sound(100), alignment: letters(), epoch: 0, startTime: 0, sampleRate: RATE, owner });
   });
 });
 

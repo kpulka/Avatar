@@ -11,6 +11,9 @@ import { parseArgs } from 'node:util';
 
 const TEXT = "Hello! I'm a digital person, and I live in your browser. My lips follow every sound of my voice. In a real conversation, you can interrupt me at any time, and I will stop and listen.";
 const RATE = 24000;
+/** Bit rates of MP3 by their number in the frame header, for MPEG 1 and for MPEG 2 and 2.5. */
+const MP3_KBPS_V1 = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320];
+const MP3_KBPS_V2 = [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160];
 
 /** An error whose text may be shown. All others may contain details of the request. */
 class ClipError extends Error {}
@@ -80,7 +83,7 @@ async function fromFal(resultFile, pcmFile) {
   const pcm = await readFile(pcmFile).catch(() => {
     throw new ClipError(`Cannot read ${pcmFile}`);
   });
-  if (['ID3', 'RIFF'].some((start) => pcm.toString('latin1', 0, start.length) === start) || pcm[0] === 0xff) {
+  if (['ID3', 'RIFF', 'OggS'].some((start) => pcm.toString('latin1', 0, start.length) === start) || startsWithMp3(pcm)) {
     throw new ClipError('Ask fal.ai for output_format pcm_24000');
   }
   let result;
@@ -97,6 +100,26 @@ async function fromFal(resultFile, pcmFile) {
     character_end_times_seconds: join('character_end_times_seconds'),
   };
   return { text: alignment.characters.join(''), pcm, alignment };
+}
+
+/** Two frames in a row. One header alone proves nothing: quiet sound also begins with the bytes FF FF or FF 00. */
+function startsWithMp3(bytes) {
+  const length = mp3FrameLength(bytes, 0);
+  return length > 0 && mp3FrameLength(bytes, length) > 0;
+}
+
+/** Length of the MP3 frame (MPEG audio, layer III) whose header stands there, 0 when there is none. */
+function mp3FrameLength(bytes, offset) {
+  if (offset + 4 > bytes.length) return 0;
+  const header = bytes.readUInt32BE(offset);
+  const version = (header >>> 19) & 3; // 3: MPEG 1, 2: MPEG 2, 0: MPEG 2.5
+  const layer = (header >>> 17) & 3; // 1: layer III
+  if (header >>> 21 !== 0x7ff || version === 1 || layer !== 1) return 0;
+  const kbps = (version === 3 ? MP3_KBPS_V1 : MP3_KBPS_V2)[(header >>> 12) & 15];
+  const rate = [44100, 48000, 32000][(header >>> 10) & 3] / { 3: 1, 2: 2, 0: 4 }[version];
+  if (!kbps || !rate) return 0;
+  const padding = (header >>> 9) & 1;
+  return Math.floor(((version === 3 ? 144 : 72) * kbps * 1000) / rate) + padding;
 }
 
 /** Checks the times of the letters and gives them the form that the app reads. */

@@ -24,7 +24,7 @@ function fakeOutput(log: string[]) {
   const end = (claim: FakeClaim | undefined): void => {
     if (!claim?.active) return;
     claim.active = false;
-    claim.hooks.cancelled?.();
+    claim.hooks.cancelled?.('stopped');
   };
   const claim = (owner: string, hooks: PlaybackHooks = {}) => {
     end(claims.at(-1));

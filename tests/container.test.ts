@@ -162,6 +162,7 @@ vi.mock('../src/prod/telemetry', () => ({
   TelemetryManager: class {
     markUtteranceRequested = vi.fn();
     markFirstAudioChunk = vi.fn();
+    forgetUtterance = vi.fn();
     recordAlignmentChunk = vi.fn();
     recordBargeIn = vi.fn();
     recordA2fRequest = vi.fn();
@@ -547,6 +548,19 @@ describe('createApp (container smoke, jsdom)', () => {
     app.dispose();
     expect(audio.hardStop).toHaveBeenCalledTimes(1);
     expect(order('hardStop')).toBeLessThan(order('dispose'));
+  });
+
+  it('A-4: another avatar ends the speech of the one on the stage', () => {
+    const app = createApp(setupDom());
+    const { hardStop } = defined(created.audioEngines[0], 'the audio engine') as unknown as Record<string, ReturnType<typeof vi.fn>>;
+    app.services.scene.loadDemo();
+    app.services.scene.loadDemo();
+    expect(hardStop).not.toHaveBeenCalled(); // nothing was heard
+    app.services.samples.phrase('en');
+    app.services.scene.loadDemo();
+    expect(hardStop).toHaveBeenCalledTimes(1);
+    app.dispose();
+    expect(hardStop).toHaveBeenCalledTimes(1);
   });
 
   it('a subscription added without an Unsub would be caught: handlerCount sees it after dispose', () => {

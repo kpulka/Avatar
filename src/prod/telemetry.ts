@@ -33,6 +33,11 @@ export class TelemetryManager {
     this.utteranceStartTime = typeof performance !== 'undefined' ? performance.now() : Date.now();
   }
 
+  /** The question gets no answer, so its time is not measured. The last measured time stays. */
+  public forgetUtterance(): void {
+    this.utteranceStartTime = null;
+  }
+
   public markFirstAudioChunk(): number | null {
     if (this.utteranceStartTime !== null) {
       const now = typeof performance !== 'undefined' ? performance.now() : Date.now();

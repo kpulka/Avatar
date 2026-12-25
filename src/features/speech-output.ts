@@ -8,11 +8,9 @@ import type { AudioEngine } from '../audio/audio-engine';
 import { createAudibleClock } from '../audio/audible-clock';
 import type { FaceController } from '../lipsync/face-controller';
 import type { TypedEventBus } from '../app/events';
-import type { Answer, AppEvents, CutReason } from '../app/app-types';
+import type { Answer, AppEvents, CutReason, SpeechOwner } from '../app/app-types';
 import type { AnimationMode, CharAlignment, FramesClip } from '../types/avatar';
 import { watchSound, type SoundWatchHooks } from './sound-watch';
-
-export type SpeechOwner = 'live' | 'demo' | 'compare' | 'studio';
 
 /** What the mouth does with the sound: letters with times, or finished frames. */
 export type Mouth = { alignment: CharAlignment } | { clip: FramesClip };
@@ -21,7 +19,7 @@ export interface PlaybackHooks {
   /** Everything queued so far was heard. Fires again when more sound was queued afterwards. */
   drained?(): void;
   /** Another claim or `cancel()` ended this playback. Fires once. */
-  cancelled?(): void;
+  cancelled?(reason: CutReason): void;
 }
 
 export interface Playback {
@@ -113,7 +111,7 @@ export class SpeechOutput {
     this.deps.face()?.onInterruption();
     if (isCut) this.deps.events.emit('speech:interruption', reason);
     this.setSounding(ended.owner, false);
-    ended.hooks.cancelled?.();
+    ended.hooks.cancelled?.(reason);
   }
 
   private play(claim: Claim, pcm: Uint8Array, sampleRate: number, mouth: Mouth | null, answer?: Answer): number {
@@ -131,7 +129,7 @@ export class SpeechOutput {
     this.setSounding(claim.owner, true);
     this.waitUntilHeard(claim);
     if (mouth && 'alignment' in mouth && claim.owner !== 'compare') {
-      events.emit('audio:chunk', { bytes: pcm, alignment: mouth.alignment, epoch, startTime, sampleRate, answer });
+      events.emit('audio:chunk', { bytes: pcm, alignment: mouth.alignment, epoch, startTime, sampleRate, owner: claim.owner, answer });
     }
     return startTime;
   }

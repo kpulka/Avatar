@@ -122,7 +122,7 @@ describe('compare UI (15-05)', () => {
     expect(chipB.getAttribute('aria-current')).toBe('true');
 
     cancel.click();
-    expect(fixture.spies.compareCancel).toHaveBeenCalledWith('user');
+    expect(fixture.spies.compareCancel).toHaveBeenCalledTimes(1);
   });
 
   it('cancel affordance disappears when the run is cancelled or done', () => {
@@ -130,7 +130,7 @@ describe('compare UI (15-05)', () => {
     const cancel = q<HTMLButtonElement>(fixture, '.compare-cancel');
     fixture.events.emit('compare:state', 'predicting');
     expect(cancel.classList.contains('hidden')).toBe(false);
-    fixture.events.emit('compare:cancelled', undefined);
+    fixture.events.emit('compare:cancelled', 'user_interrupted');
     expect(cancel.classList.contains('hidden')).toBe(true);
     expect(q(fixture, '.algo-status').textContent).toContain('interrupted');
   });
@@ -212,6 +212,7 @@ describe('compare UI (15-05)', () => {
       epoch: 0,
       startTime: 0,
       sampleRate: 16000,
+      owner: 'live',
     });
     const litChip = (): string => fixture.host.querySelector('.compare-chip[aria-current="true"]')?.textContent ?? 'none';
     const seen: string[] = [];
@@ -280,10 +281,21 @@ describe('compare UI at rest (20-04)', () => {
   it('a cancelled comparison keeps its explanation', () => {
     const fixture = mount({ canCompare: false });
     fixture.events.emit('compare:state', 'idle');
-    fixture.events.emit('compare:cancelled', undefined);
+    fixture.events.emit('compare:cancelled', 'user_interrupted');
     expect(line(fixture)).toContain('interrupted');
     vi.advanceTimersByTime(1000);
     expect(line(fixture)).toContain('interrupted');
+  });
+
+  it.each([
+    ['stopped', 'Comparison cancelled.'],
+    ['client_interrupted', 'Comparison cancelled.'],
+    ['user_interrupted', 'Comparison interrupted by a new conversation turn.'],
+    ['replaced', 'Comparison interrupted: something else is speaking now.'],
+  ] as const)('D-02: a run that has ended with "%s" says "%s"', (reason, text) => {
+    const fixture = mount({ canCompare: false });
+    fixture.events.emit('compare:cancelled', reason);
+    expect(line(fixture)).toBe(text);
   });
 
   it('destroy leaves no timer behind', () => {

@@ -3,11 +3,11 @@
  * comparison tracks (fairness by construction: the LIVE track plays the same bytes that the A2F track
  * sends to `/predict`).
  *
- * Input contract: `audio:chunk` with `{ bytes, alignment, startTime, epoch, sampleRate }` (11-02).
+ * Input contract: `audio:chunk` with `{ bytes, alignment, startTime, epoch, sampleRate, answer }` (11-02).
  */
 import { CharAlignment } from '../types/avatar';
 import { TypedEventBus, Unsub } from '../app/events';
-import { AppEvents } from '../app/app-types';
+import type { Answer, AppEvents } from '../app/app-types';
 
 export interface TurnChunk {
   bytes: Uint8Array;
@@ -35,6 +35,8 @@ export class LastTurnBuffer {
   private text = '';
   private durationSec = 0;
   private epoch = 0;
+  /** The answer of the buffered chunks, when they name one. */
+  private answer: Answer | undefined;
   /** The turn is over. It stays until the next chunk begins a new one, so Compare also works during a call. */
   private complete = false;
   private readonly subscriptions: Unsub[] = [];
@@ -46,6 +48,8 @@ export class LastTurnBuffer {
     this.subscriptions.push(
       this.events.on('audio:chunk', (chunk) => {
         if (!chunk.bytes.length || chunk.sampleRate <= 0) return;
+        // The next answer can arrive while this one is still heard: nothing else changes then.
+        if (chunk.answer && chunk.answer !== this.answer) this.clear();
         // After a cut the sound has another epoch: this chunk belongs to somebody else.
         if (this.complete || chunk.epoch !== this.epoch) this.clear();
         // A turn has one rate. Another one means other audio (a sample phrase after an answer): the replay would get the wrong pitch.
@@ -62,6 +66,7 @@ export class LastTurnBuffer {
         });
         this.sampleRate = chunk.sampleRate;
         this.epoch = chunk.epoch;
+        this.answer = chunk.answer;
         this.durationSec += chunkSec;
       }),
       this.events.on('transcript:agent', (text) => {
@@ -91,7 +96,7 @@ export class LastTurnBuffer {
     return {
       chunks: this.chunks.map((chunk) => ({ ...chunk })),
       sampleRate: this.sampleRate,
-      text: this.text,
+      text: this.answer ? this.answer.text : this.text,
     };
   }
 
@@ -119,6 +124,7 @@ export class LastTurnBuffer {
   public clear(): void {
     this.chunks = [];
     this.durationSec = 0;
+    this.answer = undefined;
     this.complete = false;
   }
 

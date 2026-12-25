@@ -192,7 +192,7 @@ The agent can choose the expression of the avatar with the client tool `set_emot
 | :--- | :--- |
 | Argument | `emotion`: `neutral`, `happy`, `surprised` or `focused` |
 | Answer | `ok`; for anything else an error that lists the four values |
-| Effect | the expression stays while the agent speaks. The words of the answer do not change it until the visitor has spoken again or the call is over |
+| Effect | the expression belongs to the answer that is being received, or to the next one when the call comes between two answers. It begins with the first sound of that answer that is heard and stays. The words of the answer do not change it until the visitor has spoken again or the call is over |
 
 **The owner of the agent has to register it** in the ElevenLabs dashboard: a tool of the type "client" with this name, this argument and "wait for response", and one sentence in the prompt that says when to use it. Without that the agent never calls it, and the expression follows the words as before.
 
