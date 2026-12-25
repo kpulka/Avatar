@@ -6,7 +6,7 @@
  * they came: only when the recording has stopped can a key be seen that lies over the border of two chunks. There is no
  * file before that. The file stays in the memory of the page until the owner saves it.
  */
-import type { WireTap } from './raw-wss-client';
+import { kindOfReason, type WireTap } from './raw-wss-client';
 
 /** Stands in the file in place of an id, an address with parameters or a key. */
 export const REDACTED = 'REDACTED';
@@ -174,15 +174,6 @@ export class SessionRecorder {
   }
 }
 
-/** The words of the server can hold anything, so only their kind is kept. */
-function kindOfReason(reason: string): string {
-  if (reason === '') return 'none';
-  if (/quota|credit|limit|exceed/i.test(reason)) return 'limit';
-  if (/auth|allow|forbid|permission|denied/i.test(reason)) return 'refused';
-  if (/time|idle|inactiv/i.test(reason)) return 'timeout';
-  return 'other';
-}
-
 /** What may be kept of a value. An object lists its known fields. */
 type Rule = 'name' | 'text' | 'number' | 'flag' | 'id' | 'format' | 'sound' | 'letters' | 'times' | { readonly [field: string]: Rule };
 
@@ -223,8 +214,8 @@ class Cleaner {
   /** Ids of this call. They are removed from the texts too. */
   private readonly ids: string[] = [];
   private format = 'pcm_16000';
-  /** The kept arrays of letters, in the order in which they came, for each field that holds letters. */
-  private readonly letters = new Map<string, string[][]>();
+  /** The kept arrays of letters, in the order in which they came, with the field that held them. */
+  private readonly letters: Array<{ path: string; chunk: string[] }> = [];
   /** Where the kept texts stand. An id that comes later may be in them. */
   private readonly texts: Array<[holder: Record<string, unknown>, name: string]> = [];
 
@@ -246,26 +237,36 @@ class Cleaner {
 
   /**
    * Cleans what one message alone does not show, in place: letters over the borders of chunks, and ids that came later
-   * than the text. All chunks count as one text, because nobody can say for sure where an answer ends.
+   * than the text. All chunks count as one text, because nobody can say for sure where an answer ends. The letters of all
+   * fields are also read as one text, because an id can begin in one field and go on in another.
    */
   public finish(): void {
-    for (const chunks of this.letters.values()) {
-      const secrets = findSecrets(chunks.flat().join(''), this.ids);
-      let at = 0;
-      let next = 0;
-      for (const chunk of chunks) {
-        chunk.forEach((letter, i) => {
-          const from = at;
-          at += letter.length;
-          while ((secrets[next]?.[1] ?? Infinity) <= from) next++;
-          // The number of the letters stays, because each has its time.
-          if (at > (secrets[next]?.[0] ?? Infinity)) chunk[i] = '*'.repeat(letter.length);
-        });
-      }
-    }
+    const all = this.letters.map(({ chunk }) => chunk);
+    const paths = new Set(this.letters.map(({ path }) => path));
+    const ofEachField = [...paths].map((path) => this.letters.filter((entry) => entry.path === path).map(({ chunk }) => chunk));
+    // First everything is found, then it is masked: a mask would hide the rest of a secret from the next reading.
+    const found = [all, ...ofEachField].flatMap((chunks) => this.secretLetters(chunks));
+    for (const [chunk, i] of found) chunk[i] = '*'.repeat(chunk[i]?.length ?? 0); // their number stays: each has its time
     for (const [holder, name] of this.texts) {
       for (const id of this.ids) holder[name] = String(holder[name]).replace(patternOf(id), REDACTED);
     }
+  }
+
+  /** The places of the letters that belong to a secret when these chunks are read as one text. */
+  private secretLetters(chunks: string[][]): Array<[chunk: string[], index: number]> {
+    const secrets = findSecrets(chunks.flat().join(''), this.ids);
+    const places: Array<[string[], number]> = [];
+    let at = 0;
+    let next = 0;
+    for (const chunk of chunks) {
+      chunk.forEach((letter, i) => {
+        const from = at;
+        at += letter.length;
+        while ((secrets[next]?.[1] ?? Infinity) <= from) next++;
+        if (at > (secrets[next]?.[0] ?? Infinity)) places.push([chunk, i]);
+      });
+    }
+    return places;
   }
 
   /** `path`: the names of the fields that lead to the value. */
@@ -309,9 +310,8 @@ class Cleaner {
     }
   }
 
-  /** A short id could be a usual word, and then the texts would lose it. */
   private learn(id: string): void {
-    if (id.length >= 8) this.ids.push(id);
+    if (id !== '' && !this.ids.includes(id)) this.ids.push(id);
   }
 
   private name(name: string): string {
@@ -330,9 +330,7 @@ class Cleaner {
 
   /** Letters are cleaned in `finish()`. */
   private hold(letters: string[], path: string): string[] {
-    const chunks = this.letters.get(path);
-    if (chunks) chunks.push(letters);
-    else this.letters.set(path, [letters]);
+    this.letters.push({ path, chunk: letters });
     return letters;
   }
 
@@ -352,13 +350,16 @@ function leftOut(value: unknown): LeftOut {
 }
 
 /** A value in quotes, also when the whole text is JSON inside of JSON. A quote that is never closed ends after 200 letters. */
-const QUOTED = ['"', "'", '`'].map((q) => `${q}(?:\\\\[^]|[^${q}\\\\]){0,200}${q}?|\\\\+${q}[^]{0,200}?(?:\\\\+${q}|$)`).join('|');
-/** `password: x`, `{"apiKey":"x"}`, `<token>x`, `Authorization: Bearer x`. Everything up to the next space goes. */
+const QUOTED = ['"', "'", '`'].map((q) => `${q}(?:\\\\[^]|[^${q}\\\\]){0,200}(?:${q}|\\S*)|\\\\+${q}[^]{0,200}?(?:\\\\+${q}|$)`).join('|');
+/**
+ * `password: x`, `{"apiKey":"x"}`, `<token>x`, `Authorization: Bearer x`. A value in quotes ends at its quote, any other at
+ * the next space. The value stands in a group that takes no letters away, so a name inside of it is found too.
+ */
 const NAMED_SECRET = new RegExp(
   '(?<![a-z0-9])(?:(?:api|access|refresh|auth|session|client|private|secret|signing|webhook|user|admin|db)[ _-]?)*' +
     '(?:passwords?|passwd|passcode|passphrase|pwd|secret|signature|credentials?|authorization|token|key)' +
     '["\'`*_\\])\\\\]*(?:\\s*[:=]+>?|>)[\\s*_]*(?:(?:bearer|basic)\\s+)?' +
-    `(?:${QUOTED})?\\S*`,
+    `(?=(${QUOTED}|\\S*))`,
   'gi'
 );
 /** "The password is x", when x is no usual word. */
@@ -375,9 +376,10 @@ function isKey(word: string): boolean {
   return /\d/.test(word) || /[a-z]{32}/i.test(word) || (word.length >= 32 && /[a-z]/.test(word) && /[A-Z]/.test(word));
 }
 
-/** The id, also when somebody writes it in other letters. */
+/** The id, also when somebody writes it in other letters. A short one could be a part of a usual word, so it must stand alone. */
 function patternOf(id: string): RegExp {
-  return new RegExp(id.replace(/[^\w\s]/g, '\\$&'), 'gi');
+  const pattern = id.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&');
+  return new RegExp(id.length < 8 ? `(?<![\\p{L}\\p{N}_])${pattern}(?![\\p{L}\\p{N}_])` : pattern, 'giu');
 }
 
 /** An address with parameters, with a password or with an anchor. A signature can stand in each of them. */
@@ -391,7 +393,10 @@ function isPrivateAddress(word: string): boolean {
 function findSecrets(text: string, ids: readonly string[]): Array<[number, number]> {
   const found: Array<[number, number]> = [];
   const collect = (pattern: RegExp, isSecret: (match: string) => boolean = () => true): void => {
-    for (const match of text.matchAll(pattern)) if (isSecret(match[0])) found.push([match.index, match.index + match[0].length]);
+    for (const match of text.matchAll(pattern)) {
+      const [whole, value = ''] = match;
+      if (isSecret(whole)) found.push([match.index, match.index + whole.length + value.length]);
+    }
   };
   for (const id of ids) collect(patternOf(id));
   for (const pattern of [NAMED_SECRET, SPOKEN_SECRET, SHORT_KEY, KNOWN_KEY, PRIVATE_KEY]) collect(pattern);

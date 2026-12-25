@@ -47,6 +47,15 @@ export interface WireTap {
   ended(by: EndReason | 'page'): void;
 }
 
+/** The words of the server can hold anything, also an id, so only their kind is printed and recorded. */
+export function kindOfReason(reason: string): string {
+  if (reason === '') return 'none';
+  if (/quota|credit|limit|exceed/i.test(reason)) return 'limit';
+  if (/auth|allow|forbid|permission|denied/i.test(reason)) return 'refused';
+  if (/time|idle|inactiv/i.test(reason)) return 'timeout';
+  return 'other';
+}
+
 export class RawWssClient {
   private ws: WebSocket | null = null;
   private agentId: string;
@@ -56,7 +65,8 @@ export class RawWssClient {
   private intentionalClose = false;
   private reconnectAttempts = 0;
   private reconnectTimer: number | null = null;
-  private lastSocketError: string | null = null;
+  /** The present attempt has failed. The words of the browser are not kept: they can name the address with the id. */
+  private hasSocketError = false;
   /** When the present connection received its metadata, or null before that. */
   private liveSinceMs: number | null = null;
 
@@ -79,7 +89,7 @@ export class RawWssClient {
 
     this.intentionalClose = false;
     this.reconnectAttempts = 0;
-    this.lastSocketError = null;
+    this.hasSocketError = false;
     this.clearReconnectTimer();
     // Without this a socket of the call before would stay open unseen.
     const old = this.ws;
@@ -98,8 +108,8 @@ export class RawWssClient {
       const socket = new WebSocket(`${DEFAULT_AGENT_CONFIG.wssBaseUrl}?agent_id=${encodeURIComponent(this.agentId)}`);
       this.ws = socket;
       this.bindSocketEvents(socket);
-    } catch (err) {
-      this.handleSocketFailure(err as Error);
+    } catch {
+      this.handleSocketFailure();
     }
   }
 
@@ -117,8 +127,8 @@ export class RawWssClient {
       let msg: ServerToClientMsg;
       try {
         msg = JSON.parse(event.data as string) as ServerToClientMsg;
-      } catch (err) {
-        console.warn('[RawWssClient] Message parsing error:', err);
+      } catch {
+        console.warn('[RawWssClient] A message is no JSON.'); // the error would quote it
         return;
       }
       try {
@@ -128,12 +138,11 @@ export class RawWssClient {
       }
     };
 
-    socket.onerror = (e) => {
+    socket.onerror = () => {
       if (this.ws !== socket) return;
       this.tap?.failed();
-      this.lastSocketError =
-        typeof ErrorEvent !== 'undefined' && e instanceof ErrorEvent && e.message ? e.message.slice(0, 200) : 'WebSocket connection error';
-      console.warn('[RawWssClient] WebSocket error event:', e);
+      this.hasSocketError = true;
+      console.warn('[RawWssClient] WebSocket connection error');
     };
 
     socket.onclose = (event: CloseEvent) => {
@@ -154,8 +163,8 @@ export class RawWssClient {
       }
       const fatal = event.code === 1008 || (event.code >= 4000 && event.code < 5000);
       if (fatal) {
-        const context = this.lastSocketError ? ` ${this.lastSocketError}.` : '';
-        this.fail('rejected', `The voice agent rejected the connection (${event.reason || `code ${event.code}`}).${context}`);
+        const context = this.hasSocketError ? ' WebSocket connection error.' : '';
+        this.fail('rejected', `The voice agent rejected the connection (code ${event.code}, ${kindOfReason(event.reason)}).${context}`);
         return;
       }
       // The metadata alone gives nothing back: a server that greets and drops would be called forever.
@@ -241,7 +250,7 @@ export class RawWssClient {
       case 'conversation_initiation_metadata': {
         // The message itself means that a conversation has begun, also without its details.
         this.liveSinceMs = performance.now();
-        this.lastSocketError = null;
+        this.hasSocketError = false;
         const meta = msg.conversation_initiation_metadata_event;
         const id: unknown = meta?.conversation_id;
         this.callbacks.onMetadata?.({
@@ -275,7 +284,7 @@ export class RawWssClient {
     if (this.state !== 'disconnected') this.tap?.ended('page');
     this.intentionalClose = true;
     this.reconnectAttempts = 0;
-    this.lastSocketError = null;
+    this.hasSocketError = false;
     this.clearReconnectTimer();
     const socket = this.ws;
     this.ws = null;
@@ -285,7 +294,7 @@ export class RawWssClient {
 
   private scheduleReconnect(): void {
     if (this.reconnectAttempts >= MAX_RECONNECT_ATTEMPTS) {
-      const context = this.lastSocketError ? ` (${this.lastSocketError})` : '';
+      const context = this.hasSocketError ? ' (WebSocket connection error)' : '';
       this.fail('unreachable', `Could not reach the voice agent after ${MAX_RECONNECT_ATTEMPTS} attempts${context}.`);
       return;
     }
@@ -303,10 +312,10 @@ export class RawWssClient {
     this.setState('reconnecting');
   }
 
-  private handleSocketFailure(err: Error): void {
+  private handleSocketFailure(): void {
     this.tap?.failed();
-    this.lastSocketError = err.message.slice(0, 200);
-    console.error('[RawWssClient] Socket connection error:', err);
+    this.hasSocketError = true;
+    console.error('[RawWssClient] The browser could not open the socket.');
     if (!this.intentionalClose) {
       this.scheduleReconnect();
     } else {
