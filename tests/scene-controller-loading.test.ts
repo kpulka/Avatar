@@ -54,7 +54,7 @@ function createController(load: MetaPersonLoader['load'], compileAsync: Compile 
     gaze,
     onReplace,
     loader: { load },
-    renderer: { instance: { capabilities: { getMaxAnisotropy: () => 1 }, compileAsync }, render: vi.fn() },
+    renderer: { instance: { capabilities: { getMaxAnisotropy: () => 1 } }, compile: compileAsync, render: vi.fn() },
     camera,
   } as unknown as SceneControllerDeps);
   return {

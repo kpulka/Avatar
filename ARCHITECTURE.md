@@ -94,7 +94,7 @@ It returns an `src/app/container.ts#AppHandle` with the services, the store and 
 | Panels | `shell.destroy()` unmounts every panel, also those of the user layer, and removes the studio element |
 | Controllers | compare, last-turn buffer, scene presets, animation, telemetry |
 | Shared UI | toast, loader indicator, modal |
-| Rendering | the scene controller (a load that ends from now on is thrown away), the environment map, then the renderer. |
+| Rendering | the scene controller (a load that ends from now on is thrown away), the environment map, then the renderer. While shaders still compile, the renderer goes after them (`src/core/renderer.ts#AppRenderer.dispose`) |
 
 **The lifecycle rule.** Every subscription created anywhere in `app/` must be collected and released in `dispose()`; controllers keep their own `Unsub[]` and release it in their `dispose()`, and panels release theirs in their handle's `destroy()`. The rule is a test, not a habit: `tests/container.test.ts` records `bus.handlerCount()` after `start()` (it must be above zero, so the check cannot pass on an empty bus), calls `dispose()`, and asserts the bus is empty and that the session, renderer and audio context were each released exactly once, including on a second `dispose()`. `src/app/events.ts#TypedEventBus.handlerCount` exists for that test and is marked test and debug only.
 

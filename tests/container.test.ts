@@ -29,7 +29,8 @@ vi.mock('../src/app/events', async (importOriginal) => {
 });
 vi.mock('../src/core/renderer', () => ({
   AppRenderer: class {
-    instance = { render: vi.fn(), compileAsync: vi.fn(async () => undefined), toneMappingExposure: 1 };
+    instance = { render: vi.fn(), toneMappingExposure: 1 };
+    compile = vi.fn(async () => undefined);
     maxPixelRatio = 2;
     render = vi.fn();
     setPixelRatio = vi.fn();

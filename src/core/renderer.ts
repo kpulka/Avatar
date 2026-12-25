@@ -8,6 +8,9 @@ export class AppRenderer {
   public readonly instance: THREE.WebGLRenderer;
   /** Upper bound for the pixel ratio (initial value); AdaptiveResolution never exceeds it. */
   public readonly maxPixelRatio: number;
+  /** Compilations that still run. */
+  private readonly compiling = new Set<Promise<unknown>>();
+  private isDisposed = false;
 
   constructor(options: RendererOptions) {
     this.instance = new THREE.WebGLRenderer({
@@ -45,6 +48,17 @@ export class AppRenderer {
     this.instance.render(scene, camera);
   }
 
+  /** Compiles the shaders of `root` as they will be in `scene`, without a block of the page. */
+  public async compile(root: THREE.Object3D, camera: THREE.Camera, scene: THREE.Scene): Promise<void> {
+    const compilation = this.instance.compileAsync(root, camera, scene);
+    this.compiling.add(compilation);
+    try {
+      await compilation;
+    } finally {
+      this.compiling.delete(compilation);
+    }
+  }
+
   public getDomElement(): HTMLCanvasElement {
     return this.instance.domElement;
   }
@@ -53,7 +67,14 @@ export class AppRenderer {
     return this.instance.getContext();
   }
 
+  /**
+   * While shaders compile, three.js asks for each program again and again, and it would ask a renderer that has forgotten
+   * them. So the renderer goes after them, and one task later: whoever waits for them can release the avatar first.
+   */
   public dispose(): void {
-    this.instance.dispose();
+    if (this.isDisposed) return;
+    this.isDisposed = true;
+    if (this.compiling.size === 0) this.instance.dispose();
+    else void Promise.allSettled(this.compiling).then(() => setTimeout(() => this.instance.dispose()));
   }
 }
