@@ -10,7 +10,7 @@ import { createConversationDock } from '../src/ui/user/conversation-dock';
 import { createCaptions } from '../src/ui/user/captions';
 import { createSessionPanel } from '../src/ui/studio/panels/session-panel';
 import { createVisemesPanel } from '../src/ui/studio/panels/visemes-panel';
-import { createUiFixture, session } from './helpers/ui-fixtures';
+import { avatarLoaded, createUiFixture, session } from './helpers/ui-fixtures';
 import { defined } from './helpers/defined';
 
 /** A controller with a scripted provider and microphone, and what it says on the bus. */
@@ -160,6 +160,7 @@ describe('conversation feedback hygiene and recovery (15-05)', () => {
     function dock(options: Parameters<typeof createUiFixture>[0] = {}) {
       const fixture = createUiFixture(options);
       createConversationDock().mount(fixture.ctx);
+      fixture.events.emit('avatar:loaded', avatarLoaded());
       const root = fixture.host.querySelector('.user-dock') as HTMLElement;
       const button = (name: string): HTMLButtonElement => root.querySelector(`.btn-${name}`) as HTMLButtonElement;
       const label = (name: string): string => button(name).querySelector('.btn-label')?.textContent ?? '';
@@ -228,6 +229,16 @@ describe('conversation feedback hygiene and recovery (15-05)', () => {
       expect(shown()).toEqual(['Stop demo']);
       events.emit('demo:state', 'off');
       expect(shown()).toEqual(['Play demo*']);
+    });
+
+    it('nobody can start anything before the avatar is there', () => {
+      const fixture = createUiFixture();
+      createConversationDock().mount(fixture.ctx);
+      fixture.events.emit('demo:state', 'off');
+      const buttons = ['.btn-demo', '.btn-call'].map((name) => fixture.host.querySelector(name) as HTMLButtonElement);
+      expect(buttons.map((button) => button.disabled)).toEqual([true, true]);
+      fixture.events.emit('avatar:loaded', avatarLoaded());
+      expect(buttons.map((button) => button.disabled)).toEqual([false, false]);
     });
 
     it('is one named group', () => {

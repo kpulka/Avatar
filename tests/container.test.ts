@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defined } from './helpers/defined';
 
 // Instances the container creates, captured so the lifecycle regression can inspect them (14-03).
@@ -281,10 +281,112 @@ describe('createApp (container smoke, jsdom)', () => {
 
     dialog.remove();
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-    expect(document.body.classList.contains('presentation-mode')).toBe(true);
+    expect(document.body.classList.contains('presentation-mode')).toBe(false); // Esc only leaves the mode
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'h' }));
+    expect(document.body.classList.contains('presentation-mode')).toBe(true);
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(document.body.classList.contains('presentation-mode')).toBe(false);
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'H' }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'H' }));
     expect(document.body.classList.contains('presentation-mode')).toBe(false);
     app.dispose();
+  });
+
+  describe('focus in presentation mode', () => {
+    const press = (key: string): boolean => window.dispatchEvent(new KeyboardEvent('keydown', { key }));
+    const find = (selector: string): HTMLElement => defined(document.querySelector<HTMLElement>(selector) ?? undefined, selector);
+
+    beforeEach(() => {
+      // jsdom has no layout. As in the style sheet: the mode hides the dock and the gear, not the banner.
+      HTMLElement.prototype.checkVisibility = function (this: HTMLElement): boolean {
+        return !(document.body.classList.contains('presentation-mode') && this.closest('.user-dock, .user-settings-btn'));
+      };
+    });
+    afterEach(() => {
+      delete (HTMLElement.prototype as Partial<HTMLElement>).checkVisibility;
+    });
+
+    it('goes to "Show controls" and comes back', () => {
+      const app = createApp(setupDom());
+      find('.user-settings-btn').focus();
+      press('h');
+      expect(document.activeElement).toBe(find('.btn-exit-presentation'));
+      find('.btn-exit-presentation').click();
+      expect(document.activeElement).toBe(find('.user-settings-btn'));
+      app.dispose();
+    });
+
+    it('goes to the dock when its control is hidden by then', async () => {
+      const app = createApp(setupDom());
+      app.start();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      const bus = created.buses[0] as unknown as { emit(type: string, payload: unknown): void };
+      bus.emit('voice:session', { phase: 'live', turn: 'user', muted: false });
+      find('.btn-mute').focus();
+      press('h');
+      bus.emit('voice:session', { phase: 'off', turn: 'user', muted: false });
+      press('Escape');
+      expect(document.activeElement).toBe(find('.user-dock'));
+      app.dispose();
+    });
+
+    it('stays where it is on a control that the mode does not hide, and nowhere when there was none', () => {
+      const app = createApp(setupDom());
+      press('h');
+      expect(document.activeElement).toBe(document.body);
+      press('h');
+      expect(document.activeElement).toBe(document.body);
+      (created.buses[0] as unknown as { emit(type: string, payload: unknown): void }).emit('voice:error', 'unreachable');
+      find('.conn-error button').focus();
+      press('h');
+      expect(document.activeElement).toBe(find('.conn-error button'));
+      press('Escape');
+      expect(document.activeElement).toBe(find('.conn-error button'));
+      app.dispose();
+    });
+  });
+
+  it('the page is honest while it loads, fails, and loads again: no button works before the avatar is there (22-03)', async () => {
+    const flags = globalThis as { __failAvatarLoad?: boolean };
+    flags.__failAvatarLoad = true;
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      const canvas = setupDom();
+      const app = createApp(canvas);
+      app.store.setStudio('agentId', 'agent_test');
+      const bus = created.buses[0] as unknown as { emit(type: string, payload: unknown): void };
+      const loader = document.querySelector('.loader-overlay') as HTMLElement;
+      const isDisabled = (): boolean[] =>
+        ['.btn-demo', '.btn-call'].map((name) => (document.querySelector(name) as HTMLButtonElement).disabled);
+      const isReady = (): boolean => document.body.classList.contains('avatar-ready');
+      expect([canvas.getAttribute('role'), canvas.getAttribute('aria-label')]).toEqual(['img', 'Animated 3D avatar']);
+
+      app.start();
+      bus.emit('demo:state', 'off'); // the clip is known before the avatar
+      bus.emit('avatar:progress', { fraction: 0.5 });
+      expect(loader.textContent).toContain('Loading the avatar… 50%');
+      bus.emit('avatar:progress', { fraction: 1 });
+      expect(loader.querySelector('.loader-text')?.textContent).toBe('Almost ready…');
+      expect([isDisabled(), isReady()]).toEqual([[true, true], false]);
+
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(document.body.classList.contains('avatar-missing')).toBe(true);
+      expect([isDisabled(), isReady()]).toEqual([[true, true], false]);
+
+      delete flags.__failAvatarLoad;
+      (loader.querySelector('.loader-retry') as HTMLButtonElement).click();
+      expect([isDisabled(), isReady()]).toEqual([[true, true], false]);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect([isDisabled(), isReady()]).toEqual([[false, false], true]);
+      expect(document.body.classList.contains('avatar-missing')).toBe(false);
+      const hero = document.querySelector('.user-hero') as HTMLElement;
+      expect(hero.classList.contains('sr-only')).toBe(false);
+      expect(hero.querySelector('h1')?.textContent).toBeTruthy();
+      app.dispose();
+      expect(isReady()).toBe(false);
+    } finally {
+      delete flags.__failAvatarLoad;
+    }
   });
 
   it('missing avatar: the loader says so, the dock is gone and "Try again" loads the real avatar, no dead end (15-05, S1)', async () => {

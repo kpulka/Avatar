@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConversationController } from '../src/features/conversation-controller';
 import { createConversationDock } from '../src/ui/user/conversation-dock';
 import { speechFixture } from './helpers/speech-fixture';
-import { createUiFixture } from './helpers/ui-fixtures';
+import { avatarLoaded, createUiFixture } from './helpers/ui-fixtures';
 
 const file = (name: string): Response => new Response(new Uint8Array(readFileSync(`public/demo/${name}`)));
 
@@ -36,6 +36,7 @@ async function page() {
   });
   ui.ctx.services.conversation = controller;
   createConversationDock().mount(ui.ctx);
+  ui.events.emit('avatar:loaded', avatarLoaded());
   const states: string[] = [];
   ui.events.on('demo:state', (state) => states.push(state));
   await controller.prepareDemo();

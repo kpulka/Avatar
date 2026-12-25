@@ -114,18 +114,18 @@ The event surface is small and closed: the keys of `src/app/app-types.ts#AppEven
 <!-- event-catalog:start -->
 | Event | Payload | Producers | Consumers |
 |---|---|---|---|
-| `voice:session` | `SessionState` (`types/voice.ts`) | `conversation-controller.ts` | `animation-controller.ts`, `last-turn-buffer.ts`, `connection-banner.ts`, `conversation-dock.ts`, `state-chip.ts`, `status-pill.ts` |
+| `voice:session` | `SessionState` (`types/voice.ts`) | `conversation-controller.ts` | `animation-controller.ts`, `last-turn-buffer.ts`, `connection-banner.ts`, `conversation-dock.ts`, `state-chip.ts`, `status-pill.ts`, `welcome.ts` |
 | `voice:state` | `VoiceState` (`app-types.ts`) | `conversation-controller.ts` | `last-turn-buffer.ts` |
 | `voice:error` | `VoiceErrorCode` (`types/voice.ts`) | `conversation-controller.ts` | `connection-banner.ts`, `state-chip.ts` |
 | `mic:level` | `number`, 0 to 1 | `conversation-controller.ts` | `state-chip.ts` |
-| `demo:state` | `'off'`, `'loading'` or `'playing'` | `demo-player.ts` | `last-turn-buffer.ts`, `conversation-dock.ts`, `state-chip.ts` |
+| `demo:state` | `'off'`, `'loading'` or `'playing'` | `demo-player.ts` | `last-turn-buffer.ts`, `conversation-dock.ts`, `state-chip.ts`, `welcome.ts` |
 | `transcript:user` | `string` | `conversation-controller.ts`, `studio-samples.ts` | `animation-controller.ts`, `compare-controller.ts`, `last-turn-buffer.ts`, `telemetry-controller.ts`, `captions.ts` |
 | `transcript:agent` | `string` | `conversation-controller.ts`, `demo-player.ts`, `studio-samples.ts` | `animation-controller.ts`, `last-turn-buffer.ts`, `captions.ts` |
 | `audio:chunk` | `AudioChunkEvent` (`app-types.ts`) | `speech-output.ts` | `last-turn-buffer.ts`, `telemetry-controller.ts`, `status-pill.ts` |
 | `speech:interruption` | `CutReason` (`app-types.ts`) | `speech-output.ts` | `telemetry-controller.ts`, `captions.ts` |
 | `a2f:stats` | `A2fStatsEvent` (`app-types.ts`) | `studio-samples.ts` | `telemetry-controller.ts`, `a2f-panel.ts` |
 | `toast` | `{ message, type }` | `animation-controller.ts`, `compare-controller.ts`, `demo-player.ts`, `studio-samples.ts` | `container.ts` |
-| `avatar:loaded` | `AvatarLoadedEvent` (`app-types.ts`) | `scene-controller.ts` | `container.ts`, `animation-controller.ts`, `scene-panel.ts` |
+| `avatar:loaded` | `AvatarLoadedEvent` (`app-types.ts`) | `scene-controller.ts` | `container.ts`, `animation-controller.ts`, `scene-panel.ts`, `conversation-dock.ts`, `welcome.ts` |
 | `avatar:progress` | `{ fraction }` | `scene-controller.ts` | `container.ts` |
 | `avatar:error` | `{ message }` | `scene-controller.ts` | `container.ts` |
 | `animation:source` | `AnimationMode` (`types/avatar.ts`) | `animation-controller.ts` | `animation-panel.ts`, `compare-panel.ts` |
