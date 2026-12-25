@@ -207,7 +207,7 @@ What falls short: a language for the phoneme path also extends `src/lipsync/g2p/
 **An agent tool** (something the agent can do in the page).
 1. Add a function that returns a `src/types/voice.ts#ClientTool` to `src/features/client-tools.ts`, like `src/features/client-tools.ts#setEmotionTool`. `run` checks its arguments and returns the answer for the agent, or throws with a reason for the agent.
 2. Add it to the list `tools` in `src/app/container.ts#createApp`.
-3. The owner registers a client tool with the same name and arguments in the ElevenLabs dashboard; without that the agent never calls it.
+3. Describe it in `agent_configs/` like `set_emotion.tool.json`; `tests/agent-as-code.test.ts` compares the file with the code. The owner registers it at the agent (`agent_configs/README.md`); without that the agent never calls it.
 
 ## 7. Quality gates
 

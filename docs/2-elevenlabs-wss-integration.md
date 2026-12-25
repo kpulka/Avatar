@@ -24,7 +24,7 @@ In the ElevenLabs dashboard (Agents section) we configure:
 * **LLM model** (built-in models or a custom LLM endpoint),
 * **Advanced → client_events**: enable the events used by the client (including `agent_response_metadata` if we want emotions — [docs/6](6-opensource-analysis-and-future.md)). `agent_response_complete` is optional: with it the client knows the end of an answer also when the agent sends no `is_final` ([below](#which-audio-is-dropped)).
 
-In the MVP: agent configuration as code (ElevenLabs CLI), versioned in the repo — the prompt changes through a PR, not by clicking.
+What the page needs from these settings (sound formats, client events, limits, the waiting and the end sentence, storage time, the tool `set_emotion`) is in [`agent_configs/`](../agent_configs/README.md), and a test compares it with the code. The owner copies it into a pulled agent with the ElevenLabs CLI. Voice, model and the real prompt are not versioned here.
 
 ### Endpoint and authorization
 
@@ -188,7 +188,7 @@ The agent can choose the expression of the avatar with the client tool `set_emot
 | Answer | `ok`; for anything else an error that lists the four values |
 | Effect | the expression stays while the agent speaks. The words of the answer do not change it until the visitor has spoken again or the call is over |
 
-**The owner of the agent has to register it** in the ElevenLabs dashboard: a tool of the type "client" with this name, this argument and "wait for response", and one sentence in the prompt that says when to use it. Without that the agent never calls it, and the expression follows the words as before.
+**The owner of the agent has to register it**: a tool of the type "client" with this name, this argument and "wait for response" (`agent_configs/set_emotion.tool.json`, [how to send it](../agent_configs/README.md#how-to-send-the-settings)), and one sentence in the prompt that says when to use it. Without that the agent never calls it, and the expression follows the words as before.
 
 ---
 

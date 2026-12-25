@@ -44,7 +44,7 @@ Diagnoza (2026-09-02): mowa EN wizualnie płaska — trzy nałożone przyczyny: 
 - [x] **ROB-01**: Reconnect WSS z backoffem + obsługa błędów: brak mikrofonu, brak WebGL, restart rozmowy bez przeładowania strony (docs/2, docs/4)
 - [x] **ROB-02**: Telemetria dev: TTFB odpowiedzi, drift lip-syncu (log różnic czasów), FPS counter (docs/0)
 - [ ] **ROB-03**: Agent prywatny przez signed URL z backendu — `xi-api-key` niewidoczny w sieci przeglądarki (MVP; docs/2)
-- [ ] **ROB-04**: Konfiguracja agenta as code (ElevenLabs CLI, wersjonowana w repo) — zmiany promptu przez PR (MVP; docs/2)
+- [ ] **ROB-04**: Konfiguracja agenta as code (ElevenLabs CLI, wersjonowana w repo) — zmiany promptu przez PR (MVP; docs/2). Partly done (27-04): the settings that the page needs are in `agent_configs/` and are compared with the code; prompt, voice and model are not versioned, and nothing was pushed to the agent
 - [ ] **ROB-05**: Emocje sterowane agentem: client tool `set_emotion` → baza emocjonalna blendshape'ów nakładana pod wizemy mowy, wolniejszy damping (MVP; docs/6)
 - [x] **ROB-06**: UI: przycisk Talk (unlock AudioContext), mute mikrofonu, wskaźnik stanu (listening/speaking), transkrypcja live (MVP; docs/2)
 
@@ -185,7 +185,7 @@ Milestone v1.1 (2026-11): publiczne repo jako produkt rekruterski — język ang
 - [x] **QUAL-03**: Licencja — LICENSE (wszystkie prawa zastrzeżone, decyzja właściciela) + THIRD-PARTY-NOTICES (audyt 2026-11-18: wszystkie permissive, zero copyleft) + sekcja licencyjna README
 - [x] **QUAL-04**: CONTRIBUTING — setup (Node 20+, 4 komendy), bramki (testy/language/layering/typecheck), proces GSD, zasady PR
 - [x] **QUAL-05**: Lint/format — ESLint (flat, typescript-eslint) z regułą layering z `layering-rules.ts` (single source z 14-02); Prettier; `lint`/`format:check` zielone; dwa osobne commity (fix violations / one-shot format); CI je uruchamia
-- [ ] **QUAL-06**: Pages demo — build demo (`?demo=1`, base-path override) deployowany na push do main; demo = avatar + demo speech + synthetic A2F + bring-your-own agent_id (bez live conversation, chyba że owner zaakceptował koszt kwoty — D4); link w README
+- [ ] **QUAL-06**: Pages demo — build demo (`npm run build:public`, base-path override) deployowany na push do main; demo = avatar + demo speech + synthetic A2F + bring-your-own agent_id (bez live conversation, chyba że owner zaakceptował koszt kwoty — D4); link w README
 - [ ] **QUAL-07**: Higiena & metadane — dyspozycje `.bak`/config.json wykonane (decyzje ownera); `.gitignore` audytowany (dist, .env, a2f/sdk, a2f/.venv — `git ls-files` czysty); description/topics/social preview ustawione; TODO header przyjazny visitorowi
 - [x] **QUAL-08**: Anyone-can-verify — `npm run verify` (typecheck+test+build+lint+format) w package.json i README §Verification; zimny klon z samym Node.js przechodzi wszystkie bramki
 
@@ -316,7 +316,7 @@ Milestone v1.4 (planned 2026-12-25). Source: `.planning/research/v1.4/04-lead-au
 | AVAT-06 | Phase 5 | Complete |
 | LIPS-04 | Phase 5 | Complete |
 | ROB-03 | Phase 6 | Open: no code. Needs a server that signs (audit D-13) |
-| ROB-04 | Phase 6 | Open: no code. Candidate for the second iteration (AP-13) |
+| ROB-04 | Phase 6 | Partly done (27-04): needed settings in `agent_configs/`; prompt not versioned, push is the owner's step |
 | ROB-05 | Phase 6 | Code complete (21-02); open until the tool is registered in the ElevenLabs dashboard (owner) |
 | ROB-06 | Phase 6 | Complete |
 | LIPS-05 | Phase 7 | Complete (code+testy; UAT wizualny w 07-04) |

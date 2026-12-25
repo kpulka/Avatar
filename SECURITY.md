@@ -3,8 +3,8 @@
 ## Supported versions and scope
 
 Security reports are welcome for the v1.x client application and this repository.
-The ElevenLabs agent configuration is managed outside this repository and is outside
-its scope.
+The live ElevenLabs agent is managed by its owner and is outside its scope.
+`agent_configs/` states the settings that the app expects; it changes nothing by itself.
 
 ## Reporting a vulnerability
 

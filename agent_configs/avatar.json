@@ -1,0 +1,48 @@
+{
+  "conversation_config": {
+    "agent": {
+      "max_conversation_duration_message": "Our time for this call is over. Thank you, and goodbye.",
+      "prompt": {
+        "prompt": "Example only, keep your own prompt. You are a friendly avatar and you answer in one or two short sentences. Call set_emotion when your mood changes."
+      }
+    },
+    "asr": {
+      "user_input_audio_format": "pcm_16000"
+    },
+    "tts": {
+      "agent_output_audio_format": "pcm_16000"
+    },
+    "turn": {
+      "silence_end_call_timeout": 60,
+      "soft_timeout_config": {
+        "timeout_seconds": 2,
+        "message": "One moment."
+      }
+    },
+    "conversation": {
+      "max_duration_seconds": 180,
+      "client_events": [
+        "conversation_initiation_metadata",
+        "ping",
+        "audio",
+        "interruption",
+        "agent_response_complete",
+        "user_transcript",
+        "agent_response",
+        "agent_response_correction",
+        "vad_score",
+        "client_tool_call"
+      ]
+    }
+  },
+  "platform_settings": {
+    "call_limits": {
+      "daily_limit": 50,
+      "agent_concurrency_limit": 2,
+      "bursting_enabled": false
+    },
+    "privacy": {
+      "retention_days": "OWNER_CHOOSES_DAYS"
+    }
+  }
+}
