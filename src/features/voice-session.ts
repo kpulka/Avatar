@@ -9,6 +9,8 @@ import { micErrorCode } from '../audio/mic-capture';
 import type { Answer, CutReason } from '../app/app-types';
 import type {
   ClientTool,
+  ConversationEnd,
+  ConversationReport,
   SessionState,
   VoiceAudioChunk,
   VoiceBackend,
@@ -45,6 +47,8 @@ export interface VoiceSessionDeps {
   onText(role: 'user' | 'agent', text: string, corrected: boolean): void;
   /** The answer in preparation ends without sound: the server has stopped it, or it was only text. */
   onUnheard(): void;
+  /** Comes before the state that follows from it: the start before `live`, the end before `reconnecting` or `off`. */
+  onConversation(report: ConversationReport): void;
 }
 
 export class VoiceSession {
@@ -55,6 +59,8 @@ export class VoiceSession {
   private playback: Playback | null = null;
   /** Counts the connections. The answer of a tool belongs to the conversation that asked for it. */
   private conversation = 0;
+  /** The conversation that the service has greeted and that has not ended. */
+  private greeted: { id: string | null; atMs: number } | null = null;
   /** The visitor has spoken and no sound of the answer has come yet. */
   private answerDue = false;
   /** The text of the due answer has come. */
@@ -110,7 +116,7 @@ export class VoiceSession {
     } catch (error) {
       if (signal.aborted) return;
       console.warn('[VoiceSession] The browser does not allow sound:', error);
-      this.finish('mic-missing'); // the microphone uses the same audio device, so nobody is asked for it
+      this.fail('mic-missing'); // the microphone uses the same audio device, so nobody is asked for it
       return;
     }
     if (signal.aborted) return;
@@ -126,24 +132,24 @@ export class VoiceSession {
     } catch (error) {
       if (signal.aborted) return;
       console.warn('[VoiceSession] The microphone could not be opened:', error);
-      this.finish(micErrorCode(error));
+      this.fail(micErrorCode(error));
       return;
     }
     if (signal.aborted) return;
     this.watchSound();
     this.set({ phase: 'connecting' });
     if (signal.aborted) return; // whoever was told "connecting" has ended the call: no limit may outlive it
-    this.limit.set(CONNECT_LIMIT_MS, () => this.finish('unreachable'));
+    this.limit.set(CONNECT_LIMIT_MS, () => this.fail('unreachable'));
     deps.backend.connect(this.events(signal), signal);
   }
 
-  public stop(): void {
-    this.finish(null);
+  public stop(by: 'visitor' | 'host' = 'visitor'): void {
+    this.finish(by);
   }
 
   /** Ends the call because of something outside of it, for example a microphone that was unplugged. */
   public fail(code: VoiceErrorCode): void {
-    this.finish(code);
+    this.finish(code, code);
   }
 
   public setMuted(muted: boolean): void {
@@ -167,10 +173,12 @@ export class VoiceSession {
         if (!signal.aborted) handle(...args);
       };
     return {
-      ready: guard(() => {
+      ready: guard((conversationId) => {
         this.limit.clear();
         this.firstValidEventId = 0; // ids start again with every conversation
-        this.leaveConversation();
+        this.leaveConversation('connection-lost');
+        this.greeted = { id: conversationId ?? null, atMs: performance.now() };
+        this.deps.onConversation({ state: 'started', conversationId: this.greeted.id });
         // The microphone starts a new chunk: the one begun without a connection is not for this conversation.
         this.deps.muteMic(this.state.muted);
         this.set({ phase: 'live', turn: this.idleTurn() });
@@ -178,8 +186,8 @@ export class VoiceSession {
 
       reconnecting: guard(() => {
         if (this.state.phase !== 'live') return; // a first connection stays "connecting", and its limit goes on
-        this.limit.set(RECONNECT_LIMIT_MS, () => this.finish('unreachable'));
-        this.leaveConversation();
+        this.limit.set(RECONNECT_LIMIT_MS, () => this.fail('unreachable'));
+        this.leaveConversation('connection-lost');
         this.set({ phase: 'reconnecting', turn: this.idleTurn() });
       }),
 
@@ -224,9 +232,13 @@ export class VoiceSession {
       toolCall: guard((call) => void this.runTool(call, signal)),
 
       ended: guard((reason) => {
+        if (reason === 'unreachable' || reason === 'rejected') {
+          this.fail(reason);
+          return;
+        }
         // After "goodbye" the call is over at once, but the visitor hears the sentence to its end.
-        if (reason === 'agent') this.playback = null;
-        this.finish(reason === 'agent' ? null : reason);
+        this.playback = null;
+        this.finish('agent', null, reason === 'time-limit');
       }),
     };
   }
@@ -374,7 +386,13 @@ export class VoiceSession {
   }
 
   /** The connection has changed: nothing more comes of the answer that was open or due. Queued sound stays. */
-  private leaveConversation(): void {
+  private leaveConversation(reason: ConversationEnd): void {
+    const { greeted } = this;
+    this.greeted = null;
+    if (greeted) {
+      const durationSec = Math.round((performance.now() - greeted.atMs) / 100) / 10;
+      this.deps.onConversation({ state: 'ended', conversationId: greeted.id, reason, durationSec });
+    }
     this.conversation++;
     this.endReply();
     this.textless = [];
@@ -402,7 +420,7 @@ export class VoiceSession {
   private watchSound(): void {
     this.endSoundWatch = this.deps.output.watch({
       paused: (paused) => this.set({ paused }),
-      lost: () => this.finish('sound-lost'),
+      lost: () => this.fail('sound-lost'),
     });
   }
 
@@ -432,17 +450,17 @@ export class VoiceSession {
     this.waitAgain();
   }
 
-  private finish(error: VoiceErrorCode | null): void {
+  private finish(reason: ConversationEnd, error: VoiceErrorCode | null = null, timeUp = false): void {
     const run = this.run;
     if (!run) return;
     this.run = null;
     run.abort();
     this.limit.clear();
-    this.leaveConversation();
+    this.leaveConversation(reason);
     this.endSoundWatch?.();
     this.endSoundWatch = null;
     this.cancelPlayback('stopped');
-    this.set({ phase: 'off', turn: 'user', muted: false, paused: false });
+    this.set({ phase: 'off', turn: 'user', muted: false, paused: false, timeUp });
     if (error) this.deps.onError(error);
   }
 
@@ -452,6 +470,7 @@ export class VoiceSession {
     const next: SessionState = { phase, turn, muted };
     if (paused) next.paused = true;
     if (slow && turn === 'thinking') next.slow = true;
+    if (patch.timeUp) next.timeUp = true;
     const isSame =
       phase === last.phase && turn === last.turn && muted === last.muted && next.paused === last.paused && next.slow === last.slow;
     if (isSame) return;

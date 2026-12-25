@@ -110,7 +110,7 @@ export function createStateChip(): PanelDefinition {
           session = next;
           render();
           if (!hasEnded) return;
-          show({ state: 'ended', label: t('status.ended'), hint: '', meter: false });
+          show({ state: 'ended', label: t('status.ended'), hint: '', meter: false, notice: next.timeUp ? t('status.timeUp') : undefined });
           endedTimer = window.setTimeout(render, ENDED_MS);
         }),
         events.on('demo:state', (state) => {

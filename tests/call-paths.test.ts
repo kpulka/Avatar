@@ -111,6 +111,8 @@ function makeApp() {
     embedBridge: {
       setCallbacks: (callbacks: EmbedBridgeCallbacks) => (host = callbacks),
       notifyStateChange: () => undefined,
+      notifyPhase: () => undefined,
+      notifyConversation: () => undefined,
       notifyTranscript: () => undefined,
       notifyError: () => undefined,
     } as never,

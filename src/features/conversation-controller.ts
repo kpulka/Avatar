@@ -8,7 +8,8 @@ import { MicMeter } from '../audio/mic-level';
 import type { EmbedBridge } from '../prod/embed-bridge';
 import type { TypedEventBus } from '../app/events';
 import type { AppEvents, ConversationService, VoiceState } from '../app/app-types';
-import type { ClientTool, SessionState, VoiceBackend, VoiceErrorCode } from '../types/voice';
+import { voiceErrorText } from '../app/copy';
+import type { ClientTool, SessionPhase, SessionState, VoiceBackend, VoiceErrorCode } from '../types/voice';
 import type { SpeechOutput } from './speech-output';
 import { DemoPlayer } from './demo-player';
 import { VoiceSession } from './voice-session';
@@ -35,6 +36,9 @@ export class ConversationController implements ConversationService {
   private readonly session: VoiceSession;
   private readonly demo: DemoPlayer;
   private voiceState: VoiceState = 'idle';
+  private phase: SessionPhase = 'off';
+  /** The present or last call has been live: the page then offers "Start again", not "Try again". */
+  private wasLive = false;
   private readonly meter = new MicMeter();
   /** The visitor can speak now, so the level of the microphone is shown. */
   private isHearing = false;
@@ -56,15 +60,17 @@ export class ConversationController implements ConversationService {
       onState: (state) => {
         events.emit('voice:session', state);
         this.setHearing(state);
+        this.publishPhase(state.phase);
         this.publishVoiceState();
       },
-      onError: (code) => this.report(code),
+      onError: (code) => this.report(code, this.wasLive),
       onText: (role, text, corrected) => {
         if (role === 'user') events.emit('transcript:user', text);
         else if (!corrected) events.emit('transcript:agent', text); // a correction is only for the embedding page
         embedBridge.notifyTranscript(role, text);
       },
       onUnheard: () => events.emit('answer:unheard', undefined),
+      onConversation: (report) => embedBridge.notifyConversation(report),
     });
     this.demo = new DemoPlayer({ output, events, isFree: () => deps.hasAvatar() && this.session.getState().phase === 'off' });
     mic.onLost = (error) => this.session.fail(micErrorCode(error));
@@ -73,7 +79,7 @@ export class ConversationController implements ConversationService {
     };
     embedBridge.setCallbacks({
       onConnect: () => void this.start(),
-      onDisconnect: () => void this.stop(),
+      onDisconnect: () => this.session.stop('host'),
       onInterrupt: () => this.skip(),
       onSay: (text) => {
         if (this.isStageReady()) deps.say(text);
@@ -85,7 +91,7 @@ export class ConversationController implements ConversationService {
     this.stopDemo();
     if (!this.isStageReady()) return Promise.resolve();
     if (this.session.getState().phase === 'off' && !this.hasAgent()) {
-      this.report('rejected');
+      this.report('rejected', false);
       return Promise.resolve();
     }
     return this.session.start();
@@ -152,9 +158,17 @@ export class ConversationController implements ConversationService {
     return isReady;
   }
 
-  private report(code: VoiceErrorCode): void {
+  private report(code: VoiceErrorCode, wasLive: boolean): void {
     this.deps.events.emit('voice:error', code);
-    this.deps.embedBridge.notifyError(code);
+    this.deps.embedBridge.notifyError(code, voiceErrorText(code, wasLive).sentence);
+  }
+
+  private publishPhase(phase: SessionPhase): void {
+    if (phase === this.phase) return;
+    this.phase = phase;
+    if (phase === 'live') this.wasLive = true;
+    else if (phase === 'mic-prompt') this.wasLive = false;
+    this.deps.embedBridge.notifyPhase(phase);
   }
 
   private setHearing({ phase, turn, muted, paused }: Readonly<SessionState>): void {

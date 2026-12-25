@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>A page with the avatar</title>
+  </head>
+  <body>
+    <iframe id="avatar" title="Talking avatar" allow="microphone; autoplay" width="400" height="600"></iframe>
+    <p><button id="call" disabled>Start</button> <span id="news" role="status">Loading…</span></p>
+
+    <script>
+      // On your page, write your own values into these two lines. As they are, they serve to try the page out.
+      const AVATAR = new URL('./', location.href).href; // 'https://avatar.example/'
+      const AGENT_ID = new URLSearchParams(location.search).get('agent_id') ?? ''; // 'agent_…'
+
+      const frame = document.getElementById('avatar');
+      const button = document.getElementById('call');
+      const news = document.getElementById('news');
+      const address = new URL(AVATAR);
+      address.searchParams.set('agent_id', AGENT_ID);
+      address.searchParams.set('parent_origin', location.origin);
+      let phase = 'off';
+
+      window.addEventListener('message', (event) => {
+        // Only the avatar may speak here: check the window and the origin.
+        if (event.source !== frame.contentWindow || event.origin !== address.origin) return;
+        const { source, action, payload } = event.data ?? {};
+        if (source !== 'avatar_widget') return;
+
+        if (action === 'avatar:ready') {
+          button.disabled = false;
+          news.textContent = 'Ready';
+        }
+        if (action === 'avatar:phase') {
+          phase = payload.phase;
+          button.textContent = phase === 'off' ? 'Start' : 'End';
+          if (phase !== 'off') news.textContent = phase;
+        }
+        if (action === 'avatar:conversation' && payload.state === 'ended') {
+          // Here you can send payload.conversationId to your own server.
+          news.textContent = `Ended by: ${payload.reason}, after ${payload.durationSec} s`;
+        }
+        if (action === 'avatar:error') news.textContent = `${payload.code}: ${payload.message}`;
+      });
+
+      button.addEventListener('click', () => {
+        const type = phase === 'off' ? 'avatar:connect' : 'avatar:disconnect';
+        frame.contentWindow.postMessage({ type }, address.origin);
+      });
+
+      frame.src = address.href; // last, so that no event is missed
+    </script>
+  </body>
+</html>

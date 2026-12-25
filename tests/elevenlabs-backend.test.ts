@@ -82,6 +82,33 @@ describe('ElevenLabsBackend', () => {
     expect(events.ready).toHaveBeenCalledTimes(1);
   });
 
+  it('passes the id of the conversation on, and nothing that is no id', () => {
+    const printed: unknown[] = [];
+    for (const level of ['warn', 'error', 'debug'] as const)
+      vi.spyOn(console, level).mockImplementation((...args) => void printed.push(args));
+    const { events, socket } = connect();
+    const greet = (id: unknown) =>
+      socket.say({ type: 'conversation_initiation_metadata', conversation_initiation_metadata_event: { conversation_id: id } });
+    for (const id of ['conv_invented', '', 7]) greet(id);
+    expect(events.ready.mock.calls).toEqual([['conv_invented'], [undefined], [undefined]]);
+    expect(JSON.stringify(printed)).not.toContain('conv_invented');
+  });
+
+  it.each([
+    [1000, 'Conversation exceeded the maximum duration', 'time-limit'],
+    [1000, 'max_duration reached', 'time-limit'],
+    [1011, 'Time limit of the call reached', 'time-limit'], // no reconnect: it would be a new paid call
+    [1000, 'The agent ended the call', 'agent'],
+    [1000, 'limit', 'agent'],
+    [1000, '', 'agent'],
+  ])('close %i "%s" ends the call as %s', (code, reason, by) => {
+    const { events, socket } = connect();
+    socket.say(metadata());
+    socket.onclose?.({ code, reason });
+    expect(events.ended.mock.calls).toEqual([[by]]);
+    expect(events.reconnecting).not.toHaveBeenCalled();
+  });
+
   it('translates every message of the agent', () => {
     const { events, socket } = connect();
     socket.say(metadata());
@@ -267,6 +294,7 @@ describe('a whole call over a socket', () => {
       onError: () => undefined,
       onText: () => undefined,
       onUnheard: () => undefined,
+      onConversation: () => undefined,
     });
     void session.start();
     for (let i = 0; i < 5; i++) await Promise.resolve();

@@ -74,7 +74,7 @@ wss://api.elevenlabs.io/v1/convai/conversation?agent_id={agent_id}
 
 | Event | Payload | How we use it |
 | :--- | :--- | :--- |
-| `conversation_initiation_metadata` | including `agent_output_audio_format` (`pcm_<rate>` or `ulaw_<rate>`), `user_input_audio_format: "pcm_16000"` | we set the output format at startup (do not hardcode!) and decode mu-law, which telephone agents use (`src/audio/ulaw.ts`). The microphone always sends 16 kHz PCM; an agent that expects something else gives a warning in the console |
+| `conversation_initiation_metadata` | including `agent_output_audio_format` (`pcm_<rate>` or `ulaw_<rate>`), `user_input_audio_format: "pcm_16000"` | `conversation_id` goes to an embedding page ([docs/8](8-embedding.md)), never to the console; we set the output format at startup (do not hardcode!) and decode mu-law, which telephone agents use (`src/audio/ulaw.ts`). The microphone always sends 16 kHz PCM; an agent that expects something else gives a warning in the console |
 | `audio` | `event_id`, `audio_base_64` (may be missing in the last chunk), `is_final` (last chunk of this answer) + **`alignment`**: `chars[]`, `char_start_times_ms[]`, `char_durations_ms[]` | **core**: playback + viseme scheduler |
 | `interruption` | `event_id`: audio with a lower id belongs to the interrupted answer. There is no reason in it | stop audio, face relaxation, cancel the queue ([docs/4](4-audio-and-barge-in.md)), drop late audio ([below](#which-audio-is-dropped)) |
 | `agent_response_complete` | nothing. Optional event, must be switched on in the agent | the whole answer has been sent |
@@ -141,6 +141,7 @@ A reconnect is a new conversation, and the owner of the agent pays for it. `RawW
 | Close code | Then |
 | :--- | :--- |
 | 1000 after the metadata of this connection | the agent has ended the call: no reconnect, the microphone is released, the last sentence is heard to its end |
+| any code after the metadata, when the close message names the longest duration ("time limit", "max duration") | the same, and the page says that the time limit was reached. The words are an assumption: nobody has recorded the real message. With other words and code 1000 the page only says that the conversation has ended |
 | 1008 and 4000–4999 | the agent has rejected the connection: the error `rejected`, no reconnect |
 | everything else, also 1000 before the metadata | reconnect after 1, 2, 4, 8 and 16 s, then the error `unreachable` |
 
@@ -234,6 +235,7 @@ The filter does not know names, phone numbers or a key whose letters are spread 
 6. How long does it take from the last word of the visitor to the first sound?
 7. Does `agent_response` come before the first sound of its answer? Does it come for an answer that was interrupted or skipped, also when no sound had been sent, and before or after `agent_response_correction`? Does it have an id that the chunks of its answer have too? If the text of a cut answer never comes, an agent that sends its texts after the sound and no letters stays without captions until the call ends; an id would repair that.
 8. Does `agent_response_complete` come after a tool call, before the answer that follows it?
+9. With which code and message does the service close a call at its time limit? The file keeps only the kind of the reason, so look at the frame in the network tab of the browser.
 
 ### set_emotion
 

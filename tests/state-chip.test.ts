@@ -70,6 +70,14 @@ describe('state chip', () => {
     expect(part('meter').getAttribute('aria-hidden')).toBe('true');
   });
 
+  it('says so when the time limit of the service has ended the conversation', () => {
+    const { events, root, part } = mount();
+    events.emit('voice:session', session());
+    events.emit('voice:session', session({ phase: 'off', timeUp: true }));
+    expect(root.dataset.state).toBe('ended');
+    expect(part('label').textContent).toBe(`${t('status.ended')} ${t('status.timeUp')}`);
+  });
+
   it.each(['live', 'reconnecting'] as const)('after "%s" it says for 3 s that the conversation has ended', (phase) => {
     const { events, root, part } = mount();
     events.emit('voice:session', session({ phase }));

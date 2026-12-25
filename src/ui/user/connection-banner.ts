@@ -5,17 +5,9 @@
  */
 import { PanelContext, PanelDefinition, PanelHandle } from '../studio/panel-registry';
 import { el } from '../shared/dom';
-import { t, type CopySlot } from '../../app/copy';
+import { t, voiceErrorText } from '../../app/copy';
 import { placeFocus } from '../shared/focus';
-import type { SessionPhase, VoiceErrorCode } from '../../types/voice';
-
-const REASON: Record<VoiceErrorCode, CopySlot> = {
-  'mic-denied': 'errors.mic.denied',
-  'mic-missing': 'errors.mic.missing',
-  unreachable: 'errors.agent.unreachable',
-  rejected: 'errors.agent.rejected',
-  'sound-lost': 'errors.sound.lost',
-};
+import type { SessionPhase } from '../../types/voice';
 
 export function createConnectionBanner(): PanelDefinition {
   return {
@@ -51,8 +43,9 @@ export function createConnectionBanner(): PanelDefinition {
         const wasRunning = lastPhase === 'live' || lastPhase === 'reconnecting';
         lastPhase = 'off';
         title.textContent = wasRunning ? t('errors.connection.stoppedTitle') : t('errors.connection.title');
-        retry.textContent = wasRunning ? t('errors.connection.startAgain') : t('panel.retry');
-        message.textContent = t(REASON[code], { button: retry.textContent ?? '' });
+        const { sentence, button } = voiceErrorText(code, wasRunning);
+        retry.textContent = button;
+        message.textContent = sentence;
         root.classList.remove('hidden');
       });
       const unsubState = events.on('voice:session', ({ phase }) => {

@@ -8,6 +8,7 @@
  * Functional data is NOT copy and does not live here (e.g. the Polish calibration test
  * sentence that the avatar speaks stays in `features/studio-samples.ts`).
  */
+import type { VoiceErrorCode } from '../types/voice';
 
 export const COPY = {
   // ---- User layer
@@ -22,6 +23,7 @@ export const COPY = {
   'hero.titleDemo': 'Meet a 3D avatar, live in your browser',
   'hero.demoHint': 'Press Play demo to hear it speak.',
   'hero.ownAgent': 'To talk to it, enter your own ElevenLabs agent ID in Settings.',
+  'hero.noAgent': 'No voice agent is connected to it here.',
   'hero.noticeDemo': 'This is an AI character. The voice you hear is a recording made by AI.',
   'canvas.label': 'Animated 3D avatar',
   'status.micPrompt': 'Allow the microphone to start',
@@ -40,7 +42,8 @@ export const COPY = {
   'status.thinking': 'Thinking…',
   'status.slow': 'Still waiting for an answer',
   'status.slowHint': 'You can go on speaking or end the conversation.',
-  'status.ended': 'Conversation ended',
+  'status.ended': 'The conversation has ended',
+  'status.timeUp': 'The time limit was reached.',
   'status.demo': 'Demo',
   'chip.simplifiedLipsync': 'Simplified lip-sync',
   'dock.regionAria': 'Conversation controls',
@@ -401,4 +404,19 @@ export function t(slot: CopySlot, params?: Record<string, string | number>): str
   return template.replace(/\{(\w+)\}/g, (match, key: string) =>
     Object.prototype.hasOwnProperty.call(params, key) ? String(params[key]) : match
   );
+}
+
+/** The sentence for each reason why a call failed. */
+export const VOICE_ERROR_SLOTS: Readonly<Record<VoiceErrorCode, CopySlot>> = {
+  'mic-denied': 'errors.mic.denied',
+  'mic-missing': 'errors.mic.missing',
+  unreachable: 'errors.agent.unreachable',
+  rejected: 'errors.agent.rejected',
+  'sound-lost': 'errors.sound.lost',
+};
+
+/** The sentence for a failed call and the name of the button that begins a new one, which the sentence may name. */
+export function voiceErrorText(code: VoiceErrorCode, wasLive: boolean): { sentence: string; button: string } {
+  const button = t(wasLive ? 'errors.connection.startAgain' : 'panel.retry');
+  return { sentence: t(VOICE_ERROR_SLOTS[code], { button }), button };
 }

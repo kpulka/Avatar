@@ -98,7 +98,9 @@ It returns an `src/app/container.ts#AppHandle` with the services, the store and 
 
 **The lifecycle rule.** Every subscription created anywhere in `app/` must be collected and released in `dispose()`; controllers keep their own `Unsub[]` and release it in their `dispose()`, and panels release theirs in their handle's `destroy()`. The rule is a test, not a habit: `tests/container.test.ts` records `bus.handlerCount()` after `start()` (it must be above zero, so the check cannot pass on an empty bus), calls `dispose()`, and asserts the bus is empty and that the session, renderer and audio context were each released exactly once, including on a second `dispose()`. `src/app/events.ts#TypedEventBus.handlerCount` exists for that test and is marked test and debug only.
 
-**Settings.** The stored entry holds only values that differ from the defaults, and values of locked keys (`src/app/store/settings-schema.ts#changedSettings`). An import reloads the page (`src/app/store/settings-store.ts#SettingsStore.importProfile`). A locked `uiMode` keeps visitors in the user layer; only the address `?studio=1` opens the Studio then (`src/app/ui-mode.ts#createUiMode`).
+**Settings.** The stored entry holds only values that differ from the defaults, and values of locked keys (`src/app/store/settings-schema.ts#changedSettings`). An import reloads the page (`src/app/store/settings-store.ts#SettingsStore.importProfile`). A locked `uiMode` keeps visitors in the user layer; only the address `?studio=1` opens the Studio then (`src/app/ui-mode.ts#createUiMode`). The same holds in a frame of another page, where also no control offers the Studio.
+
+**In a frame.** `src/app/app-types.ts#AppServices.isFramed` says that the page stands in a frame. Then only the address names the agent (`src/audio/agent-config.ts#resolveAgentId`, which also says where an id comes from), there is no field for an own one, and no call is recorded. The guide for customers is `docs/8-embedding.md`; its page is `public/embed-example.html`.
 
 **Known gaps (not covered by that guarantee).** These stay after `dispose()`: the orbit controls (`src/core/camera.ts#AppCamera.controls`) with their listeners on the canvas. They are harmless for a page that lives as long as its tab.
 
@@ -138,7 +140,7 @@ The event surface is small and closed: the keys of `src/app/app-types.ts#AppEven
 | `compare:cancelled` | `CutReason` (`app-types.ts`) | `compare-controller.ts` | `compare-panel.ts` |
 <!-- event-catalog:end -->
 
-Three events describe the conversation. `voice:session` is the whole truth for the page: the phase of the call, whose turn it is and whether the microphone is off. Two optional fields say that the call does not go on by itself: `paused` (the browser has stopped the sound) and `slow` (no sign of an answer for 12 s). They are no phases, so who reads only the phase needs to know nothing of them. The event comes only when one of the five changes. `voice:state` is its short form with four values for embedding pages; it also says `speaking` for a sample phrase without a call. When a call fails, `voice:session` with `off` comes first and `voice:error` with a code follows in the same task; `src/app/copy.ts` holds the sentence for each code. The visitor reads the state in one place, the chip above the dock (`src/ui/user/state-chip.ts#chipView`), and an error in one place, the banner; toasts are for everything that is not a conversation. `mic:level` moves the bar in the chip while the visitor can speak (`src/audio/mic-level.ts#MicMeter`).
+Three events describe the conversation. `voice:session` is the whole truth for the page: the phase of the call, whose turn it is and whether the microphone is off. A third optional field, `timeUp`, comes only with the end of a call that the service has ended because of its time limit. Two others say that the call does not go on by itself: `paused` (the browser has stopped the sound) and `slow` (no sign of an answer for 12 s). They are no phases, so who reads only the phase needs to know nothing of them. The event comes only when one of these five changes. `voice:state` is its short form with four values for embedding pages; it also says `speaking` for a sample phrase without a call. When a call fails, `voice:session` with `off` comes first and `voice:error` with a code follows in the same task; `src/app/copy.ts#voiceErrorText` gives the sentence for each code. The visitor reads the state in one place, the chip above the dock (`src/ui/user/state-chip.ts#chipView`), and an error in one place, the banner; toasts are for everything that is not a conversation. `mic:level` moves the bar in the chip while the visitor can speak (`src/audio/mic-level.ts#MicMeter`).
 
 `demo:state` describes the recorded demo (`src/features/demo-player.ts#DemoPlayer`). `ConversationController` owns the player, because a conversation ends the demo. The first `off` comes when the clip has been found (`src/audio/demo-clip.ts#loadDemoScript`); without a clip the event never comes, and the page offers no demo. `demo:finished` follows the last `off` only when the clip was heard to its end; a demo that was stopped has not finished.
 
@@ -152,10 +154,14 @@ Every producer and consumer lives under `src/app`, `src/features` or `src/ui` (t
 
 | Message | Payload | When |
 |---|---|---|
-| `avatar:ready` | `{ config }` | the first avatar stands on the stage. Before that `avatar:connect` and `avatar:say` do nothing |
+| `avatar:ready` | `{ version, config }` | the first avatar stands on the stage. Before that `avatar:connect` and `avatar:say` do nothing |
+| `avatar:phase` | `{ phase }`, a `SessionPhase` | the phase of the call changes |
+| `avatar:conversation` | `ConversationReport` (`types/voice.ts`): `started` or `ended` with the id, the end also with reason and length | one conversation is one greeting of the service (`src/features/voice-session.ts#VoiceSession` keeps the book). A lost connection ends it. It comes before the phase that follows from it |
 | `avatar:state_change` | `{ state }`, a `VoiceState` | with `voice:state` |
 | `avatar:transcript` | `{ speaker, text }` | text of the visitor and of the agent. A correction after an interruption comes as one more text of the agent; the page itself does not get it (`transcript:agent`) |
-| `avatar:error` | `{ error }` | a call has failed: a code (`src/types/voice.ts#VoiceErrorCode`). The avatar could not be loaded: a sentence |
+| `avatar:error` | `{ code, message, error }` | a call has failed (`src/types/voice.ts#VoiceErrorCode`) or the avatar could not be loaded (`avatar-missing`). `error` is for older hosts: the code of a call, the sentence for the avatar |
+
+Who may read and send them is decided once, at the start: the list of the build (`VITE_EMBED_ORIGINS`), narrowed by `?parent_origin`, or that parameter alone when the build has no list (`SECURITY.md`).
 
 ## 5. The face pipeline
 

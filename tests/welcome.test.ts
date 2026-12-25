@@ -32,6 +32,13 @@ describe('welcome: the first screen says what this is (22-03)', () => {
     expect(texts().join(' ')).not.toMatch(/conversation/i);
   });
 
+  it('in a frame without an agent it sends nobody to a field that is not there', () => {
+    const { events, texts } = welcome({ hasAgent: false, framed: true });
+    expect(texts()[1]).toBe(t('hero.noAgent'));
+    events.emit('demo:state', 'off');
+    expect(texts()).toEqual([t('hero.titleDemo'), t('hero.demoHint'), t('hero.noticeDemo')]);
+  });
+
   it.each(['hero.notice', 'hero.noticeDemo'] as const)('%s says that it is an AI', (slot) => {
     expect(t(slot)).toMatch(/\bAI\b/);
   });
