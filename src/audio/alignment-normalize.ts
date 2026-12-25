@@ -26,6 +26,30 @@ export type CharAlignmentLike = Record<string, unknown>;
 
 const FLAT_DURATION_MS = 50;
 const MIN_DERIVED_DURATION_MS = 25;
+/** Longest stage direction that is recognised, brackets included. */
+const MAX_TAG_CHARS = 40;
+const TAG_CHAR = /^[\p{L}'\u2019 ,-]$/u;
+
+/**
+ * Replaces stage directions such as "[laughs]" with blanks: nobody speaks them, so the mouth must not form them.
+ * Length and times stay as they are. A chunk can end or start inside one, so "[laug" at the end and "hs]" at the
+ * start are blanked too. "[1]" is not a stage direction.
+ */
+export function blankAudioTags(chars: readonly string[]): string[] {
+  const out = [...chars];
+  // Index of the opening bracket; -1: the chunk may start inside a stage direction; null: outside of one.
+  let open: number | null = -1;
+  chars.forEach((char, i) => {
+    if (char === '[') open = i;
+    else if (open === null) return;
+    else if (char === ']') {
+      out.fill(' ', Math.max(0, open), i + 1);
+      open = null;
+    } else if (!TAG_CHAR.test(char) || i - open >= MAX_TAG_CHARS - 1) open = null;
+  });
+  if (open !== null && open >= 0) out.fill(' ', open);
+  return out;
+}
 
 function isRecord(value: unknown): value is CharAlignmentLike {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -83,7 +107,7 @@ export function normalizeAlignmentPayload(payload: unknown): CharAlignment | nul
   if (hasFullDurations && !allFinite(durations)) return null;
 
   return {
-    chars: chars,
+    chars: blankAudioTags(chars),
     char_start_times_ms: startTimes.map((s) => Math.max(0, s)),
     char_durations_ms: hasFullDurations ? durations.map((d) => Math.max(0, d)) : chars.map(() => FLAT_DURATION_MS),
     source: 'elevenlabs',
