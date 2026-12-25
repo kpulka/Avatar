@@ -1,35 +1,17 @@
 /**
- * Integration config for the ElevenAgents conversational agent (docs/2)
+ * Where the page finds its agent (docs/2). The settings of the agent itself are in agent_configs/.
  */
 export interface AgentConfig {
   /** Identifier of the public or private agent */
   agentId: string;
   /** Base URL of the WebSocket endpoint */
   wssBaseUrl: string;
-  /** Audio format of the microphone input */
-  inputAudioFormat: 'pcm_16000';
-  /** List of subscribed client events */
-  clientEvents: string[];
-  /** Name and role of the avatar */
-  systemRole: string;
 }
 
 export const DEFAULT_AGENT_CONFIG: AgentConfig = {
   // The public build (npm run build:public) ships without an agent. The bundler removes the id from its output.
   agentId: import.meta.env.VITE_PUBLIC_DEMO === '1' ? '' : 'agent_9701maqm9w46fw4teaa8bma2ht1v',
   wssBaseUrl: 'wss://api.elevenlabs.io/v1/convai/conversation',
-  inputAudioFormat: 'pcm_16000',
-  clientEvents: [
-    'audio',
-    'interruption',
-    'user_transcript',
-    'agent_response',
-    'ping',
-    'vad_score',
-    'agent_response_correction',
-    'client_tool_call',
-  ],
-  systemRole: 'Conversational 3D Avatar Assistant',
 };
 
 export type AgentIdSource = 'url' | 'settings' | 'default';

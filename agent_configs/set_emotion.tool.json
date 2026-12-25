@@ -1,0 +1,17 @@
+{
+  "type": "client",
+  "name": "set_emotion",
+  "description": "Sets the expression of the avatar's face. Call it when the mood of the conversation changes.",
+  "expects_response": true,
+  "parameters": {
+    "type": "object",
+    "required": ["emotion"],
+    "properties": {
+      "emotion": {
+        "type": "string",
+        "description": "The expression to show.",
+        "enum": ["neutral", "happy", "surprised", "focused"]
+      }
+    }
+  }
+}
