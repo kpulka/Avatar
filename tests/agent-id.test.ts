@@ -28,6 +28,16 @@ describe('agent id persistence', () => {
     const reloaded = new SettingsStore(storage);
     expect(reloaded.getEffective('agentId')).toBe('agent_byo123');
   });
+  it.each(['avatar_settings_v1', 'elevenlabs_agent_id'])(
+    'the retired default agent that an older version stored in %s is forgotten',
+    (key) => {
+      // Older versions stored every setting, also those that nobody had changed.
+      const old = 'agent_4901m0gnjzpctesttesttest';
+      const storage = createMemoryStorage();
+      storage.setItem(key, key === 'avatar_settings_v1' ? JSON.stringify({ schemaVersion: 1, studio: { agentId: old } }) : old);
+      expect(resolveAgentId(new SettingsStore(storage).getEffective('agentId'), '').source).toBe('default');
+    }
+  );
   it('no key but the present entry gets the id', () => {
     const storage = createMemoryStorage();
     const store = new SettingsStore(storage);

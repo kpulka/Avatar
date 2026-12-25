@@ -142,6 +142,10 @@ const oneOf =
   (raw: unknown): T | undefined =>
     values.find((value) => value === raw);
 
+/** The default agent until 2026-12-25. It takes no calls any more, and older versions stored it without being asked. */
+const RETIRED_AGENT = 'agent_4901m0gnjzpc';
+const agentId = (raw: unknown): string | undefined => (text(raw)?.startsWith(RETIRED_AGENT) ? undefined : text(raw));
+
 const SETTINGS = {
   uiMode: user<UiMode>('user', oneOf('user', 'studio')),
   volume: user<number>(1, (raw) => (typeof raw === 'number' && Number.isFinite(raw) ? Math.max(0, Math.min(1, raw)) : undefined)),
@@ -154,7 +158,7 @@ const SETTINGS = {
   /** A screen reader announces what is said in a conversation and in the demo (captions.ts). */
   readAnswers: user<boolean>(true, flag),
 
-  agentId: studio<string>(DEFAULT_AGENT_CONFIG.agentId, text),
+  agentId: studio<string>(DEFAULT_AGENT_CONFIG.agentId, agentId),
   a2fUrl: studio<string>(DEFAULT_A2F_URL, (raw) => (typeof raw === 'string' && isValidA2fUrl(raw) ? raw.trim() : undefined)),
   lipSyncEngine: studio<LipSyncEngine>(DEFAULT_LIP_SYNC_ENGINE, parseLipSyncEngine), // 'phoneme' of before 17-04 is 'phoneme-en'
   calibration: studio<CalibrationProfile>({ ...DEFAULT_CALIBRATION_PROFILE }, sanitizeCalibration),
