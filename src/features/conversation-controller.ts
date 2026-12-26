@@ -1,187 +1,214 @@
 /**
- * ConversationController (Faza 11, 11-02) — wydzielony z `main.ts`.
- *
- * Odpowiada za: start/stop rozmowy, mute, barge-in, demo speech, stress PoC oraz
- * mostek embed (postMessage). Emituje wyłącznie zdarzenia STANU na bus; nie dotyka DOM.
+ * ConversationController: puts `VoiceSession` into the app. It translates the session into bus events and into
+ * messages for an embedding page, and it opens the microphone. It decides nothing about the conversation itself.
+ * It also owns the recorded demo, because a conversation ends the demo and a demo never begins during a conversation.
  */
-import { ElevenAgentsSpeechBackend } from '../audio/speech-backend';
-import { AudioEngine } from '../audio/audio-engine';
-import { EmbedBridge } from '../prod/embed-bridge';
-import { TypedEventBus } from '../app/events';
-import { AppEvents, ConversationService } from '../app/app-types';
-import { setActiveAgentId } from '../audio/agent-config';
+import { micErrorCode, type MicCapture } from '../audio/mic-capture';
+import { MicMeter } from '../audio/mic-level';
+import type { EmbedBridge } from '../prod/embed-bridge';
+import type { TypedEventBus } from '../app/events';
+import type { AppEvents, ConversationService, VoiceState } from '../app/app-types';
+import { voiceErrorText } from '../app/copy';
+import type { ClientTool, SessionPhase, SessionState, VoiceBackend, VoiceErrorCode } from '../types/voice';
+import type { SpeechOutput } from './speech-output';
+import { DemoPlayer } from './demo-player';
+import { VoiceSession } from './voice-session';
 
 export interface ConversationControllerDeps {
-  speechBackend: ElevenAgentsSpeechBackend;
-  audioEngine: AudioEngine;
+  backend: VoiceBackend;
+  mic: MicCapture;
+  output: SpeechOutput;
+  tools: readonly ClientTool[];
   embedBridge: EmbedBridge;
   events: TypedEventBus<AppEvents>;
+  /** Speaks a phrase without a call (`avatar:say` of an embedding page). */
+  say: (text: string) => void;
+  /** False while no avatar stands on the stage: still loading, or the file is missing. */
+  hasAvatar: () => boolean;
+  /** The agent that a call would use. Its id is empty when none is known. */
+  getAgent: ConversationService['getAgent'];
 }
 
+/** The microphone always records at this rate (`VoiceBackend.sendMic`). */
+const MIC_RATE = 16_000;
+
 export class ConversationController implements ConversationService {
-  private readonly speechBackend: ElevenAgentsSpeechBackend;
-  private readonly audioEngine: AudioEngine;
-  private readonly embedBridge: EmbedBridge;
-  private readonly events: TypedEventBus<AppEvents>;
+  private readonly session: VoiceSession;
+  private readonly demo: DemoPlayer;
+  private voiceState: VoiceState = 'idle';
+  private phase: SessionPhase = 'off';
+  /** The present or last call has been live: the page then offers "Start again", not "Try again". */
+  private wasLive = false;
+  private readonly meter = new MicMeter();
+  /** The visitor can speak now, so the level of the microphone is shown. */
+  private isHearing = false;
 
-  constructor(deps: ConversationControllerDeps) {
-    this.speechBackend = deps.speechBackend;
-    this.audioEngine = deps.audioEngine;
-    this.embedBridge = deps.embedBridge;
-    this.events = deps.events;
-    this.setupBackendCallbacks();
-    this.setupEmbedBridge();
-  }
-
-  private setupBackendCallbacks(): void {
-    this.speechBackend.onStateChange = (state) => {
-      this.events.emit('voice:state', state);
-      this.embedBridge.notifyStateChange(state);
-    };
-
-    this.speechBackend.onUserTranscript = (text) => {
-      this.events.emit('transcript:user', text);
-      this.embedBridge.notifyTranscript('user', text);
-    };
-
-    this.speechBackend.onAgentResponse = (text) => {
-      this.events.emit('transcript:agent', text);
-      this.embedBridge.notifyTranscript('agent', text);
-    };
-
-    this.speechBackend.onAudioChunk = (pcm, alignment, epoch, scheduledStartTime) => {
-      const startTime =
-        typeof scheduledStartTime === 'number' ? scheduledStartTime : this.audioEngine.getTailTime();
-      this.events.emit('audio:chunk', {
-        bytes: new Uint8Array(pcm),
-        alignment,
-        epoch,
-        startTime,
-        sampleRate: this.speechBackend.getOutputSampleRate(),
-      });
-    };
-
-    this.speechBackend.onInterruption = (reason) => {
-      this.events.emit('speech:interruption', reason);
-    };
-  }
-
-  private setupEmbedBridge(): void {
-    this.embedBridge.setCallbacks({
-      onConnect: () => {
-        if (!this.speechBackend.getIsRunning()) {
-          this.start().catch(() => undefined);
-        }
+  constructor(private readonly deps: ConversationControllerDeps) {
+    const { backend, mic, output, tools, embedBridge, events } = deps;
+    this.session = new VoiceSession({
+      backend,
+      output,
+      tools,
+      openMic: (onPcm, signal) => {
+        signal.addEventListener('abort', () => mic.stop(), { once: true });
+        return mic.start((pcm) => {
+          onPcm(pcm);
+          this.measure(pcm);
+        });
       },
-      onDisconnect: () => {
-        if (this.speechBackend.getIsRunning()) {
-          this.stop().catch(() => undefined);
-        }
+      muteMic: (muted) => mic.setMuted(muted),
+      onState: (state) => {
+        events.emit('voice:session', state);
+        this.setHearing(state);
+        this.publishPhase(state.phase);
+        this.publishVoiceState();
       },
-      onInterrupt: () => this.interrupt(),
-      onSetAgent: (agentId) => this.setAgent(agentId),
-      onSay: (text) => this.say(text),
+      onError: (code) => this.report(code, this.wasLive),
+      onText: (role, text, corrected) => {
+        if (role === 'user') events.emit('transcript:user', text);
+        else if (!corrected) events.emit('transcript:agent', text); // a correction is only for the embedding page
+        embedBridge.notifyTranscript(role, text);
+      },
+      onUnheard: () => events.emit('answer:unheard', undefined),
+      onConversation: (report) => embedBridge.notifyConversation(report),
+    });
+    this.demo = new DemoPlayer({ output, events, isFree: () => deps.hasAvatar() && this.session.getState().phase === 'off' });
+    mic.onLost = (error) => this.session.fail(micErrorCode(error));
+    mic.onDropped = () => {
+      if (this.isHearing) this.clearLevel(); // the bar would stand at its last value until the new one is open
+    };
+    embedBridge.setCallbacks({
+      onConnect: () => void this.start(),
+      onDisconnect: () => this.session.stop('host'),
+      onInterrupt: () => this.skip(),
+      onSay: (text) => {
+        if (this.isStageReady()) deps.say(text);
+      },
     });
   }
 
-  public async start(): Promise<void> {
-    if (this.speechBackend.getIsRunning()) return;
-    await this.speechBackend.start();
+  public start(): Promise<void> {
+    this.stopDemo();
+    if (!this.isStageReady()) return Promise.resolve();
+    if (this.session.getState().phase === 'off' && !this.hasAgent()) {
+      this.report('rejected', false);
+      return Promise.resolve();
+    }
+    return this.session.start();
   }
 
-  public async stop(): Promise<void> {
-    if (!this.speechBackend.getIsRunning()) return;
-    await this.speechBackend.stop();
+  public hasAgent(): boolean {
+    return this.getAgent().id !== '';
   }
 
-  public async toggle(): Promise<void> {
-    if (this.speechBackend.getIsRunning()) {
-      await this.stop();
-      this.events.emit('toast', { message: 'Rozmowa zakończona.', type: 'success' });
-      return;
-    }
-    this.events.emit('toast', { message: 'Rozpoczynanie rozmowy z agentem...', type: 'success' });
-    try {
-      await this.start();
-    } catch (error) {
-      const message = `Błąd połączenia: ${(error as Error).message}`;
-      this.events.emit('voice:error', message);
-      this.events.emit('toast', { message, type: 'error' });
-    }
+  public getAgent(): ReturnType<ConversationService['getAgent']> {
+    return this.deps.getAgent();
+  }
+
+  public stop(): Promise<void> {
+    this.session.stop();
+    return Promise.resolve();
   }
 
   public toggleMute(): void {
-    const muted = !this.speechBackend.getIsMuted();
-    this.speechBackend.setMuted(muted);
-    this.events.emit('voice:muted', muted);
-    this.events.emit('toast', {
-      message: `Mikrofon: ${muted ? 'Wyciszony' : 'Włączony'}`,
-      type: 'success',
-    });
+    this.session.setMuted(!this.session.getState().muted);
   }
 
-  public isMuted(): boolean {
-    return this.speechBackend.getIsMuted();
+  public skip(): void {
+    if (this.session.getState().turn === 'agent') {
+      this.session.skip();
+    } else if (this.deps.output.sounding) {
+      this.deps.output.cancel('client_interrupted'); // a sample, a demo, or the last sentence after a hang-up
+    }
   }
 
-  public isRunning(): boolean {
-    return this.speechBackend.getIsRunning();
+  /** Finds out whether a recorded clip exists. */
+  public prepareDemo(): Promise<void> {
+    return this.demo.prepare();
   }
 
-  public interrupt(): void {
-    this.audioEngine.hardStop();
-    this.events.emit('speech:interruption', 'client_interrupted');
-    this.events.emit('voice:state', 'listening');
-    this.events.emit('toast', {
-      message: 'Barge-in: Natychmiastowe przerwanie mowy agenta',
-      type: 'success',
-    });
+  public playDemo(): Promise<void> {
+    return this.demo.play();
   }
 
-  public say(text: string): void {
-    this.speechBackend.triggerDemoSpeech(text);
-  }
-
-  public setAgent(agentId: string): void {
-    setActiveAgentId(agentId);
-    this.events.emit('toast', { message: `Zmieniono agenta na: ${agentId}`, type: 'success' });
+  public stopDemo(): void {
+    this.demo.stop();
   }
 
   public setInputDevice(deviceId: string | null): void {
-    this.speechBackend.setInputDevice(deviceId);
+    this.deps.mic.setDeviceId(deviceId);
   }
 
-  public async listInputDevices(): Promise<Array<{ id: string; label: string }>> {
-    return this.speechBackend.listInputDevices();
+  public listInputDevices(): Promise<Array<{ id: string; label: string }>> {
+    return this.deps.mic.listDevices();
   }
 
-  public async runPocStress(): Promise<void> {
-    this.events.emit('toast', {
-      message: 'Uruchamianie testu PoC Stress (3 sekwencje z przerwaniami)...',
-      type: 'success',
-    });
-    this.events.emit('transcript:user', 'Test obciążeniowy PoC');
+  /** Connected to `SpeechOutput`: speech without a call also has a `voice:state`. */
+  public onSounding(): void {
+    this.publishVoiceState();
+  }
 
-    this.events.emit('transcript:agent', '[Faza 1/3] Mówię zdanie, które zostanie przerwane w połowie...');
-    this.speechBackend.triggerDemoSpeech('First phrase will be abruptly interrupted midway.');
-    await new Promise((resolve) => setTimeout(resolve, 600));
+  public dispose(): void {
+    this.stopDemo();
+    this.session.stop();
+    this.deps.mic.onLost = () => undefined;
+    this.deps.mic.onDropped = () => undefined;
+    this.deps.embedBridge.setCallbacks({ onConnect: undefined, onDisconnect: undefined, onInterrupt: undefined, onSay: undefined });
+  }
 
-    this.audioEngine.hardStop();
-    this.events.emit('speech:interruption', 'poc-stress');
-    this.events.emit('toast', { message: 'Przerwanie 1/2 zrealizowane', type: 'success' });
-    await new Promise((resolve) => setTimeout(resolve, 300));
+  private isStageReady(): boolean {
+    const isReady = this.deps.hasAvatar();
+    if (!isReady) console.warn('[Conversation] Not started: there is no avatar on the stage.');
+    return isReady;
+  }
 
-    this.events.emit('transcript:agent', '[Faza 2/3] Natychmiastowa druga wypowiedź i szybkie cięcie...');
-    this.speechBackend.triggerDemoSpeech('Second phrase tested for bilabial stop.');
-    await new Promise((resolve) => setTimeout(resolve, 400));
+  private report(code: VoiceErrorCode, wasLive: boolean): void {
+    this.deps.events.emit('voice:error', code);
+    this.deps.embedBridge.notifyError(code, voiceErrorText(code, wasLive).sentence);
+  }
 
-    this.audioEngine.hardStop();
-    this.events.emit('speech:interruption', 'poc-stress');
-    this.events.emit('toast', { message: 'Przerwanie 2/2 zrealizowane', type: 'success' });
-    await new Promise((resolve) => setTimeout(resolve, 300));
+  private publishPhase(phase: SessionPhase): void {
+    if (phase === this.phase) return;
+    this.phase = phase;
+    if (phase === 'live') this.wasLive = true;
+    else if (phase === 'mic-prompt') this.wasLive = false;
+    this.deps.embedBridge.notifyPhase(phase);
+  }
 
-    this.events.emit('transcript:agent', '[Faza 3/3] Pełna fraza bez przerwania — naturalny powrót do spoczynku.');
-    this.speechBackend.triggerDemoSpeech('Final smooth sentence demonstrating natural relaxation.');
-    this.events.emit('toast', { message: 'Test PoC Stress zakończony sukcesem (0 wycieków węzłów)', type: 'success' });
+  private setHearing({ phase, turn, muted, paused }: Readonly<SessionState>): void {
+    const isHearing = phase === 'live' && turn === 'user' && !muted && !paused;
+    if (isHearing === this.isHearing) return;
+    this.isHearing = isHearing;
+    if (!isHearing) this.clearLevel();
+  }
+
+  private clearLevel(): void {
+    this.meter.reset();
+    this.deps.events.emit('mic:level', 0);
+  }
+
+  private measure(pcm: Int16Array): void {
+    const level = this.isHearing ? this.meter.push(pcm, MIC_RATE) : null;
+    if (level !== null) this.deps.events.emit('mic:level', level);
+  }
+
+  /** `voice:state` has four values and stays as it is for pages that embed the avatar. */
+  private publishVoiceState(): void {
+    const next = this.toVoiceState();
+    if (next === this.voiceState) return;
+    this.voiceState = next;
+    this.deps.events.emit('voice:state', next);
+    this.deps.embedBridge.notifyStateChange(next);
+  }
+
+  private toVoiceState(): VoiceState {
+    const { phase, turn } = this.session.getState();
+    if (phase === 'off') {
+      const { output } = this.deps;
+      return output.sounding && output.owner() !== 'compare' ? 'speaking' : 'idle';
+    }
+    if (turn === 'agent') return 'speaking';
+    // It says whose turn it is, not whether the microphone is on: muted is still "listening".
+    return phase === 'live' && turn === 'user' ? 'listening' : 'thinking';
   }
 }

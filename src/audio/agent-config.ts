@@ -1,66 +1,39 @@
 /**
- * Konfiguracja integracji z agentem konwersacyjnym ElevenAgents (docs/2)
+ * Where the page finds its agent (docs/2). The settings of the agent itself are in agent_configs/.
  */
 export interface AgentConfig {
-  /** Identyfikator publicznego lub prywatnego agenta */
+  /** Identifier of the public or private agent */
   agentId: string;
-  /** Podstawowy URL endpointu WebSocket */
+  /** Base URL of the WebSocket endpoint */
   wssBaseUrl: string;
-  /** Format audio wejściowego z mikrofonu */
-  inputAudioFormat: 'pcm_16000';
-  /** Format audio wyjściowego z agenta */
-  outputAudioFormat: 'pcm_44100';
-  /** Lista subskrybowanych zdarzeń klienta */
-  clientEvents: string[];
-  /** Nazwa i rola awatara */
-  systemRole: string;
 }
 
 export const DEFAULT_AGENT_CONFIG: AgentConfig = {
-  agentId: 'agent_9701maqm9w46fw4teaa8bma2ht1v',
+  // This id is public, like everything here. So the agent behind it must have no access to private data (no mail, no
+  // calendar, no notes) and needs the limits of agent_configs/avatar.json.
+  // The public build (npm run build:public) ships without an agent. The bundler removes the id from its output.
+  agentId: import.meta.env.VITE_PUBLIC_DEMO === '1' ? '' : 'agent_9701maqm9w46fw4teaa8bma2ht1v',
   wssBaseUrl: 'wss://api.elevenlabs.io/v1/convai/conversation',
-  inputAudioFormat: 'pcm_16000',
-  outputAudioFormat: 'pcm_44100',
-  clientEvents: [
-    'audio',
-    'interruption',
-    'user_transcript',
-    'agent_response',
-    'ping',
-    'vad_score',
-    'agent_response_correction',
-    'client_tool_call',
-  ],
-  systemRole: 'Conversational 3D Avatar Assistant',
 };
 
-let memoryAgentId = DEFAULT_AGENT_CONFIG.agentId;
+export type AgentIdSource = 'url' | 'settings' | 'default' | 'none';
 
 /**
- * Pobiera aktywny agent_id z parametru URL ?agent_id= lub localStorage, z fallbackiem do domyślnego
+ * The agent that a call would use, and where its id comes from: the address, then the settings, then the build.
+ * In a frame of another page only the address counts. Otherwise the owner of the build would pay for the visitors of
+ * strangers, or an id that somebody saved in this browser would answer on the page of a customer.
  */
-export function getActiveAgentId(): string {
-  if (typeof window !== 'undefined' && window.location) {
-    const params = new URLSearchParams(window.location.search);
-    const fromUrl = params.get('agent_id');
-    if (fromUrl && fromUrl.trim() !== '') {
-      return fromUrl.trim();
-    }
-  }
-
-  if (typeof localStorage !== 'undefined') {
-    const fromStorage = localStorage.getItem('elevenlabs_agent_id');
-    if (fromStorage && fromStorage.trim() !== '') {
-      return fromStorage.trim();
-    }
-  }
-
-  return memoryAgentId;
-}
-
-export function setActiveAgentId(agentId: string): void {
-  memoryAgentId = agentId;
-  if (typeof localStorage !== 'undefined') {
-    localStorage.setItem('elevenlabs_agent_id', agentId);
-  }
+export function resolveAgentId(
+  storeValue: string | undefined,
+  search: string = typeof window !== 'undefined' && window.location ? window.location.search : '',
+  isFramed: boolean = typeof window !== 'undefined' && window.self !== window.top
+): { id: string; source: AgentIdSource } {
+  const fromUrl = new URLSearchParams(search).get('agent_id')?.trim();
+  if (fromUrl) return { id: fromUrl, source: 'url' };
+  if (isFramed) return { id: '', source: 'none' };
+  const byDefault = DEFAULT_AGENT_CONFIG.agentId;
+  const fromStore = storeValue?.trim();
+  // Without a stored value the settings hand back the default.
+  if (fromStore && fromStore !== byDefault) return { id: fromStore, source: 'settings' };
+  return { id: byDefault, source: byDefault ? 'default' : 'none' };
 }

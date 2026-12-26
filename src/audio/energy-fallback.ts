@@ -1,21 +1,55 @@
 import { CharAlignment } from '../types/avatar';
 
+/** Analysis window (ms) matching syllable length. */
+const ENERGY_WINDOW_MS = 70;
+
+/** Int16 view over PCM bytes; copies when the byte offset is odd (an Int16Array view would throw). */
+function toInt16(pcmBytes: Uint8Array): Int16Array {
+  const length = Math.floor(pcmBytes.byteLength / 2);
+  if (pcmBytes.byteOffset % 2 !== 0) {
+    const copy = new Uint8Array(length * 2);
+    copy.set(pcmBytes.subarray(0, length * 2));
+    return new Int16Array(copy.buffer, 0, length);
+  }
+  return new Int16Array(pcmBytes.buffer, pcmBytes.byteOffset, length);
+}
+
+function samplesPerWindow(sampleRate: number): number {
+  if (!Number.isFinite(sampleRate) || sampleRate <= 0) {
+    throw new Error(`energy-fallback: invalid sample rate ${sampleRate}`);
+  }
+  return Math.max(1, Math.floor((sampleRate * ENERGY_WINDOW_MS) / 1000));
+}
+
+/** RMS (0..1) of the samples [start, end). */
+function rmsOf(int16: Int16Array, start: number, end: number): number {
+  let sumSq = 0;
+  for (let i = start; i < end; i++) {
+    const sample = int16[i] ?? 0; // i < end <= int16.length: always defined
+    sumSq += sample * sample;
+  }
+  return Math.sqrt(sumSq / Math.max(1, end - start)) / 32768;
+}
+
 /**
- * Tworzy syntetyczny alignment akustyczny jaw-only na podstawie analizy energii
- * próbek audio PCM (RMS w oknach 70 ms). Gwarantuje, że awatar ZAWSZE porusza
- * ustami synchronicznie z głosem agenta, nawet gdy backend ElevenLabs nie przesyła
- * metadanych 'alignment' w strumieniu WebSocket.
+ * Creates a synthetic jaw-only acoustic alignment from the energy analysis of
+ * PCM audio samples (RMS in 70 ms windows). Guarantees that the avatar ALWAYS moves
+ * its mouth in sync with the agent's voice, even when the ElevenLabs backend does not send
+ * 'alignment' metadata in the WebSocket stream.
  *
- * W przeciwieństwie do dawnego fallbacku NIE generuje fałszywych samogłosek
- * (A/O/E/I/U/M) — treść `chars` jest wypełniona spacjami (pusta mapa kształtów),
- * a energia RMS per okno trafia do `energies`. Decyzję o ruchu żuchwy
- * (jawOpen ∝ energia) podejmuje FaceController dla źródła 'energy-fallback'.
+ * Unlike the former fallback it does NOT generate false vowels
+ * (A/O/E/I/U/M) — the `chars` content is filled with spaces (empty shape map),
+ * and the per-window RMS energy goes to `energies`. The jaw-movement decision
+ * (jawOpen ∝ energy) is made by FaceController for the 'energy-fallback' source.
+ *
+ * The window count is ROUNDED, so a tail of at least half a window still becomes a slice (the
+ * speech at the end of a chunk gets its viseme); a shorter remainder is folded away. A
+ * non-positive or non-finite sample rate throws.
  */
 export function generateEnergyFallbackAlignment(pcmBytes: Uint8Array, sampleRate: number): CharAlignment {
-  const int16 = new Int16Array(pcmBytes.buffer, pcmBytes.byteOffset, Math.floor(pcmBytes.byteLength / 2));
-  const sliceMs = 70; // okno analizy 70ms odpowiadające długości sylaby
-  const samplesPerSlice = Math.max(1, Math.floor((sampleRate * sliceMs) / 1000));
-  const numSlices = Math.max(1, Math.floor(int16.length / samplesPerSlice));
+  const perSlice = samplesPerWindow(sampleRate);
+  const int16 = toInt16(pcmBytes);
+  const numSlices = Math.max(1, Math.round(int16.length / perSlice));
 
   const chars: string[] = [];
   const char_start_times_ms: number[] = [];
@@ -23,19 +57,13 @@ export function generateEnergyFallbackAlignment(pcmBytes: Uint8Array, sampleRate
   const energies: number[] = [];
 
   for (let s = 0; s < numSlices; s++) {
-    const startSample = s * samplesPerSlice;
-    const endSample = Math.min(int16.length, startSample + samplesPerSlice);
-    let sumSq = 0;
-    for (let i = startSample; i < endSample; i++) {
-      sumSq += int16[i] * int16[i];
-    }
-    const count = Math.max(1, endSample - startSample);
-    const rms = Math.sqrt(sumSq / count) / 32768; // 0.0 - 1.0
+    const startSample = s * perSlice;
+    const endSample = Math.min(int16.length, startSample + perSlice);
 
     chars.push(' ');
-    energies.push(rms);
-    char_start_times_ms.push(s * sliceMs);
-    char_durations_ms.push(sliceMs);
+    energies.push(rmsOf(int16, startSample, endSample));
+    char_start_times_ms.push(s * ENERGY_WINDOW_MS);
+    char_durations_ms.push(ENERGY_WINDOW_MS);
   }
 
   return {

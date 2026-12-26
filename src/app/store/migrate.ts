@@ -1,25 +1,18 @@
 /**
- * Migracja legacy localStorage → blob `avatar_settings_v1` (Faza 11).
+ * Takes over the settings of v1.0, which had one localStorage key each, into the `avatar_settings_v1` entry.
+ * Nothing else in the app reads or writes the old keys.
  *
- * Kontrakt (11-01):
- * - czyta legacy TYLKO gdy blob nie istnieje (idempotencja),
- * - przed pierwszym zapisem tworzy backup `avatar_settings_backup_<ts>` z surowych kluczy,
- * - uszkodzony JSON jednego pola nie przerywa migracji (default dla tego pola, reszta zachowana),
- * - `avatar_settings_mic_sensitivity` jest ignorowany (martwe pole, UI-05),
- * - klucze legacy NIE są usuwane (write-through mirror do czasu 11-04).
+ * - reads them ONLY when the present entry does not exist (idempotence),
+ * - before the first write creates a backup `avatar_settings_backup_<ts>` of the raw keys,
+ * - a corrupted JSON in one field does not abort the migration (default for that field, the rest kept),
+ * - `avatar_settings_mic_sensitivity` is ignored (dead field, UI-05),
+ * - the old keys are NOT removed.
  */
-import {
-  SettingsStateV1,
-  StorageLike,
-  validateSettings,
-} from './settings-schema';
-import {
-  DEFAULT_CALIBRATION_PROFILE,
-} from '../../lipsync/calibration';
+import { changedSettings, SettingsStateV1, StorageLike, validateSettings } from './settings-schema';
 
 export const BLOB_KEY = 'avatar_settings_v1';
 
-/** Mapa: pole logiczne → klucz legacy (mirror w legacy-bridge). */
+/** Setting → its old key. */
 export const LEGACY_KEYS = {
   calibration: 'avatar_lip_calibration_profile_v3',
   visemeOverrides: 'avatar_viseme_overrides_v1',
@@ -30,8 +23,6 @@ export const LEGACY_KEYS = {
   volume: 'avatar_settings_volume',
   a2fUrl: 'avatar_a2f_url',
 } as const;
-
-export type LegacyKeyName = keyof typeof LEGACY_KEYS;
 
 function readRaw(storage: StorageLike, key: string): string | null {
   try {
@@ -46,14 +37,14 @@ function parseJson(raw: string | null): unknown {
   try {
     return JSON.parse(raw) as unknown;
   } catch (error) {
-    console.warn('[Migrate] Uszkodzony JSON w kluczu legacy — używam domyślnej wartości pola:', error);
+    console.warn('[Migrate] Corrupted JSON in a legacy key — using the default field value:', error);
     return undefined;
   }
 }
 
 /**
- * Buduje blob v1 z kluczy legacy. Zwraca `null`, gdy blob już istnieje.
- * Po sukcesie zapisuje backup i blob do storage.
+ * Builds the v1 blob from legacy keys. Returns `null` when the blob already exists.
+ * On success it saves the backup and the blob to storage.
  */
 export function migrateLegacy(storage: StorageLike, now: () => number = Date.now): SettingsStateV1 | null {
   if (readRaw(storage, BLOB_KEY) !== null) return null;
@@ -67,28 +58,26 @@ export function migrateLegacy(storage: StorageLike, now: () => number = Date.now
   const rawVolume = readRaw(storage, LEGACY_KEYS.volume);
   const rawA2fUrl = readRaw(storage, LEGACY_KEYS.a2fUrl);
 
-  const parsedCalibration = parseJson(rawCalibration);
-  const candidate: Record<string, unknown> = {
+  // The check of the schema leaves out what is missing or broken.
+  const candidate = {
     schemaVersion: 1,
     user: {
-      theme: rawTheme === 'dark' || rawTheme === 'light' ? rawTheme : undefined,
+      theme: rawTheme,
       volume: rawVolume !== null ? Number.parseFloat(rawVolume) : undefined,
-      animationSource: typeof rawAnimSource === 'string' && rawAnimSource.trim() !== '' ? rawAnimSource : undefined,
+      animationSource: rawAnimSource,
     },
     studio: {
-      agentId: typeof rawAgentId === 'string' ? rawAgentId : undefined,
-      a2fUrl: typeof rawA2fUrl === 'string' ? rawA2fUrl : undefined,
-      lipSyncEngine: rawEngine === 'phoneme' || rawEngine === 'char' ? rawEngine : undefined,
-      calibration: parsedCalibration,
+      agentId: rawAgentId,
+      a2fUrl: rawA2fUrl,
+      lipSyncEngine: rawEngine,
+      calibration: parseJson(rawCalibration),
       visemeOverrides: parseJson(rawOverrides),
     },
   };
 
   const result = validateSettings(candidate);
-  const state: SettingsStateV1 = result.ok ? result.value : { ...validateDefaults() };
-  if (!result.ok) {
-    console.warn('[Migrate] Walidacja po migracji nie powiodła się — używam defaultów:', result.error);
-  }
+  if (!result.ok) return null; // cannot happen: `candidate` is an object of this version
+  const state = result.value;
 
   try {
     const backup: Record<string, string> = {};
@@ -99,36 +88,10 @@ export function migrateLegacy(storage: StorageLike, now: () => number = Date.now
     if (Object.keys(backup).length > 0) {
       storage.setItem(`avatar_settings_backup_${now()}`, JSON.stringify(backup));
     }
-    storage.setItem(BLOB_KEY, JSON.stringify(state));
+    storage.setItem(BLOB_KEY, JSON.stringify(changedSettings(state)));
   } catch (error) {
-    console.warn('[Migrate] Nie udało się zapisać backupu/blobu ustawień:', error);
+    console.warn('[Migrate] Could not save the settings backup/blob:', error);
   }
 
   return state;
-}
-
-function validateDefaults(): SettingsStateV1 {
-  const fallback = validateSettings({ schemaVersion: 1 });
-  if (fallback.ok) return fallback.value;
-  // validateSettings na poprawnym obiekcie nie może zawieść — zabezpieczenie typów.
-  return {
-    schemaVersion: 1,
-    user: {
-      uiMode: 'user',
-      volume: 1,
-      theme: 'dark',
-      scenePreset: 'studio-dark',
-      scenePresetManual: false,
-      animationSource: 'viseme',
-      micDeviceId: null,
-    },
-    studio: {
-      agentId: '',
-      a2fUrl: 'http://127.0.0.1:8000',
-      lipSyncEngine: 'phoneme',
-      calibration: { ...DEFAULT_CALIBRATION_PROFILE },
-      visemeOverrides: {},
-      locks: {},
-    },
-  };
 }

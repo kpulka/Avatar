@@ -1,22 +1,17 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { AvatarLoader, LoadedAvatar } from '../types/avatar';
 import { ArKitBlendshapeDriver } from './face-driver';
 import { assertRequiredShapes, normalizeShapeName, REQUIRED_SHAPES } from './shape-normalizer';
 
 export class MetaPersonLoader implements AvatarLoader {
-  private readonly gltfLoader: GLTFLoader;
-  private readonly dracoLoader: DRACOLoader;
+  private readonly gltfLoader = new GLTFLoader();
 
-  constructor() {
-    this.gltfLoader = new GLTFLoader();
-    this.dracoLoader = new DRACOLoader();
-    this.dracoLoader.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.6/');
-    this.gltfLoader.setDRACOLoader(this.dracoLoader);
-  }
-
-  public async load(urlOrFile: string | File, scene?: THREE.Scene): Promise<LoadedAvatar> {
+  /**
+   * `onProgress` gets the bytes that have arrived so far. Measuring them against the size of the file is up to the
+   * caller: a server that compresses names the compressed size, while the browser counts after unpacking.
+   */
+  public async load(urlOrFile: string | File, scene?: THREE.Scene, onProgress?: (loadedBytes: number) => void): Promise<LoadedAvatar> {
     let url: string;
     let isBlob = false;
 
@@ -28,7 +23,7 @@ export class MetaPersonLoader implements AvatarLoader {
     }
 
     try {
-      const gltf = await this.gltfLoader.loadAsync(url);
+      const gltf = await this.gltfLoader.loadAsync(url, (event) => onProgress?.(event.loaded));
       const avatar = gltf.scene;
       avatar.name = 'MetaPersonAvatar';
 
@@ -41,16 +36,16 @@ export class MetaPersonLoader implements AvatarLoader {
           const mesh = child as THREE.Mesh;
           const dict = mesh.morphTargetDictionary!;
 
-          // Zabezpieczenie przed obcinaniem geometrii przy deformacji (docs/1)
+          // Protection against geometry clipping under deformation (docs/1)
           mesh.frustumCulled = false;
           mesh.castShadow = true;
           mesh.receiveShadow = true;
 
-          // Sprawdzamy czy siatka zawiera klucze aparatu mowy lub mimiki twarzy ARKit
+          // Check whether the mesh contains speech-apparatus or ARKit facial-expression keys
           const keys = Object.keys(dict).map(normalizeShapeName);
           const hasFacialKeys = keys.some(
             (k) =>
-              REQUIRED_SHAPES.includes(k as any) ||
+              (REQUIRED_SHAPES as readonly string[]).includes(k) ||
               k.startsWith('eye') ||
               k.startsWith('brow') ||
               k.startsWith('mouth') ||
@@ -69,7 +64,16 @@ export class MetaPersonLoader implements AvatarLoader {
         }
       });
 
-      // Jeśli nie znaleziono bezpośrednio po kluczach mimiki, sprawdź wszystkie siatki z jakimikolwiek morph targetami
+      // Shadows: every mesh receives; eyes, corneas and lashes do not cast (avoids self-shadowed dark eyes)
+      avatar.traverse((child) => {
+        const mesh = child as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        const n = mesh.name.toLowerCase();
+        mesh.receiveShadow = true;
+        mesh.castShadow = !(n.includes('eye') || n.includes('cornea') || n.includes('lash'));
+      });
+
+      // If not found directly by the expression keys, check all meshes that have any morph targets
       if (speechMeshes.length === 0) {
         avatar.traverse((child) => {
           if ((child as THREE.Mesh).isMesh && (child as THREE.Mesh).morphTargetDictionary) {
@@ -86,27 +90,27 @@ export class MetaPersonLoader implements AvatarLoader {
         });
       }
 
-      // Fail-fast walidacja: bez wymaganych blendshape'ów lips-sync nie ma prawa działać
+      // Fail-fast validation: without the required blendshapes lip-sync has no right to work
       assertRequiredShapes(allAvailableShapeNames);
 
       const faceDriver = new ArKitBlendshapeDriver(speechMeshes, masterMorphDict || {});
 
-      // Dostosuj skalę i wycentrowanie riga jeśli to konieczne
+      // Adjust the rig scale and centering if necessary
       const box = new THREE.Box3().setFromObject(avatar);
       const size = new THREE.Vector3();
       box.getSize(size);
 
-      // Jeśli model jest wyższy niż 3 jednostki lub mniejszy niż 0.3, znormalizuj
+      // If the model is taller than 3 units or smaller than 0.3, normalize it
       if (size.y > 0) {
-        const scaleFactor = 1.75 / size.y; // przybliżenie naturalnego wzrostu człowieka
+        const scaleFactor = 1.75 / size.y; // approximation of natural human height
         avatar.scale.setScalar(scaleFactor);
       }
 
-      // Ustawienie stóp/bazy na podłożu
+      // Place the feet/base on the ground
       box.setFromObject(avatar);
       avatar.position.y -= box.min.y;
 
-      // Złagodzenie domyślnej postawy T-Pose do naturalnej pozycji spoczynkowej
+      // Relax the default T-Pose into a natural resting pose
       relaxArmsToNaturalPose(avatar);
 
       if (scene) {
@@ -125,23 +129,19 @@ export class MetaPersonLoader implements AvatarLoader {
       }
     }
   }
-
-  public dispose(): void {
-    this.dracoLoader.dispose();
-  }
 }
 
 /**
- * Ustawia kości ramion z surowej postawy T-Pose w naturalną, spoczynkową pozycję wzdłuż ciała
+ * Moves the arm bones from the raw T-Pose into a natural resting pose along the body
  */
-export function relaxArmsToNaturalPose(root: THREE.Object3D): void {
+function relaxArmsToNaturalPose(root: THREE.Object3D): void {
   const leftArm = root.getObjectByName('LeftArm');
   const rightArm = root.getObjectByName('RightArm');
   const leftForeArm = root.getObjectByName('LeftForeArm');
   const rightForeArm = root.getObjectByName('RightForeArm');
 
   if (leftArm) {
-    // Obrót ramienia w dół wzdłuż tułowia (~68° opuszczenie ramion do naturalnej pozycji A-pose)
+    // Rotate the arm down along the torso (~68° lowering the arms into a natural A-pose)
     leftArm.rotateX(1.18);
   }
   if (rightArm) {
@@ -154,4 +154,3 @@ export function relaxArmsToNaturalPose(root: THREE.Object3D): void {
     rightForeArm.rotateX(0.15);
   }
 }
-

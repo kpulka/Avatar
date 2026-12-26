@@ -1,10 +1,13 @@
 /**
- * StudioShell (Faza 11, 11-03): prawy drawer z tabami z rejestru paneli + lewe drawery
- * dla paneli z `region: 'left'` (Wizemy, Inspektor). Lazy mount aktywnych paneli,
- * per-panel error boundary przez PanelRegistry.
+ * StudioShell (Phase 11, 11-03): right drawer with tabs from the panel registry + left drawers
+ * for panels with `region: 'left'` (Visemes, Inspector). Lazy mount of active panels,
+ * per-panel error boundary via PanelRegistry.
  */
 import { PanelContext, PanelRegistry } from './panel-registry';
-import { el } from '../shared/dom';
+import { createRecordingSign } from './recording-sign';
+import { el, uid } from '../shared/dom';
+import { icon, IconName } from '../shared/icons';
+import { t } from '../../app/copy';
 
 export interface StudioShellOptions {
   registry: PanelRegistry;
@@ -18,34 +21,38 @@ export interface StudioShell {
   close(): void;
   isOpen(): boolean;
   openTab(id: string): void;
-  toggleLeft(id: string): void;
   destroy(): void;
 }
+
+const panelIcon = (name: IconName | '', size?: number): SVGSVGElement[] => (name ? [icon(name, size)] : []);
 
 export function createStudioShell(options: StudioShellOptions): StudioShell {
   const { registry, contextFactory, host } = options;
   const rightPanels = registry.list('studio').filter((panel) => (panel.region ?? 'right') === 'right');
   const leftPanels = registry.list('studio').filter((panel) => panel.region === 'left');
 
-  // ---- prawy drawer z tabami
-  const closeButton = el('button', {
-    className: 'btn-drawer-close',
-    text: '✕',
-    type: 'button',
-    ariaLabel: 'Zamknij studio',
-  });
-  const drawer = el('aside', { className: 'side-drawer right-drawer hidden' });
-  const tablist = el('div', { className: 'studio-tabs', attrs: { role: 'tablist', 'aria-label': 'Panele studia' } });
-  const body = el('div', { className: 'drawer-body studio-tab-body' });
+  // ---- right drawer with tabs
+  const closeButton = el(
+    'button',
+    {
+      className: 'btn-drawer-close',
+      type: 'button',
+      ariaLabel: t('studio.closeAria'),
+    },
+    [icon('close')]
+  );
+  const drawer = el('section', { className: 'side-drawer right-drawer hidden', ariaLabel: t('studio.title') });
+  const tablist = el('div', { className: 'studio-tabs', attrs: { role: 'tablist', 'aria-label': t('studio.tabsAria') } });
+  // One shared tabpanel: WAI-ARIA Tabs allow a single panel element whose labelling follows the active tab.
+  const body = el('div', { id: uid('studio-tabpanel'), className: 'drawer-body studio-tab-body', role: 'tabpanel' });
   const header = el('div', { className: 'drawer-header' }, [
     el('div', { className: 'drawer-title-group' }, [
-      el('span', { className: 'drawer-header-icon', text: '🛠️' }),
-      el('div', {}, [
-        el('h3', { text: 'Studio' }),
-        el('p', { className: 'drawer-subtitle', text: 'Konfiguracja i diagnostyka awatara' }),
-      ]),
+      el('span', { className: 'drawer-header-icon' }, [icon('settings', 20)]),
+      el('div', {}, [el('h2', { text: t('studio.title') }), el('p', { className: 'drawer-subtitle', text: t('studio.subtitle') })]),
     ]),
   ]);
+  const recording = createRecordingSign(contextFactory(header).services.recorder);
+  if (recording) header.append(recording.root);
   header.append(closeButton);
   drawer.append(header, tablist, body);
 
@@ -55,6 +62,8 @@ export function createStudioShell(options: StudioShellOptions): StudioShell {
   const openTab = (id: string): void => {
     const definition = registry.get(id);
     if (!definition || definition.visibleIn !== 'studio' || definition.region === 'left') return;
+    // Mounting the open panel again would end what it is doing. One that failed to mount gets a new try.
+    if (id === activeId && registry.isMounted(id)) return;
     if (activeId && activeId !== id) {
       registry.destroy(activeId);
     }
@@ -64,72 +73,130 @@ export function createStudioShell(options: StudioShellOptions): StudioShell {
     for (const [key, button] of tabButtons) {
       button.classList.toggle('active', key === id);
       button.setAttribute('aria-selected', key === id ? 'true' : 'false');
+      // Roving tabindex: only the active tab sits in the Tab order.
+      button.tabIndex = key === id ? 0 : -1;
     }
+    const activeButton = tabButtons.get(id);
+    if (activeButton) body.setAttribute('aria-labelledby', activeButton.id);
   };
 
   for (const panel of rightPanels) {
-    const button = el('button', {
-      className: 'studio-tab',
-      type: 'button',
-      attrs: { role: 'tab', 'aria-selected': 'false', 'data-panel': panel.id },
-    }, [
-      el('span', { className: 'btn-icon', text: panel.icon }),
-      el('span', { className: 'btn-label', text: panel.title }),
-    ]);
+    const button = el(
+      'button',
+      {
+        id: uid(`tab-${panel.id}`),
+        className: 'studio-tab',
+        type: 'button',
+        attrs: { role: 'tab', 'aria-selected': 'false', 'aria-controls': body.id, 'data-panel': panel.id, tabindex: '-1' },
+      },
+      [el('span', { className: 'btn-icon' }, panelIcon(panel.icon)), el('span', { className: 'btn-label', text: panel.title })]
+    );
     button.addEventListener('click', () => openTab(panel.id));
     tabButtons.set(panel.id, button);
     tablist.append(button);
   }
+  // Before the first selection the first tab must be reachable by keyboard.
+  const firstPanel = rightPanels[0];
+  const firstTab = firstPanel ? tabButtons.get(firstPanel.id) : undefined;
+  if (firstTab) firstTab.tabIndex = 0;
 
-  // ---- lewe drawery (Wizemy, Inspektor)
+  // WAI-ARIA Tabs keyboard model: arrows move + select (selection follows focus), Home/End jump.
+  tablist.addEventListener('keydown', (event) => {
+    const ids = rightPanels.map((panel) => panel.id);
+    const currentIndex = ids.findIndex((panelId) => tabButtons.get(panelId) === document.activeElement);
+    if (currentIndex === -1) return;
+    let nextIndex: number;
+    switch (event.key) {
+      case 'ArrowRight':
+        nextIndex = (currentIndex + 1) % ids.length;
+        break;
+      case 'ArrowLeft':
+        nextIndex = (currentIndex - 1 + ids.length) % ids.length;
+        break;
+      case 'Home':
+        nextIndex = 0;
+        break;
+      case 'End':
+        nextIndex = ids.length - 1;
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+    const nextId = ids[nextIndex];
+    if (nextId === undefined) return;
+    openTab(nextId);
+    tabButtons.get(nextId)?.focus();
+  });
+
+  // ---- left drawers (Visemes, Inspector)
   const root = el('div', { className: 'studio-shell hidden' });
   const leftColumn = el('div', { className: 'studio-left-toggles' });
-  const leftDrawers = new Map<string, { drawer: HTMLElement; mounted: boolean }>();
+
+  /** The two left drawers stand in the same place: at most one is open. */
+  let closeLeft: (() => void) | null = null;
 
   for (const panel of leftPanels) {
-    const drawerEl = el('aside', { className: 'side-drawer left-drawer hidden' });
+    const drawerEl = el('section', { className: 'side-drawer left-drawer hidden', ariaLabel: panel.title });
     const panelBody = el('div', { className: 'drawer-body' });
-    const panelClose = el('button', {
-      className: 'btn-drawer-close',
-      text: '✕',
-      type: 'button',
-      ariaLabel: `Zamknij ${panel.title}`,
-    });
+    const panelClose = el(
+      'button',
+      {
+        className: 'btn-drawer-close',
+        type: 'button',
+        ariaLabel: t('studio.leftCloseAria', { panel: panel.title }),
+      },
+      [icon('close')]
+    );
     const panelHeader = el('div', { className: 'drawer-header' }, [
       el('div', { className: 'drawer-title-group' }, [
-        el('span', { className: 'drawer-header-icon', text: panel.icon }),
-        el('div', {}, [el('h3', { text: panel.title })]),
+        el('span', { className: 'drawer-header-icon' }, panelIcon(panel.icon, 20)),
+        el('div', {}, [el('h2', { text: panel.title })]),
       ]),
     ]);
     panelHeader.append(panelClose);
     drawerEl.append(panelHeader, panelBody);
 
-    const toggleButton = el('button', {
-      className: 'dock-icon-btn studio-left-toggle',
-      type: 'button',
-      ariaLabel: `Otwórz ${panel.title}`,
-    }, [
-      el('span', { className: 'btn-icon', text: panel.icon }),
-      el('span', { className: 'icon-label', text: panel.title }),
-    ]);
+    const toggleButton = el(
+      'button',
+      {
+        className: 'dock-icon-btn studio-left-toggle',
+        type: 'button',
+        attrs: { 'aria-expanded': 'false' },
+      },
+      [el('span', { className: 'btn-icon' }, panelIcon(panel.icon)), el('span', { className: 'icon-label', text: panel.title })]
+    );
 
-    const entry = { drawer: drawerEl, mounted: false };
-    leftDrawers.set(panel.id, entry);
+    let mounted = false;
 
+    const setOpen = (open: boolean): void => {
+      drawerEl.classList.toggle('hidden', !open);
+      toggleButton.classList.toggle('active', open);
+      toggleButton.setAttribute('aria-expanded', String(open));
+      root.classList.toggle('left-open', open); // the buttons move out of the way of the drawer
+    };
     const close = (): void => {
-      drawerEl.classList.add('hidden');
-      toggleButton.classList.remove('active');
+      setOpen(false);
+      closeLeft = null;
     };
 
     toggleButton.addEventListener('click', () => {
-      const hidden = drawerEl.classList.toggle('hidden');
-      toggleButton.classList.toggle('active', !hidden);
-      if (!hidden && !entry.mounted) {
+      if (!drawerEl.classList.contains('hidden')) {
+        close();
+        return;
+      }
+      closeLeft?.();
+      setOpen(true);
+      closeLeft = close;
+      if (!mounted) {
         registry.mount(panel.id, contextFactory(panelBody));
-        entry.mounted = true;
+        mounted = true;
       }
     });
-    panelClose.addEventListener('click', close);
+    panelClose.addEventListener('click', () => {
+      close();
+      toggleButton.focus();
+    });
 
     leftColumn.append(toggleButton);
     root.append(drawerEl);
@@ -142,15 +209,19 @@ export function createStudioShell(options: StudioShellOptions): StudioShell {
     drawer.classList.add('hidden');
     root.classList.add('hidden');
   };
-  closeButton.addEventListener('click', close);
+  closeButton.addEventListener('click', () => {
+    contextFactory(body).services.uiMode.set('user');
+    close(); // A locked uiMode is not written to the store, so nobody else would close the shell.
+  });
 
   return {
     el: root,
     open(): void {
       root.classList.remove('hidden');
       drawer.classList.remove('hidden');
-      if (!activeId && rightPanels.length > 0) {
-        openTab(rightPanels[0].id);
+      const firstPanel = rightPanels[0];
+      if (!activeId && firstPanel) {
+        openTab(firstPanel.id);
       }
     },
     close,
@@ -158,13 +229,8 @@ export function createStudioShell(options: StudioShellOptions): StudioShell {
       return !root.classList.contains('hidden');
     },
     openTab,
-    toggleLeft(id: string): void {
-      const entry = leftDrawers.get(id);
-      if (entry) {
-        entry.drawer.classList.toggle('hidden');
-      }
-    },
     destroy(): void {
+      recording?.destroy();
       registry.destroyAll();
       root.remove();
     },

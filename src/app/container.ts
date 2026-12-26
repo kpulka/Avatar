@@ -1,6 +1,6 @@
 /**
- * Composition root (Faza 11, 11-04): scena, audio, kontrolery, bus, shared UI,
- * rejestr paneli i StudioShell. `main.ts` pozostaje cienkim bootstrapem.
+ * Composition root (Phase 11, 11-04): scene, audio, controllers, bus, shared UI,
+ * panel registry and StudioShell. `main.ts` remains a thin bootstrap.
  */
 import { AppRenderer } from '../core/renderer';
 import { AppCamera } from '../core/camera';
@@ -9,24 +9,38 @@ import { StudioLighting } from '../scene/lighting';
 import { EnvironmentManager } from '../scene/environment';
 import { MetaPersonLoader } from '../avatar/meta-person-loader';
 import { AudioEngine } from '../audio/audio-engine';
-import { ElevenAgentsSpeechBackend } from '../audio/speech-backend';
+import { createAudibleClock } from '../audio/audible-clock';
+import { ElevenLabsBackend } from '../audio/elevenlabs-backend';
+import { SessionRecorder } from '../audio/session-recorder';
+import { MicCapture } from '../audio/mic-capture';
+import { resolveAgentId } from '../audio/agent-config';
 import { HeadMicroMovements } from '../realism/head-micro-movements';
 import { GazeSaccades } from '../realism/gaze-saccades';
 import { EmbedBridge } from '../prod/embed-bridge';
 import { TelemetryManager } from '../prod/telemetry';
 import { TypedEventBus } from './events';
+import { t } from './copy';
 import { AppEvents, AppServices } from './app-types';
 import { SettingsStore } from './store/settings-store';
-import { attachLegacyBridge } from './store/legacy-bridge';
+import { seenScene } from './store/settings-schema';
 import { createUiMode } from './ui-mode';
+import { createAvatarMessages } from './avatar-messages';
+import { createFrameLoop } from './frame-loop';
+import { createPresentationMode } from './presentation-mode';
+import { Scope } from './scope';
 import { ConversationController } from '../features/conversation-controller';
 import { AnimationController } from '../features/animation-controller';
+import { CaptionTimeline } from '../features/caption-timeline';
+import { setEmotionTool } from '../features/client-tools';
+import { SpeechOutput } from '../features/speech-output';
+import { StudioSamples } from '../features/studio-samples';
 import { TelemetryController } from '../features/telemetry-controller';
 import { SceneController } from '../features/scene-controller';
 import { LastTurnBuffer } from '../features/last-turn-buffer';
 import { CompareController } from '../features/compare-controller';
 import { ScenePresetController, ScenePresetHost } from '../features/scene-preset-controller';
 import { createDefaultAnimationSources } from '../lipsync/animation-sources';
+import { createConnectionBanner } from '../ui/user/connection-banner';
 import { createToast } from '../ui/shared/toast';
 import { createLoader } from '../ui/shared/loader';
 import { createModal } from '../ui/shared/modal';
@@ -39,10 +53,12 @@ import { createInspectorPanel } from '../ui/studio/panels/inspector-panel';
 import { createA2fPanel } from '../ui/studio/panels/a2f-panel';
 import { createSessionPanel } from '../ui/studio/panels/session-panel';
 import { createScenePanel } from '../ui/studio/panels/scene-panel';
+import { createComparePanel } from '../ui/studio/panels/compare-panel';
 import { createConversationDock } from '../ui/user/conversation-dock';
 import { createStatusPill } from '../ui/user/status-pill';
+import { createStateChip } from '../ui/user/state-chip';
+import { createWelcome } from '../ui/user/welcome';
 import { createCaptions } from '../ui/user/captions';
-import { createAlgorithmSwitcher } from '../ui/user/algorithm-switcher';
 import { createUserSettings } from '../ui/user/user-settings';
 
 export interface AppHandle {
@@ -54,96 +70,138 @@ export interface AppHandle {
   dispose(): void;
 }
 
-export function createApp(canvas: HTMLCanvasElement): AppHandle {
-  // ---- Core 3D + światło/środowisko (docs/5)
-  const renderer = new AppRenderer({ canvas });
+/** `main.ts` builds the renderer beforehand, in a task of its own: that alone takes up to half a second. */
+export function createApp(canvas: HTMLCanvasElement, renderer = new AppRenderer({ canvas })): AppHandle {
+  canvas.setAttribute('role', 'img');
+  canvas.setAttribute('aria-label', t('canvas.label'));
+
+  // dispose() releases in the opposite order of this function: what is built later goes first.
+  const scope = new Scope();
+
+  // ---- Core 3D + lighting/environment (docs/5)
+  scope.use(renderer);
   const camera = new AppCamera(canvas);
   const scene = new AppScene();
   const lighting = new StudioLighting();
   lighting.addToScene(scene.instance);
-  const environment = new EnvironmentManager(renderer.instance);
-  environment.setupRoomEnvironment(scene.instance);
+  const environment = scope.use(new EnvironmentManager(renderer.instance));
+  environment.setupSoftboxEnvironment(scene.instance);
   const loader = new MetaPersonLoader();
   const headMicro = new HeadMicroMovements();
   const gaze = new GazeSaccades();
 
-  // ---- Audio + mowa
-  const audioEngine = new AudioEngine();
-  const speechBackend = new ElevenAgentsSpeechBackend(audioEngine);
-  const embedBridge = new EmbedBridge();
+  // ---- Audio + speech
+  const audioEngine = scope.use(new AudioEngine()); // closes the AudioContext, too
+  const embedBridge = scope.use(new EmbedBridge());
+  const isFramed = window.self !== window.top;
 
-  // ---- Stan (F11): store + mirror legacy + tryb UI
+  // ---- State (F11): settings store + UI mode
   const store = new SettingsStore(localStorage);
-  const unsubLegacyBridge = attachLegacyBridge(store, localStorage);
-  const uiMode = createUiMode(store, { search: window.location.search, body: document.body });
-  const unsubUiModeShortcut = uiMode.attachShortcut(window);
+  const uiMode = createUiMode(store, { search: window.location.search, body: document.body, isFramed });
+  scope.add(uiMode.attachShortcut(window));
 
-  // Motyw i głośność z profilu — również przy zmianach ze store (panel Sesja, import).
+  // Theme and volume from the profile — also on store changes (Session panel, import).
   const applyAppearance = (): void => {
-    document.body.classList.toggle('theme-light', store.getEffective<'dark' | 'light'>('theme') === 'light');
-    audioEngine.masterGain.gain.setValueAtTime(
-      store.getEffective<number>('volume'),
-      audioEngine.ctx.currentTime
-    );
+    document.body.classList.toggle('theme-light', store.getEffective('theme') === 'light');
+    audioEngine.masterGain.gain.setValueAtTime(store.getEffective('volume'), audioEngine.ctx.currentTime);
   };
   applyAppearance();
-  const unsubStore = store.subscribe(() => applyAppearance());
+  scope.add(store.subscribe(() => applyAppearance()));
 
-  // ---- Bus + telemetria + shared UI
+  // ---- Bus + telemetry + shared UI
   const events = new TypedEventBus<AppEvents>();
   const telemetryManager = new TelemetryManager();
 
   const hostRoot = document.getElementById('ui-root') ?? document.getElementById('app') ?? document.body;
-  hostRoot.append(el('div', { className: 'vignette-overlay' }));
-  const toast = createToast(hostRoot);
-  const loaderUi = createLoader(hostRoot);
-  const modal = createModal(hostRoot);
-  const unsubToast = events.on('toast', (payload) => toast.show(payload.message, payload.type));
-  // Loader znika, gdy awatar jest gotowy — również w ścieżce fallbacku (demo avatar),
-  // bo `loadDefaultAvatar()` emituje `avatar:loaded` w obu przypadkach.
-  // Bez tego `hide()` nie był wołany nigdzie i pływający wskaźnik wisiał na ekranie na zawsze.
-  const unsubAvatarLoaded = events.on('avatar:loaded', () => loaderUi.hide());
+  const vignette = el('div', { className: 'vignette-overlay' });
+  hostRoot.append(vignette);
+  scope.add(() => vignette.remove());
+  const toast = scope.use(createToast(hostRoot));
+  const loaderUi = scope.use(createLoader(hostRoot, { onRetry: () => loadAvatar() }));
+  const modal = scope.use(createModal(hostRoot));
+  scope.add(events.on('toast', (payload) => toast.show(payload.message, payload.type)));
+  const announceLoad = createAvatarMessages({ events, loader: loaderUi, embedBridge }, scope);
+  const loadAvatar = (): void => {
+    announceLoad();
+    sceneController.loadDefaultAvatar();
+  };
 
   const ui: PanelUi = { toast, loader: loaderUi, modal };
 
-  // ---- Kontrolery
-  const sceneController = new SceneController({
-    renderer,
-    camera,
-    scene,
-    lighting,
-    environment,
-    loader,
-    headMicro,
-    gaze,
+  // ---- Controllers
+  const sceneController = scope.use(
+    new SceneController({
+      renderer,
+      camera,
+      scene,
+      lighting,
+      environment,
+      loader,
+      headMicro,
+      gaze,
+      events,
+      // The new face knows nothing of the queued sound: it would stand still while the old voice goes on.
+      onReplace: () => {
+        if (speechOutput.sounding) speechOutput.cancel();
+      },
+    })
+  );
+  const animationController = scope.use(new AnimationController({ audioEngine, events, store }));
+  const speechOutput = new SpeechOutput({
+    engine: audioEngine,
+    face: () => animationController.getFaceController(),
     events,
+    onSounding: () => conversationController.onSounding(),
   });
-  const conversationController = new ConversationController({
-    speechBackend,
-    audioEngine,
-    embedBridge,
+  scope.add(() => speechOutput.cancel()); // the live answer, a sample phrase or a comparison
+  const captionTimeline = scope.use(new CaptionTimeline(events, createAudibleClock(audioEngine.ctx)));
+  const samples = new StudioSamples({
+    output: speechOutput,
     events,
+    hasFace: () => animationController.getFaceController() !== null,
+    getA2fUrl: () => store.getEffective('a2fUrl'),
+    decode: (file) => audioEngine.ctx.decodeAudioData(file),
   });
-  const animationController = new AnimationController({
-    audioEngine,
-    events,
-    store,
-    speak: (text) => speechBackend.triggerDemoSpeech(text),
-  });
-  const telemetryController = new TelemetryController(telemetryManager, events);
+  const getAgent = () => resolveAgentId(store.getEffective('agentId'), window.location.search, isFramed);
+  // The build replaces the variable, so the public build does not even contain the recorder.
+  const recorder = import.meta.env.VITE_PUBLIC_DEMO === '1' || isFramed ? null : new SessionRecorder();
+  const conversationController = scope.use(
+    new ConversationController({
+      backend: new ElevenLabsBackend(
+        () => getAgent().id,
+        (agentId) => recorder?.begin(agentId)
+      ),
+      mic: new MicCapture(audioEngine.ctx),
+      output: speechOutput,
+      tools: [setEmotionTool((emotion) => animationController.setEmotion(emotion))],
+      embedBridge,
+      events,
+      say: (text) => void samples.say(text),
+      hasAvatar: () => sceneController.getAvatarInfo() !== null,
+      getAgent,
+    })
+  );
+  const telemetryController = scope.use(new TelemetryController(telemetryManager, events));
 
-  // ---- Porównywarka A/B (F11): bufor ostatniej tury + rejestr źródeł
-  const lastTurnBuffer = new LastTurnBuffer({ events });
+  // Gaze: the scene computes the weights, FaceController applies them (single morph writer);
+  // an A2F clip that carries its own eyes switches off the procedural eyes (morphs AND bones).
+  animationController.setGazeProvider(() => sceneController.getGazeWeights());
+  sceneController.setProceduralEyesGate(() => animationController.getFaceController()?.areProceduralEyesActive() ?? true);
+
+  // ---- A/B comparison (F11): last-turn buffer + source registry
+  const lastTurnBuffer = scope.use(new LastTurnBuffer({ events }));
   const animationSources = createDefaultAnimationSources();
-  const compareController = new CompareController({
-    buffer: lastTurnBuffer,
-    audioEngine,
-    getFaceController: () => animationController.getFaceController(),
-    getA2fUrl: () => store.getEffective<string>('a2fUrl'),
-    events,
-  });
+  const compareController = scope.use(
+    new CompareController({
+      buffer: lastTurnBuffer,
+      output: speechOutput,
+      getFaceController: () => animationController.getFaceController(),
+      getA2fUrl: () => store.getEffective('a2fUrl'),
+      events,
+    })
+  );
 
-  // ---- Presety sceny (F11): host mutuje światła/scenę/renderer/kamerę
+  // ---- Scene presets (F11): the host mutates lights/scene/renderer/camera
   const scenePresetHost: ScenePresetHost = {
     key: lighting.keyLight,
     fill: lighting.fillLight,
@@ -158,43 +216,44 @@ export function createApp(canvas: HTMLCanvasElement): AppHandle {
       renderer.instance.toneMappingExposure = value;
     },
   };
-  const scenePresetController = new ScenePresetController({
-    host: scenePresetHost,
-    store,
-    events,
-  });
+  const scenePresetController = scope.use(
+    new ScenePresetController({
+      host: scenePresetHost,
+      store,
+      events,
+    })
+  );
 
   const services: AppServices = {
     conversation: conversationController,
     animation: animationController,
+    samples,
     telemetry: telemetryController,
     scene: sceneController,
     animationSources,
     compare: compareController,
     lastTurn: { hasTurn: () => lastTurnBuffer.hasTurn() },
     scenePresets: {
-      apply: (id) => scenePresetController.apply(id),
       list: () => scenePresetController.list().map((preset) => ({ id: preset.id, label: preset.label })),
       getCurrentId: () => scenePresetController.getCurrentId(),
     },
+    uiMode,
+    isFramed,
+    recorder,
   };
 
-  // Urządzenie mikrofonu z profilu (F11) — stosowane przy starcie capture i przy zmianie.
+  // Microphone device from the profile (F11) — applied at capture start and on change.
   const applyInputDevice = (): void => {
-    conversationController.setInputDevice(store.getEffective<string | null>('micDeviceId'));
+    conversationController.setInputDevice(store.getEffective('micDeviceId'));
   };
   applyInputDevice();
-  const unsubMic = store.subscribe(() => applyInputDevice());
-  const unsubSceneTheme = store.subscribe((state) => scenePresetController.onThemeChange(state.user.theme));
-  const unsubSceneAttr = events.on('scene:preset', (id) => {
-    document.body.setAttribute('data-scene', id);
-  });
-  // Po załadowaniu awatara ponownie zastosuj kadr presetu (SceneController ustawia własny bust).
-  const unsubSceneReload = events.on('avatar:loaded', () => {
-    scenePresetController.apply(scenePresetController.getCurrentId());
-  });
+  scope.add(store.subscribe(() => applyInputDevice()));
+  scope.add(store.subscribe((state) => scenePresetController.onThemeChange(state.user.theme)));
+  scope.add(events.on('scene:preset', (id) => document.body.setAttribute('data-scene', id)));
+  // After the avatar loads, re-apply the preset framing (SceneController sets its own bust).
+  scope.add(events.on('avatar:loaded', () => scenePresetController.apply(scenePresetController.getCurrentId())));
 
-  // ---- Panele studia (rejestr + shell)
+  // ---- Studio panels (registry + shell)
   const registry = new PanelRegistry();
   registry.register(createAnimationPanel());
   registry.register(createVisemesPanel());
@@ -202,6 +261,7 @@ export function createApp(canvas: HTMLCanvasElement): AppHandle {
   registry.register(createA2fPanel());
   registry.register(createSessionPanel());
   registry.register(createScenePanel());
+  registry.register(createComparePanel());
 
   const contextFactory = (panelContainer: HTMLElement): PanelContext => ({
     store,
@@ -211,91 +271,58 @@ export function createApp(canvas: HTMLCanvasElement): AppHandle {
     container: panelContainer,
   });
 
-  // ---- Panele warstwy user (zawsze zamontowane) + studio shell
+  // ---- User-layer panels (always mounted) + studio shell
   const userHost = el('div', { className: 'user-layer' });
   hostRoot.append(userHost);
+  scope.add(() => userHost.remove());
   registry.register(createStatusPill());
+  registry.register(createWelcome());
+  registry.register(createStateChip());
   registry.register(createConversationDock());
   registry.register(createCaptions());
-  registry.register(createAlgorithmSwitcher());
+  registry.register(createConnectionBanner());
   registry.register(createUserSettings());
   for (const panel of registry.list('user')) {
     registry.mount(panel.id, contextFactory(userHost));
   }
 
-  const shell = createStudioShell({ registry, contextFactory, host: hostRoot });
+  const shell = scope.use(createStudioShell({ registry, contextFactory, host: hostRoot })); // unmounts the user layer, too
 
-  // Studio otwiera się automatycznie w trybie studio (odświeżane przy starcie).
+  // The studio opens automatically in studio mode (refreshed at start) and follows later mode switches
+  // (Ctrl+Shift+D, Settings toggle).
   if (uiMode.getMode() === 'studio') {
     shell.open();
   }
+  scope.add(
+    uiMode.onChange((mode) => {
+      if (mode === 'studio') shell.open();
+      else shell.close();
+    })
+  );
 
-  // ---- Globalne listenery (tylko composition root)
-  const onPointerMove = (event: PointerEvent): void => {
+  // ---- Global listeners (composition root only)
+  scope.listen(window, 'pointermove', (event) => {
     const normX = (event.clientX / window.innerWidth) * 2 - 1;
     const normY = -((event.clientY / window.innerHeight) * 2 - 1);
     sceneController.pointerMove(normX, normY);
-  };
-  window.addEventListener('pointermove', onPointerMove);
-
-  const onResize = (): void => {
+  });
+  scope.listen(window, 'resize', () => {
     renderer.setSize(window.innerWidth, window.innerHeight);
     camera.onResize(window.innerWidth, window.innerHeight);
-  };
-  window.addEventListener('resize', onResize);
-
-  // ---- Tryb prezentacji (H/Esc) — jeden globalny handler klawiatury w src/app
-  const exitPresentation = el('button', {
-    className: 'btn-exit-presentation hidden',
-    type: 'button',
-    text: '👁️ Pokaż Panel Sterowania',
-    ariaLabel: 'Pokaż interfejs',
   });
-  hostRoot.append(exitPresentation);
-  let presentation = false;
-  const setPresentation = (value: boolean): void => {
-    presentation = value;
-    document.body.classList.toggle('presentation-mode', value);
-    exitPresentation.classList.toggle('hidden', !value);
-  };
-  exitPresentation.addEventListener('click', () => setPresentation(false));
+  createPresentationMode(hostRoot, scope);
 
-  const onKeydown = (event: KeyboardEvent): void => {
-    if (event.ctrlKey || event.metaKey || event.altKey) return;
-    const target = event.target as HTMLElement | null;
-    const tag = target?.tagName?.toLowerCase();
-    if (tag === 'input' || tag === 'textarea' || tag === 'select' || target?.isContentEditable) return;
-    if (event.key === 'Escape' || event.key === 'h' || event.key === 'H') {
-      setPresentation(!presentation);
-    }
-  };
-  window.addEventListener('keydown', onKeydown);
-
-  // ---- Pętla render
-  let lastTimestamp = performance.now();
-  let rafId = 0;
-  let frameCount = 0;
-  let fpsWindowStart = performance.now();
-  const animate = (timestamp: number): void => {
-    rafId = requestAnimationFrame(animate);
-    const deltaMs = timestamp - lastTimestamp;
-    lastTimestamp = timestamp;
-    const dt = Math.min(0.1, deltaMs / 1000);
-
-    sceneController.update(dt, timestamp);
-    animationController.update(dt);
-    scenePresetController.update(dt);
-
-    // FPS dla telemetrii — okno 500 ms.
-    frameCount += 1;
-    const elapsed = timestamp - fpsWindowStart;
-    if (elapsed >= 500) {
-      const fps = Math.round((frameCount * 1000) / elapsed);
-      telemetryManager.updateFps(fps, deltaMs);
-      frameCount = 0;
-      fpsWindowStart = timestamp;
-    }
-  };
+  const startFrames = createFrameLoop(
+    {
+      renderer,
+      animation: animationController,
+      captions: captionTimeline,
+      scene: sceneController,
+      scenePresets: scenePresetController,
+      telemetry: telemetryManager,
+    },
+    scope
+  );
 
   return {
     services,
@@ -304,41 +331,17 @@ export function createApp(canvas: HTMLCanvasElement): AppHandle {
     shell,
     start(): void {
       applyInputDevice();
-      scenePresetController.apply(store.getEffective<string>('scenePreset'));
-      loaderUi.show('Ładowanie zrigowanego modelu MetaPerson 3D...');
-      sceneController.loadDefaultAvatar();
-      rafId = requestAnimationFrame(animate);
-      embedBridge.notifyReady();
-      console.log('Aplikacja Avatar zainicjalizowana pomyślnie.');
+      scenePresetController.apply(seenScene(store.getState().user));
+      loadAvatar();
+      void conversationController.prepareDemo();
+      startFrames();
+      console.debug('Avatar application initialized successfully.');
     },
-    dispose(): void {
-      cancelAnimationFrame(rafId);
-      window.removeEventListener('pointermove', onPointerMove);
-      window.removeEventListener('resize', onResize);
-      window.removeEventListener('keydown', onKeydown);
-      unsubToast();
-      unsubStore();
-      unsubMic();
-      unsubAvatarLoaded();
-      unsubUiModeShortcut();
-      unsubLegacyBridge();
-      unsubSceneTheme();
-      unsubSceneAttr();
-      unsubSceneReload();
-      shell.destroy();
-      compareController.dispose();
-      lastTurnBuffer.dispose();
-      scenePresetController.dispose();
-      animationController.dispose();
-      telemetryController.dispose();
-      toast.destroy();
-      loaderUi.destroy();
-      modal.destroy();
-      environment.dispose();
-      loader.dispose();
-    },
+    dispose: () => scope.end(),
   };
 }
 
-/** Re-eksport dla komponentów (11-06). */
+/** For `main.ts`, which may not import from `core`. */
+export { AppRenderer };
+/** Re-export for components (11-06). */
 export type { AppEvents, AppServices } from './app-types';

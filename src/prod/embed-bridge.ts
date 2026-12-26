@@ -1,8 +1,10 @@
+/** Version of the messages. It grows when a host has to change something; new fields and events do not count. */
+const PROTOCOL_VERSION = 1;
+const GUIDE = 'See docs/8-embedding.md.';
+
 export interface EmbedConfig {
+  /** From the address only: nobody else can choose the agent of a frame. */
   agentId?: string;
-  theme?: 'dark' | 'light';
-  autostart?: boolean;
-  modelUrl?: string;
   isIframe: boolean;
 }
 
@@ -10,58 +12,47 @@ export interface EmbedBridgeCallbacks {
   onConnect?: () => void;
   onDisconnect?: () => void;
   onInterrupt?: () => void;
-  onSetAgent?: (agentId: string) => void;
   onSay?: (text: string) => void;
 }
 
 export interface EmbedBridgeOptions {
   /**
-   * Allowlista originów okna nadrzędnego. Dopełnia wartość z `?parent_origin=<url[,url]>`.
-   * Pusta allowlista = tryb same-origin (tylko `window.location.origin`).
+   * The only parents that this build accepts; ?parent_origin can narrow the list, never widen it.
+   * Default: VITE_EMBED_ORIGINS. Without a list ?parent_origin decides, and without that only the own origin counts.
    */
   allowedOrigins?: string[];
+  /** Dev-only escape hatch. Defaults to import.meta.env.DEV. */
+  devMode?: boolean;
 }
 
-/**
- * Mostek komunikacyjny dla osadzania widgetu awatara w iframe i obsługa postMessage (PROD-01).
- *
- * Bezpieczeństwo (review A1 / P2): wiadomości przychodzące są przyjmowane wyłącznie
- * z zaufanych originów (allowlista), a wychodzące wysyłane do konkretnego originu —
- * nigdy do `'*'`, chyba że host jawnie włączy `?allow_any_origin=1`.
- */
+const MAX_SAY_CHARS = 500;
+
+/** Accepts messages only from the direct parent of a framed widget and a trusted origin. */
 export class EmbedBridge {
   private callbacks: EmbedBridgeCallbacks = {};
   private config: EmbedConfig;
-  private readonly allowedOrigins: Set<string>;
+  /** Empty: nobody, not even the own origin. */
+  private readonly trustedOrigins: Set<string>;
   private readonly allowAnyOrigin: boolean;
-  private readonly sameOrigin: string;
+  private lastTrustedOrigin: string | null = null;
+  private messageListener: ((event: MessageEvent) => void) | null = null;
 
   constructor(callbacks: EmbedBridgeCallbacks = {}, options: EmbedBridgeOptions = {}) {
     this.callbacks = callbacks;
     this.config = this.parseConfigFromUrl();
 
     const params = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
-    this.allowAnyOrigin =
-      params?.get('allow_any_origin') === '1' || params?.get('allow_any_origin') === 'true';
-    this.sameOrigin = typeof window !== 'undefined' ? window.location.origin : '';
-
-    const fromReferrer =
-      typeof document !== 'undefined' && document.referrer
-        ? EmbedBridge.normalizeOrigin(document.referrer)
-        : '';
-
-    this.allowedOrigins = new Set(
-      [
-        ...(options.allowedOrigins ?? []).map((entry) => EmbedBridge.normalizeOrigin(entry)),
-        ...EmbedBridge.parseOriginList(params?.get('parent_origin') ?? null),
-        fromReferrer,
-      ].filter((entry): entry is string => Boolean(entry))
-    );
+    const devMode = options.devMode ?? import.meta.env.DEV;
+    const fixed = options.allowedOrigins ?? EmbedBridge.fixedParents();
+    const isAnyAsked = params?.get('allow_any_origin') === '1' || params?.get('allow_any_origin') === 'true';
+    this.allowAnyOrigin = devMode && !fixed && isAnyAsked;
+    this.trustedOrigins = EmbedBridge.chooseParents(fixed, params?.get('parent_origin') ?? '');
+    this.explainSetup(fixed !== undefined);
 
     this.setupMessageListener();
   }
 
-  /** Normalizuje URL/parametr do samego originu; zwraca '' gdy nieparsowalny. */
+  /** Normalizes a URL/parameter down to the origin only; returns '' when it cannot be parsed. */
   private static normalizeOrigin(value: string): string {
     try {
       const origin = new URL(value).origin;
@@ -71,12 +62,48 @@ export class EmbedBridge {
     }
   }
 
-  private static parseOriginList(value: string | null): string[] {
-    if (!value) return [];
-    return value
-      .split(',')
-      .map((entry) => EmbedBridge.normalizeOrigin(entry.trim()))
-      .filter((entry) => entry.length > 0);
+  private static parseOriginList(entries: string[]): string[] {
+    return entries.map((entry) => EmbedBridge.normalizeOrigin(entry.trim())).filter((entry) => entry.length > 0);
+  }
+
+  /** The list of the build. `undefined`: none was given. One that cannot be read is a list all the same, and trusts nobody. */
+  private static fixedParents(): string[] | undefined {
+    const list: unknown = import.meta.env.VITE_EMBED_ORIGINS;
+    return typeof list === 'string' && list.trim() !== '' ? list.split(',') : undefined;
+  }
+
+  private static chooseParents(fixed: string[] | undefined, wish: string): Set<string> {
+    const wished = EmbedBridge.parseOriginList(wish.split(','));
+    if (fixed) {
+      const allowed = EmbedBridge.parseOriginList(fixed);
+      return new Set(wish.trim() === '' ? allowed : allowed.filter((origin) => wished.includes(origin)));
+    }
+    if (wished.length > 0) return new Set(wished);
+    return new Set(typeof window === 'undefined' ? [] : [window.location.origin]);
+  }
+
+  /** What a developer gets wrong first. Without these lines the frame would only be silent. */
+  private explainSetup(isListFixed: boolean): void {
+    if (!this.config.isIframe) return;
+    if (!this.config.agentId) {
+      console.warn(`[EmbedBridge] No agent_id in the address of the frame, so no conversation can start. ${GUIDE}`);
+    }
+    if (this.allowAnyOrigin || this.canReachParent()) return;
+    const cause = isListFixed
+      ? 'This build accepts only the parents in VITE_EMBED_ORIGINS, and parent_origin can only narrow that list.'
+      : 'Add parent_origin=<origin of your page> to the address of the frame.';
+    console.warn(`[EmbedBridge] This frame trusts no parent, so your page gets no events and cannot send commands. ${cause} ${GUIDE}`);
+  }
+
+  /** False when no parent can be right: nobody is trusted, or only the own origin and the parent has another one. */
+  private canReachParent(): boolean {
+    const own = window.location.origin;
+    if ([...this.trustedOrigins].some((origin) => origin !== own)) return true;
+    try {
+      return this.trustedOrigins.has(window.parent.location.origin); // throws for another origin
+    } catch {
+      return false;
+    }
   }
 
   public parseConfigFromUrl(): EmbedConfig {
@@ -88,10 +115,7 @@ export class EmbedBridge {
     const isIframe = window.self !== window.top;
 
     return {
-      agentId: params.get('agent_id') || undefined,
-      theme: (params.get('theme') as 'dark' | 'light') || 'dark',
-      autostart: params.get('autostart') === 'true' || params.get('autostart') === '1',
-      modelUrl: params.get('model_url') || undefined,
+      agentId: params.get('agent_id')?.trim() || undefined,
       isIframe,
     };
   }
@@ -104,35 +128,42 @@ export class EmbedBridge {
     this.callbacks = { ...this.callbacks, ...callbacks };
   }
 
-  /** Czy wiadomość z tego originu może sterować widgetem. */
-  public isOriginTrusted(origin: string | undefined): boolean {
-    if (this.allowAnyOrigin) return true;
-    if (this.allowedOrigins.size > 0) return typeof origin === 'string' && this.allowedOrigins.has(origin);
-    // Brak allowlisty → tryb same-origin (kompatybilny z osadzeniem 1:1 na własnej domenie).
-    return !origin || origin === this.sameOrigin;
+  /** Only a direct parent of a framed widget can control it. */
+  public isSourceTrusted(source: MessageEventSource | null | undefined): boolean {
+    if (typeof window === 'undefined') return false;
+    const parent = window.parent;
+    if (!parent || parent === window) return false;
+    return source === parent;
   }
 
-  /** Origin, do którego wolno wysyłać zdarzenia (nigdy `'*'` bez jawnej zgody hosta). */
-  private targetOrigin(): string {
-    if (this.allowAnyOrigin) return '*';
-    const first = this.allowedOrigins.values().next();
-    return first.done ? this.sameOrigin : first.value;
+  public isOriginTrusted(origin: string | undefined): boolean {
+    if (!origin) return false;
+    if (this.allowAnyOrigin) return true;
+    return this.trustedOrigins.has(origin);
+  }
+
+  private targetOrigins(): string[] {
+    if (this.allowAnyOrigin) return ['*'];
+    if (this.lastTrustedOrigin) return [this.lastTrustedOrigin];
+    return [...this.trustedOrigins];
   }
 
   private setupMessageListener(): void {
     if (typeof window === 'undefined') return;
 
-    window.addEventListener('message', (event: MessageEvent) => {
-      const data = event.data;
-      if (!data || typeof data !== 'object') return;
+    this.messageListener = (event: MessageEvent) => {
+      if (!this.isSourceTrusted(event.source)) return;
+      // event.data is untrusted input from another window: treat it as unknown and narrow it.
+      const raw: unknown = event.data;
+      if (!raw || typeof raw !== 'object') return;
+      const data = raw as { type?: unknown; text?: unknown };
 
       if (!this.isOriginTrusted(event.origin)) {
-        console.warn(
-          `[EmbedBridge] Odrzucono wiadomość z niezaufanego originu '${event.origin ?? '(brak)'}'. ` +
-            'Dodaj go przez ?parent_origin=<url> (lista rozdzielana przecinkami).'
-        );
+        console.warn(`[EmbedBridge] Rejected message from untrusted origin '${event.origin ?? '(missing)'}'. ${GUIDE}`);
         return;
       }
+
+      this.lastTrustedOrigin = event.origin;
 
       switch (data.type) {
         case 'avatar:connect':
@@ -144,49 +175,59 @@ export class EmbedBridge {
         case 'avatar:interrupt':
           this.callbacks.onInterrupt?.();
           break;
-        case 'avatar:set_agent':
-          if (typeof data.agentId === 'string') {
-            this.callbacks.onSetAgent?.(data.agentId);
-          }
-          break;
         case 'avatar:say':
           if (typeof data.text === 'string') {
-            this.callbacks.onSay?.(data.text);
+            let text = data.text.trim();
+            if (text.length > MAX_SAY_CHARS) {
+              console.warn(`[EmbedBridge] avatar:say truncated to ${MAX_SAY_CHARS} chars.`);
+              text = text.slice(0, MAX_SAY_CHARS);
+            }
+            if (text) this.callbacks.onSay?.(text);
           }
           break;
       }
-    });
+    };
+    window.addEventListener('message', this.messageListener);
   }
 
-  /**
-   * Wysyła zdarzenie do okna nadrzędnego (parent iframe)
-   */
-  public emit(action: string, payload?: unknown): void {
-    if (typeof window !== 'undefined' && window.parent) {
-      window.parent.postMessage(
-        {
-          source: 'avatar_widget',
-          action,
-          payload,
-        },
-        this.targetOrigin()
-      );
+  /** Removes the window message listener. Idempotent. */
+  public dispose(): void {
+    if (this.messageListener && typeof window !== 'undefined') {
+      window.removeEventListener('message', this.messageListener);
     }
+    this.messageListener = null;
+  }
+
+  /** Sends an event to the page around the frame, if it is trusted. Without a frame there is nobody to tell. */
+  public emit(action: string, payload?: unknown): void {
+    if (typeof window === 'undefined' || !window.parent || window.parent === window) return;
+    const message = { source: 'avatar_widget', action, payload };
+    for (const target of this.targetOrigins()) window.parent.postMessage(message, target);
   }
 
   public notifyReady(): void {
-    this.emit('avatar:ready', { config: this.config });
+    this.emit('avatar:ready', { version: PROTOCOL_VERSION, config: this.config });
   }
 
   public notifyStateChange(state: string): void {
     this.emit('avatar:state_change', { state });
   }
 
+  public notifyPhase(phase: string): void {
+    this.emit('avatar:phase', { phase });
+  }
+
+  /** Carries the id of the conversation, which opens its history to the owner of the agent. It never goes to the console. */
+  public notifyConversation(report: { state: 'started' | 'ended'; conversationId: string | null }): void {
+    this.emit('avatar:conversation', report);
+  }
+
   public notifyTranscript(speaker: 'user' | 'agent', text: string): void {
     this.emit('avatar:transcript', { speaker, text });
   }
 
-  public notifyError(error: string): void {
-    this.emit('avatar:error', { error });
+  /** `error` is the field of older hosts. Before there were codes it held a sentence when the avatar was missing. */
+  public notifyError(code: string, message: string, error = code): void {
+    this.emit('avatar:error', { error, code, message });
   }
 }

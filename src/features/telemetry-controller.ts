@@ -1,8 +1,8 @@
 /**
- * TelemetryController (Faza 11, 11-02) — jedyne miejsce znakowania telemetrii.
+ * TelemetryController (Phase 11, 11-02) — the only place where telemetry is stamped.
  *
- * Subskrybuje zdarzenia stanu i zasila `TelemetryManager`; `sample()` dostarcza
- * gotowy pakiet dla pętli render (legacy HUD lub panele).
+ * Subscribes to state events and feeds `TelemetryManager`; `sample()` delivers a
+ * ready-made package for the render loop (legacy HUD or panels).
  */
 import { TelemetryManager } from '../prod/telemetry';
 import { TypedEventBus, Unsub } from '../app/events';
@@ -18,10 +18,16 @@ export class TelemetryController {
     this.subscriptions.push(
       events.on('transcript:user', () => this.telemetry.markUtteranceRequested()),
       events.on('audio:chunk', (chunk) => {
-        this.telemetry.markFirstAudioChunk();
+        // A demo or a sample is no answer to the question.
+        if (chunk.owner === 'live') this.telemetry.markFirstAudioChunk();
         this.telemetry.recordAlignmentChunk(chunk.alignment.source ?? 'elevenlabs');
       }),
-      events.on('speech:interruption', () => this.telemetry.recordBargeIn()),
+      events.on('voice:session', ({ phase }) => {
+        if (phase !== 'live') this.telemetry.forgetUtterance(); // nobody answers the question any more
+      }),
+      events.on('speech:interruption', (reason) => {
+        if (reason === 'user_interrupted' || reason === 'client_interrupted') this.telemetry.recordBargeIn();
+      }),
       events.on('a2f:stats', (stats) => {
         if (stats.source === 'local' || stats.source === 'cloud') {
           this.telemetry.recordA2fRequest({

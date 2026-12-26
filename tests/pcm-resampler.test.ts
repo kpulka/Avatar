@@ -1,22 +1,67 @@
 import { describe, it, expect } from 'vitest';
 import {
-  resampleFloat32,
+  MIC_CHUNK_SAMPLES,
+  MIC_RATE,
+  MicResampler,
   float32ToInt16,
   int16ToBase64,
   base64ToPcmBytes,
   pcmBytesToFloat32,
 } from '../src/audio/pcm-resampler';
 
-describe('PCM Resampler and Format Utilities', () => {
-  it('resamples 48000 Hz input to 16000 Hz output with exact 3:1 length ratio', () => {
-    const input = new Float32Array(4800); // 100ms at 48kHz
-    for (let i = 0; i < input.length; i++) {
-      input[i] = Math.sin((i / 4800) * Math.PI * 2); // 1 okres sinusoidy
-    }
+const AMPLITUDE = 0.5;
 
-    const output = resampleFloat32(input, 48000, 16000);
-    expect(output.length).toBe(1600); // 100ms at 16kHz
-    expect(output[0]).toBeCloseTo(0.0);
+/** One second of a pure tone, pushed in blocks of the given size. */
+function resampleTone(inRate: number, hz: number, blockSize = 128): Int16Array[] {
+  const input = Float32Array.from({ length: inRate }, (_, i) => AMPLITUDE * Math.sin((2 * Math.PI * hz * i) / inRate));
+  const chunks: Int16Array[] = [];
+  const resampler = new MicResampler(inRate, (chunk) => chunks.push(chunk));
+  for (let i = 0; i < input.length; i += blockSize) resampler.push(input.subarray(i, i + blockSize));
+  return chunks;
+}
+
+/** The output between -1 and 1, without the first chunk: the filter starts in silence. */
+const settled = (chunks: readonly Int16Array[]): number[] =>
+  chunks.slice(1).flatMap((chunk) => Array.from(chunk, (value) => value / 32768));
+
+const rms = (samples: readonly number[]): number => Math.sqrt(samples.reduce((sum, value) => sum + value * value, 0) / samples.length);
+
+/** Effective value against that of the input tone, in dB. */
+const levelDb = (samples: readonly number[]): number => 20 * Math.log10(rms(samples) / (AMPLITUDE / Math.SQRT2));
+
+/** What is left of the output when the tone itself is taken out: noise and distortion. */
+function residue(samples: readonly number[], hz: number): number[] {
+  const wave = (shape: (angle: number) => number): number[] => samples.map((_, i) => shape((2 * Math.PI * hz * i) / MIC_RATE));
+  const [sine, cosine] = [wave(Math.sin), wave(Math.cos)];
+  const share = (of: readonly number[]): number => (2 / samples.length) * samples.reduce((sum, value, i) => sum + value * (of[i] ?? 0), 0);
+  const [a, b] = [share(sine), share(cosine)];
+  return samples.map((value, i) => value - a * (sine[i] ?? 0) - b * (cosine[i] ?? 0));
+}
+
+describe('PCM Resampler and Format Utilities', () => {
+  it.each([44100, 48000])('a tone of 10 kHz does not come back as a tone inside the speech (%i Hz)', (inRate) => {
+    expect(levelDb(settled(resampleTone(inRate, 10_000)))).toBeLessThan(-40);
+  });
+
+  // 16000 Hz: the rate of the whole computer while a Bluetooth headset is used for speaking.
+  it.each([16000, 44100, 48000])('speech keeps its level and stays clean (%i Hz)', (inRate) => {
+    for (const hz of [300, 1000, 3000, 5000, 6000]) {
+      const samples = settled(resampleTone(inRate, hz));
+      expect(Math.abs(levelDb(samples)), `level at ${hz} Hz`).toBeLessThan(0.5);
+      expect(levelDb(residue(samples, hz)), `noise at ${hz} Hz`).toBeLessThan(-60);
+    }
+  });
+
+  it('one second gives 25 ms chunks, whatever the size of the microphone blocks', () => {
+    const chunks = resampleTone(48000, 440);
+    expect(chunks.length).toBeGreaterThanOrEqual(39);
+    expect(chunks.length).toBeLessThanOrEqual(40);
+    expect(new Set(chunks.map((chunk) => chunk.length))).toEqual(new Set([MIC_CHUNK_SAMPLES]));
+    for (const inRate of [44100, 48000]) {
+      const inBlocks = resampleTone(inRate, 440);
+      expect(resampleTone(inRate, 440, 1000)).toEqual(inBlocks);
+      expect(resampleTone(inRate, 440, inRate)).toEqual(inBlocks);
+    }
   });
 
   it('converts Float32 [-1, 1] to Int16 with correct boundary clipping', () => {

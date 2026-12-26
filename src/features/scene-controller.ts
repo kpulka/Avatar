@@ -1,20 +1,22 @@
 /**
- * SceneController (Faza 11, 11-02) — scena, ładowanie awatara, kadr i pętla render (część 3D).
+ * SceneController (Phase 11, 11-02) — scene, avatar loading, framing and render loop (the 3D part).
  *
- * Nie dotyka DOM: emituje `avatar:loaded` z kompletnymi danymi dla UI (model info, shapes).
+ * Does not touch the DOM: emits `avatar:loaded` with complete data for the UI (model info, shapes).
  */
 import * as THREE from 'three';
 import { AppRenderer } from '../core/renderer';
 import { AppCamera } from '../core/camera';
 import { AppScene } from '../core/scene';
+import { disposeObject3D } from '../core/dispose';
 import { StudioLighting } from '../scene/lighting';
 import { EnvironmentManager } from '../scene/environment';
 import { enhanceAvatarMaterials } from '../scene/materials';
+import { AvatarParts, DEFAULT_AVATAR, findAvatarParts } from '../avatar/avatars';
 import { MetaPersonLoader } from '../avatar/meta-person-loader';
 import { createTestAvatar } from '../avatar/test-avatar-generator';
 import { HeadMicroMovements } from '../realism/head-micro-movements';
 import { GazeSaccades } from '../realism/gaze-saccades';
-import { FaceDriver, LoadedAvatar } from '../types/avatar';
+import { EyeLookWeights, FaceDriver, LoadedAvatar } from '../types/avatar';
 import { TypedEventBus } from '../app/events';
 import { AppEvents, SceneService } from '../app/app-types';
 
@@ -28,13 +30,24 @@ export interface SceneControllerDeps {
   headMicro: HeadMicroMovements;
   gaze: GazeSaccades;
   events: TypedEventBus<AppEvents>;
+  /** The avatar on the stage goes and another one comes. The old one is still complete. */
+  onReplace: () => void;
 }
 
 export class SceneController implements SceneService {
   private root: THREE.Object3D | null = null;
   private faceDriver: FaceDriver | null = null;
+  /** Parts of the avatar on the stage that move besides the face. */
+  private parts: AvatarParts = { torso: undefined, leftEye: undefined, rightEye: undefined };
   private avatarInfo: { name: string; shapesCount: number; speechMeshes: number } | null = null;
   private faceY = 0;
+  /** Last gaze morph weights (computed here, APPLIED by FaceController — single writer). */
+  private gazeWeights: EyeLookWeights | null = null;
+  /** Gate for the procedural eyeball bones; false when an A2F clip carries its own eyes. */
+  private proceduralEyesGate: () => boolean = () => true;
+  /** Loads are numbered in the order in which they were started; an older one never replaces a newer one. */
+  private started = 0;
+  private shown = 0;
 
   constructor(private readonly deps: SceneControllerDeps) {}
 
@@ -54,59 +67,119 @@ export class SceneController implements SceneService {
     return this.faceDriver;
   }
 
+  /** Latest gaze weights for the FaceController gaze provider (null before the first frame). */
+  public getGazeWeights(): Readonly<EyeLookWeights> | null {
+    return this.gazeWeights;
+  }
+
+  /** Sets the carriesEyes gate for the eyeball bones (same gate FaceController uses for blink/gaze). */
+  public setProceduralEyesGate(gate: () => boolean): void {
+    this.proceduralEyesGate = gate;
+  }
+
   public loadDefaultAvatar(): void {
+    const run = ++this.started;
     this.deps.loader
-      .load('/models/avatar.glb')
-      .then((avatar) => {
-        this.onLoaded(avatar, 'MetaPerson Rigged Avatar (avatar.glb)');
-        console.log('[Avatar] Pomyślnie załadowano zrigowany model MetaPerson avatar.glb');
+      .load(DEFAULT_AVATAR.url, undefined, (loadedBytes) => {
+        if (run < this.shown) return;
+        this.deps.events.emit('avatar:progress', { fraction: Math.min(1, loadedBytes / DEFAULT_AVATAR.sizeBytes) });
+      })
+      .then(async (avatar) => {
+        await this.prepare(run, avatar);
+        if (this.show(run, avatar, DEFAULT_AVATAR.name)) {
+          console.debug('[Avatar] Successfully loaded the rigged MetaPerson avatar.glb model');
+        }
       })
       .catch((error) => {
-        console.warn('[Avatar] Brak /models/avatar.glb lub błąd ładowania, używam awatara demo:', error);
-        try {
-          this.onLoaded(createTestAvatar(), 'Demo ARKit Avatar (52 shapes)');
-        } catch (fallbackError) {
-          console.error('Błąd awatara demo:', fallbackError);
-        }
+        if (run < this.shown) return; // something newer is on the stage, or the application is closed
+        console.error('[Avatar] The avatar file could not be loaded:', error);
+        this.deps.events.emit('avatar:error', {
+          message: 'The 3D avatar could not be loaded. Please reload the page.',
+        });
       });
   }
 
   public async loadFile(file: File): Promise<void> {
+    const run = ++this.started;
     const loaded = await this.deps.loader.load(file);
-    this.onLoaded(loaded, file.name);
+    await this.prepare(run, loaded);
+    this.show(run, loaded, file.name);
   }
 
   public loadDemo(): void {
-    this.onLoaded(createTestAvatar(), 'Demo ARKit Avatar (52 shapes)');
+    const run = ++this.started;
+    const avatar = createTestAvatar();
+    enhanceAvatarMaterials(avatar.root, this.deps.renderer.instance);
+    this.show(run, avatar, 'Demo ARKit Avatar (52 shapes)'); // at once: its few small shaders need no wait
+  }
+
+  /** The application is closing: the avatar is released, and a load that ends from now on is thrown away unreported. */
+  public dispose(): void {
+    this.shown = Infinity;
+    this.deps.scene.clearAvatar();
+    this.root = null;
+    this.faceDriver = null;
+    this.parts = { torso: undefined, leftEye: undefined, rightEye: undefined };
+    this.avatarInfo = null;
+  }
+
+  /**
+   * Compiles the shaders before the avatar is on the stage. Otherwise the first frame would do it, and the page would
+   * stand still for seconds. The materials must be the final ones, or that frame compiles a second time.
+   * An avatar that turns out to be too late is released by `show()`, not here: three still reads its materials.
+   */
+  private async prepare(run: number, avatar: LoadedAvatar): Promise<void> {
+    if (run < this.shown) return;
+    const { renderer, camera, scene } = this.deps;
+    enhanceAvatarMaterials(avatar.root, renderer.instance);
+    try {
+      await renderer.compile(avatar.root, camera.instance, scene.instance);
+    } catch (error) {
+      console.warn('[Avatar] The shaders could not be compiled in advance, the first frame does it:', error);
+    }
+  }
+
+  /** Puts a loaded avatar on the stage, unless one that was started later is already there. */
+  private show(run: number, avatar: LoadedAvatar, name: string): boolean {
+    if (run < this.shown) {
+      disposeObject3D(avatar.root);
+      return false;
+    }
+    this.shown = run;
+    if (this.root) this.deps.onReplace();
+    this.onLoaded(avatar, name);
+    return true;
   }
 
   private onLoaded(avatar: LoadedAvatar, name: string): void {
     this.root = avatar.root;
     this.faceDriver = avatar.faceDriver;
+    this.parts = findAvatarParts(avatar.root);
     this.deps.headMicro.reset();
-    enhanceAvatarMaterials(avatar.root, this.deps.renderer.instance);
     this.deps.scene.setAvatar(avatar.root);
 
-    // Automatyczne wykadrowanie kamery portretowej na twarzy modelu.
+    // Automatic framing of the portrait camera on the model's face.
     const box = new THREE.Box3().setFromObject(avatar.root);
     const faceY = box.min.y + (box.max.y - box.min.y) * 0.88;
     this.faceY = faceY;
     this.deps.camera.instance.position.set(0, faceY + 0.03, 1.22);
     this.deps.camera.controls.target.set(0, faceY, 0);
     this.deps.camera.controls.update();
+    this.deps.lighting?.focusOn(new THREE.Vector3(0, faceY, 0));
 
+    const shapesCount = avatar.faceDriver.listAvailableShapes().length;
+    this.avatarInfo = {
+      name,
+      shapesCount,
+      speechMeshes: avatar.speechMeshes.length,
+    };
     this.deps.events.emit('avatar:loaded', {
       root: avatar.root,
       faceDriver: avatar.faceDriver,
       speechMeshes: avatar.speechMeshes.length,
-      shapesCount: avatar.faceDriver.listAvailableShapes().length,
+      shapesCount,
       name,
     });
-    this.avatarInfo = {
-      name,
-      shapesCount: avatar.faceDriver.listAvailableShapes().length,
-      speechMeshes: avatar.speechMeshes.length,
-    };
   }
 
   public pointerMove(normX: number, normY: number): void {
@@ -116,30 +189,21 @@ export class SceneController implements SceneService {
   public update(dt: number, timestampMs: number): void {
     const root = this.root;
     if (root) {
-      const torso = (root.userData?.torso || root.getObjectByName('Avatar_Torso')) as THREE.Object3D | undefined;
-      this.deps.headMicro.update(dt, root, torso);
+      this.deps.headMicro.update(dt, root, this.parts.torso);
     } else {
       this.deps.headMicro.update(dt, this.deps.scene.avatarContainer);
     }
 
     this.deps.camera.update();
 
+    // Gaze weights are computed here but written to the morphs by FaceController (single writer).
     if (this.faceDriver) {
-      this.deps.gaze.applyToDriver(this.faceDriver, timestampMs / 1000, dt);
+      this.gazeWeights = this.deps.gaze.compute(timestampMs / 1000, dt);
     }
 
-    if (root) {
-      const leftEye =
-        root.userData?.leftEye ||
-        root.getObjectByName('LeftEye') ||
-        root.getObjectByName('AvatarLeftEyeball') ||
-        root.getObjectByName('Avatar_LeftEye');
-      const rightEye =
-        root.userData?.rightEye ||
-        root.getObjectByName('RightEye') ||
-        root.getObjectByName('AvatarRightEyeball') ||
-        root.getObjectByName('Avatar_RightEye');
-      this.deps.gaze.applyToEyeObjects(leftEye, rightEye);
+    // Eyeball bones: skipped when the active A2F clip carries its own eyes.
+    if (root && this.proceduralEyesGate()) {
+      this.deps.gaze.applyToEyeObjects(this.parts.leftEye, this.parts.rightEye);
     }
 
     this.deps.renderer.render(this.deps.scene.instance, this.deps.camera.instance);

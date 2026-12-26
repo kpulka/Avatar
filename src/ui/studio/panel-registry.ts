@@ -1,10 +1,10 @@
 /**
- * PanelRegistry (Faza 11, 11-03, Pattern 4).
+ * PanelRegistry (Phase 11, 11-03, Pattern 4).
  *
- * Kontrakt: panel deklaruje, w której warstwie żyje (`visibleIn`) i jak się montuje
- * (`mount(ctx) → PanelHandle`). Przeniesienie funkcji między personami = zmiana `visibleIn`.
- * Mount jest idempotentny (poprzedni handle dostaje `destroy()`), a błąd montowania jednego
- * panelu nie wywala całości (per-panel error boundary).
+ * Contract: a panel declares which layer it lives in (`visibleIn`) and how it mounts
+ * (`mount(ctx) → PanelHandle`). Moving a feature between personas = changing `visibleIn`.
+ * Mount is idempotent (the previous handle gets `destroy()`), and a mount failure in one
+ * panel does not take everything down (per-panel error boundary): every panel stands in a slot of its own.
  */
 import { SettingsStore } from '../../app/store/settings-store';
 import { TypedEventBus } from '../../app/events';
@@ -13,10 +13,12 @@ import { el } from '../shared/dom';
 import { ToastHandle } from '../shared/toast';
 import { LoaderHandle } from '../shared/loader';
 import { ModalHandle } from '../shared/modal';
+import type { IconName } from '../shared/icons';
+import { t } from '../../app/copy';
 
 export type PanelLayer = 'user' | 'studio';
 
-/** Porty UI współdzielone przez panele (toast/loader/modal). */
+/** UI ports shared by panels (toast/loader/modal). */
 export interface PanelUi {
   toast: ToastHandle;
   loader: LoaderHandle;
@@ -38,41 +40,37 @@ export interface PanelHandle {
 export interface PanelDefinition {
   id: string;
   title: string;
-  icon: string;
+  /** Shown in the Studio; '' for a panel of the user layer, which has no tab. */
+  icon: IconName | '';
   visibleIn: PanelLayer;
-  /** Region w warstwie studio: prawy drawer z tabami ('right') albo lewy drawer ('left'). */
+  /** Region in the studio layer: right drawer with tabs ('right') or left drawer ('left'). */
   region?: 'right' | 'left';
   lazy?: boolean;
   mount(ctx: PanelContext): PanelHandle;
 }
 
 export interface PanelRegistryOptions {
-  /** Port renderowania błędu panelu (wstrzykiwany w testach). */
+  /** Panel error rendering port (injected in tests). */
   renderError?: (container: HTMLElement, definition: PanelDefinition, retry: () => void) => void;
 }
 
-export function renderPanelError(
-  container: HTMLElement,
-  definition: PanelDefinition,
-  retry: () => void
-): void {
+export function renderPanelError(container: HTMLElement, definition: PanelDefinition, retry: () => void): void {
   const button = el('button', {
     className: 'btn btn-tiny btn-secondary',
-    text: 'Spróbuj ponownie',
+    text: t('panel.retry'),
     type: 'button',
   });
   button.addEventListener('click', () => retry());
   container.replaceChildren(
-    el('div', { className: 'panel-error' }, [
-      el('p', { text: `Panel „${definition.title}” nie mógł się załadować.` }),
-      button,
-    ])
+    el('div', { className: 'panel-error' }, [el('p', { text: t('panel.errorTitle', { title: definition.title }) }), button])
   );
 }
 
 export class PanelRegistry {
   private readonly definitions = new Map<string, PanelDefinition>();
   private readonly handles = new Map<string, PanelHandle>();
+  /** Several panels share one container, so each one gets an element that its error box can fill. */
+  private readonly slots = new Map<string, HTMLElement>();
   private readonly renderError: NonNullable<PanelRegistryOptions['renderError']>;
 
   constructor(options: PanelRegistryOptions = {}) {
@@ -81,7 +79,7 @@ export class PanelRegistry {
 
   public register(definition: PanelDefinition): void {
     if (this.definitions.has(definition.id)) {
-      console.warn(`[PanelRegistry] Panel '${definition.id}' już zarejestrowany — nadpisuję definicję.`);
+      console.warn(`[PanelRegistry] Panel '${definition.id}' already registered — overwriting the definition.`);
       this.destroy(definition.id);
     }
     this.definitions.set(definition.id, definition);
@@ -102,17 +100,18 @@ export class PanelRegistry {
   public mount(id: string, ctx: PanelContext): PanelHandle | null {
     const definition = this.definitions.get(id);
     if (!definition) {
-      console.warn(`[PanelRegistry] Nieznany panel '${id}' — mount pominięty.`);
+      console.warn(`[PanelRegistry] Unknown panel '${id}' — mount skipped.`);
       return null;
     }
-    this.destroy(id);
+    this.destroyHandle(id);
+    const slot = this.prepareSlot(id, ctx.container);
     try {
-      const handle = definition.mount(ctx);
+      const handle = definition.mount({ ...ctx, container: slot });
       this.handles.set(id, handle);
       return handle;
     } catch (error) {
-      console.warn(`[PanelRegistry] Błąd montowania panelu '${id}':`, error);
-      this.renderError(ctx.container, definition, () => {
+      console.warn(`[PanelRegistry] Error mounting panel '${id}':`, error);
+      this.renderError(slot, definition, () => {
         this.mount(id, ctx);
       });
       return null;
@@ -120,19 +119,40 @@ export class PanelRegistry {
   }
 
   public destroy(id: string): void {
+    this.destroyHandle(id);
+    this.slots.get(id)?.remove();
+    this.slots.delete(id);
+  }
+
+  public destroyAll(): void {
+    for (const id of [...this.slots.keys()]) {
+      this.destroy(id);
+    }
+  }
+
+  private destroyHandle(id: string): void {
     const handle = this.handles.get(id);
     if (!handle) return;
     this.handles.delete(id);
     try {
       handle.destroy();
     } catch (error) {
-      console.warn(`[PanelRegistry] Błąd niszczenia panelu '${id}':`, error);
+      console.warn(`[PanelRegistry] Error destroying panel '${id}':`, error);
     }
   }
 
-  public destroyAll(): void {
-    for (const id of [...this.handles.keys()]) {
-      this.destroy(id);
+  /** An empty slot in this container. A slot that already stands there is used again, so a retry keeps the place of the panel. */
+  private prepareSlot(id: string, container: HTMLElement): HTMLElement {
+    const present = this.slots.get(id);
+    if (present?.parentElement === container) {
+      present.replaceChildren();
+      return present;
     }
+    present?.remove();
+    const slot = el('div');
+    slot.style.display = 'contents'; // no box of its own: the layout stays that of the container
+    container.append(slot);
+    this.slots.set(id, slot);
+    return slot;
   }
 }

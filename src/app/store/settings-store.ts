@@ -1,44 +1,40 @@
 /**
- * SettingsStore v1 (Faza 11): jeden schemat, precedencja defaults → studio → user,
- * locki, persistence (StorageLike), export/import profilu.
+ * SettingsStore: keeps the settings of `settings-schema.ts` in the browser, with locks, export and import.
  *
- * Precedencja (F11; doprecyzowana po review A1 — lock zamraża bieżącą wartość):
- *   locked ? (klucz usera: user[key] ?? default | klucz studia: studio[key] ?? default)
- *          : (user[key] ?? studio[key] ?? default)
+ * A lock freezes the value of the moment. Then `setUser`, `setStudio` and `chooseScene` change nothing and return
+ * false, and the caller must not apply its value either.
  *
- * `setUser` na zablokowanym kluczu jest no-op (UI-05).
+ * The stored entry holds only what differs from the defaults (`changedSettings`); an exported file is complete,
+ * so it keeps its values on another version of the app.
  */
 import {
+  changedSettings,
   DEFAULT_SETTINGS,
+  groupOf,
+  isRecord,
+  LockableKey,
+  SettingKey,
   SettingsStateV1,
+  SettingValues,
   StorageLike,
-  UserSettings,
+  StudioKey,
   StudioSettings,
+  UserKey,
+  UserSettings,
   validateSettings,
 } from './settings-schema';
 import { BLOB_KEY, migrateLegacy } from './migrate';
+import { Unsub } from '../events';
 
-export type Unsub = () => void;
 export type SettingsListener = (state: SettingsStateV1) => void;
 
-const USER_KEYS: ReadonlyArray<keyof UserSettings> = [
-  'uiMode',
-  'volume',
-  'theme',
-  'scenePreset',
-  'scenePresetManual',
-  'animationSource',
-  'micDeviceId',
-];
+const NOT_A_PROFILE = 'Import rejected: this file is not an avatar profile.';
 
-const STUDIO_KEYS: ReadonlyArray<keyof StudioSettings> = [
-  'agentId',
-  'a2fUrl',
-  'lipSyncEngine',
-  'calibration',
-  'visemeOverrides',
-  'locks',
-];
+/** A group with values, none of which belongs to it. */
+function isForeignGroup(values: Record<string, unknown>, group: 'user' | 'studio'): boolean {
+  const keys = Object.keys(values);
+  return keys.length > 0 && !keys.some((key) => groupOf(key) === group);
+}
 
 function cloneState(state: SettingsStateV1): SettingsStateV1 {
   return JSON.parse(JSON.stringify(state)) as SettingsStateV1;
@@ -56,7 +52,7 @@ export class SettingsStore {
   }
 
   private loadInitialState(): SettingsStateV1 {
-    let raw: string | null = null;
+    let raw: string | null;
     try {
       raw = this.storage.getItem(BLOB_KEY);
     } catch {
@@ -67,9 +63,9 @@ export class SettingsStore {
       try {
         const result = validateSettings(JSON.parse(raw) as unknown);
         if (result.ok) return result.value;
-        console.warn('[SettingsStore] Zatruty blob ustawień — używam defaultów:', result.error);
+        console.warn('[SettingsStore] Poisoned settings blob — using defaults:', result.error);
       } catch (error) {
-        console.warn('[SettingsStore] Uszkodzony JSON bloba ustawień — używam defaultów:', error);
+        console.warn('[SettingsStore] Corrupted settings blob JSON — using defaults:', error);
       }
       return cloneState(DEFAULT_SETTINGS);
     }
@@ -82,64 +78,50 @@ export class SettingsStore {
     return cloneState(this.state);
   }
 
-  public getEffective<T = unknown>(path: string): T {
-    const locked = this.state.studio.locks[path] === true;
-    const isUserKey = USER_KEYS.includes(path as keyof UserSettings);
-    const userValue = (this.state.user as unknown as Record<string, unknown>)[path];
-    const studioValue = (this.state.studio as unknown as Record<string, unknown>)[path];
-    const defaults = (DEFAULT_SETTINGS.user as unknown as Record<string, unknown>)[path]
-      ?? (DEFAULT_SETTINGS.studio as unknown as Record<string, unknown>)[path];
-    // Lock zamraża BIEŻĄCĄ wartość klucza (CONTEXT:53,57): tweaker odbiera userowi
-    // prawo zmiany, ale nie nadpisuje wartości własną. Klucze usera i studia są
-    // rozłączne, więc źródłem wartości zamrożonej jest właściwy profil —
-    // wcześniejsze `studioValue ?? defaults` dla klucza usera zrzucało go na default.
-    const value = locked
-      ? isUserKey
-        ? userValue ?? defaults
-        : studioValue ?? defaults
-      : userValue ?? studioValue ?? defaults;
-    // Defensywna kopia wartości obiektowych (review A1 / P2): `calibration` i `visemeOverrides`
-    // nie mogą wyciekać jako żywe referencje do wnętrza store — mutacja z zewnątrz omija walidację.
-    if (value !== null && typeof value === 'object') {
-      return JSON.parse(JSON.stringify(value)) as T;
-    }
-    return value as T;
+  public getEffective<K extends SettingKey>(key: K): SettingValues[K] {
+    const { user, studio } = this.state;
+    const value = ({ ...user, ...studio } as SettingValues)[key];
+    // A copy: a change from outside to `calibration` or `visemeOverrides` would bypass the check (review A1 / P2).
+    return value !== null && typeof value === 'object' ? (JSON.parse(JSON.stringify(value)) as SettingValues[K]) : value;
   }
 
-  public isLocked(path: string): boolean {
-    return this.state.studio.locks[path] === true;
+  public isLocked(key: SettingKey): boolean {
+    const { locks } = this.state.studio;
+    return locks[key] === true || (key === 'scenePresetManual' && locks.scenePreset === true);
   }
 
-  public setUser(path: string, value: unknown): void {
-    if (!USER_KEYS.includes(path as keyof UserSettings)) {
-      console.warn(`[SettingsStore] setUser: nieznana ścieżka '${path}' — ignoruję.`);
-      return;
-    }
-    if (this.isLocked(path)) {
-      console.warn(`[SettingsStore] setUser: '${path}' zablokowane przez studio — no-op.`);
-      return;
-    }
-    this.update((draft) => {
-      (draft.user as unknown as Record<string, unknown>)[path] = value;
+  /** Returns false when the value is locked: then nothing has changed. */
+  public setUser<K extends UserKey>(key: K, value: UserSettings[K]): boolean {
+    return this.set('user', key, ({ user }) => {
+      user[key] = value;
     });
   }
 
-  public setStudio(path: string, value: unknown): void {
-    if (!STUDIO_KEYS.includes(path as keyof StudioSettings)) {
-      console.warn(`[SettingsStore] setStudio: nieznana ścieżka '${path}' — ignoruję.`);
-      return;
-    }
-    this.update((draft) => {
-      (draft.studio as unknown as Record<string, unknown>)[path] = value;
+  /** Returns false when the value is locked: then nothing has changed. */
+  public setStudio<K extends StudioKey>(key: K, value: StudioSettings[K]): boolean {
+    return this.set('studio', key, ({ studio }) => {
+      studio[key] = value;
     });
   }
 
-  public setLock(path: string, locked: boolean): void {
+  /**
+   * A scene chosen by hand, or `null`: the scene follows the theme again. Both parts of the choice change at once.
+   * Returns false when the background is locked: then nothing has changed.
+   */
+  public chooseScene(id: string | null): boolean {
+    return this.set('user', 'scenePreset', ({ user }) => {
+      user.scenePreset = id ?? DEFAULT_SETTINGS.user.scenePreset;
+      user.scenePresetManual = id !== null;
+    });
+  }
+
+  /** Locks the present value; for the background that is the scene on the stage (`validateSettings`). */
+  public setLock(key: LockableKey, locked: boolean): void {
     this.update((draft) => {
       if (locked) {
-        draft.studio.locks[path] = true;
+        draft.studio.locks[key] = true;
       } else {
-        delete draft.studio.locks[path];
+        delete draft.studio.locks[key];
       }
     });
   }
@@ -168,7 +150,7 @@ export class SettingsStore {
     try {
       parsed = JSON.parse(json) as unknown;
     } catch {
-      return { ok: false, error: 'Import nie powiódł się: to nie jest poprawny JSON.' };
+      return { ok: false, error: 'Import failed: not valid JSON.' };
     }
 
     const candidate =
@@ -176,13 +158,26 @@ export class SettingsStore {
         ? (parsed as Record<string, unknown>).profile
         : parsed;
 
+    // validateSettings fills every gap with a default, so any other JSON file would reset all settings.
+    if (!isRecord(candidate) || !Object.hasOwn(candidate, 'schemaVersion')) return { ok: false, error: NOT_A_PROFILE };
     const result = validateSettings(candidate);
     if (!result.ok) {
-      return { ok: false, error: `Import odrzucony: ${result.error}` };
+      return { ok: false, error: `Import rejected: ${result.error}` };
+    }
+    // `schemaVersion` is a common name; an exported profile always has both groups.
+    if (!isRecord(candidate.user) || !isRecord(candidate.studio)) return { ok: false, error: NOT_A_PROFILE };
+    // Another program can use the same group names. A profile without any value stands for the defaults.
+    if (isForeignGroup(candidate.user, 'user') || isForeignGroup(candidate.studio, 'studio')) {
+      return { ok: false, error: NOT_A_PROFILE };
     }
 
+    const previous = this.state;
     this.state = result.value;
-    this.persist();
+    if (!this.persist()) {
+      // The page reloads after an import, so a profile that is not stored would be lost without a word.
+      this.state = previous;
+      return { ok: false, error: 'Import rejected: this browser does not store settings for this page.' };
+    }
     this.notify();
     return { ok: true, value: this.getState() };
   }
@@ -193,12 +188,22 @@ export class SettingsStore {
     this.notify();
   }
 
+  private set(group: 'user' | 'studio', key: SettingKey, mutator: (draft: SettingsStateV1) => void): boolean {
+    const refusal = groupOf(key) !== group ? 'no such setting' : this.isLocked(key) ? 'locked by the studio' : null;
+    if (refusal) {
+      console.warn(`[SettingsStore] '${key}' (${group}) stays as it is: ${refusal}.`);
+      return false;
+    }
+    this.update(mutator);
+    return true;
+  }
+
   private update(mutator: (draft: SettingsStateV1) => void): void {
     const draft = cloneState(this.state);
     mutator(draft);
     const result = validateSettings(draft);
     if (!result.ok) {
-      console.warn(`[SettingsStore] Zapis odrzucony przez walidację: ${result.error}`);
+      console.warn(`[SettingsStore] Write rejected by validation: ${result.error}`);
       return;
     }
     this.state = result.value;
@@ -206,11 +211,14 @@ export class SettingsStore {
     this.notify();
   }
 
-  private persist(): void {
+  /** Returns whether the browser took the entry. */
+  private persist(): boolean {
     try {
-      this.storage.setItem(BLOB_KEY, JSON.stringify(this.state));
+      this.storage.setItem(BLOB_KEY, JSON.stringify(changedSettings(this.state)));
+      return true;
     } catch (error) {
-      console.warn('[SettingsStore] Nie udało się zapisać ustawień:', error);
+      console.warn('[SettingsStore] Could not save settings:', error);
+      return false;
     }
   }
 
@@ -220,7 +228,7 @@ export class SettingsStore {
       try {
         listener(snapshot);
       } catch (error) {
-        console.warn('[SettingsStore] Błąd subskrybenta:', error);
+        console.warn('[SettingsStore] Subscriber error:', error);
       }
     }
   }

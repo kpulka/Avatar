@@ -1,14 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { TelemetryManager } from '../src/prod/telemetry';
-import { AudioEngine } from '../src/audio/audio-engine';
-
-class MockAudioContext {
-  public currentTime = 0;
-  public state = 'running';
-  public createGain() {
-    return { gain: { value: 1, setValueAtTime: vi.fn() }, connect: vi.fn() };
-  }
-}
+import { TelemetryController } from '../src/features/telemetry-controller';
+import { TypedEventBus } from '../src/app/events';
+import type { AppEvents, SpeechOwner } from '../src/app/app-types';
+import type { SessionPhase } from '../src/types/voice';
 
 describe('Telemetry & Resilience (ROB-02)', () => {
   beforeEach(() => {
@@ -41,20 +36,57 @@ describe('Telemetry & Resilience (ROB-02)', () => {
     expect(telemetry.getFormattedSessionDuration()).toBe('01:05');
   });
 
-  it('dynamically adapts prebuffer window in AudioEngine during network jitter', () => {
-    const mockCtx = new MockAudioContext();
-    const engine = new AudioEngine(mockCtx as unknown as AudioContext);
+  describe('A-6: the time from a question to its answer', () => {
+    function latency() {
+      const events = new TypedEventBus<AppEvents>();
+      const controller = new TelemetryController(new TelemetryManager(), events);
+      const chunk = (owner: SpeechOwner): void =>
+        events.emit('audio:chunk', {
+          bytes: new Uint8Array(2),
+          alignment: { chars: ['a'], char_start_times_ms: [0], char_durations_ms: [50] },
+          epoch: 0,
+          startTime: 0,
+          sampleRate: 16000,
+          owner,
+        });
+      const session = (phase: SessionPhase): void => events.emit('voice:session', { phase, turn: 'user', muted: false });
+      const ask = (): void => events.emit('transcript:user', 'And?');
+      return { chunk, session, ask, ms: () => controller.sample().ttfbMs };
+    }
 
-    expect(engine.getPrebufferSeconds()).toBe(0.08);
+    it.each(['demo', 'studio'] as const)('sound of "%s" does not end it, the agent does', (owner) => {
+      const { chunk, ask, ms } = latency();
+      ask();
+      vi.advanceTimersByTime(100);
+      chunk(owner);
+      expect(ms()).toBeNull();
+      vi.advanceTimersByTime(100);
+      chunk('live');
+      expect(ms()).toBe(200);
+    });
 
-    // Występuje jitter sieciowy
-    engine.bumpPrebufferForJitter();
-    expect(engine.getPrebufferSeconds()).toBe(0.12);
+    it.each(['off', 'reconnecting'] as const)('"%s" forgets the question and keeps the last time', (phase) => {
+      const { chunk, session, ask, ms } = latency();
+      ask();
+      vi.advanceTimersByTime(100);
+      chunk('live');
+      ask();
+      session(phase);
+      session('live');
+      vi.advanceTimersByTime(5000);
+      chunk('live'); // the greeting
+      expect(ms()).toBe(100);
+    });
+  });
 
-    engine.bumpPrebufferForJitter();
-    expect(engine.getPrebufferSeconds()).toBe(0.16);
-
-    engine.bumpPrebufferForJitter();
-    expect(engine.getPrebufferSeconds()).toBe(0.2); // clamp do 0.20s
+  it('counts an interruption by the visitor, not every cut of the sound', () => {
+    const events = new TypedEventBus<AppEvents>();
+    const controller = new TelemetryController(new TelemetryManager(), events);
+    events.emit('speech:interruption', 'stopped');
+    events.emit('speech:interruption', 'replaced');
+    expect(controller.sample().bargeInCount).toBe(0);
+    events.emit('speech:interruption', 'user_interrupted');
+    events.emit('speech:interruption', 'client_interrupted');
+    expect(controller.sample().bargeInCount).toBe(2);
   });
 });

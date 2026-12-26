@@ -1,0 +1,59 @@
+{
+  "conversation_config": {
+    "agent": {
+      "max_conversation_duration_message": "Our time for this call is over. Thank you, and goodbye.",
+      "prompt": {
+        "prompt": "Example only, keep your own prompt. You are a friendly avatar. Answer in one or two short sentences, at most 30 words. Call set_emotion only when your mood changes. When the visitor says goodbye, say goodbye in one short sentence.",
+        "llm": "gpt-6-luna",
+        "backup_llm_config": {
+          "preference": "override",
+          "order": [
+            "claude-haiku-5-5",
+            "gemini-3.5-flash-lite"
+          ]
+        }
+      }
+    },
+    "asr": {
+      "user_input_audio_format": "pcm_16000"
+    },
+    "tts": {
+      "model_id": "eleven_flash_v2",
+      "voice_id": "l7kNoIfnJKPg7779LI2t",
+      "agent_output_audio_format": "pcm_16000"
+    },
+    "turn": {
+      "silence_end_call_timeout": 30,
+      "soft_timeout_config": {
+        "timeout_seconds": 2,
+        "message": "One moment."
+      },
+      "speculative_turn": false
+    },
+    "conversation": {
+      "max_duration_seconds": 120,
+      "client_events": [
+        "conversation_initiation_metadata",
+        "ping",
+        "audio",
+        "interruption",
+        "agent_response_complete",
+        "user_transcript",
+        "agent_response",
+        "agent_response_correction",
+        "vad_score",
+        "client_tool_call"
+      ]
+    }
+  },
+  "platform_settings": {
+    "call_limits": {
+      "daily_limit": 5,
+      "agent_concurrency_limit": 1,
+      "bursting_enabled": false
+    },
+    "privacy": {
+      "retention_days": "OWNER_CHOOSES_DAYS"
+    }
+  }
+}
