@@ -4,9 +4,9 @@ plan: 03
 status: complete
 type: execute
 requirements: [EASY-04]
-commits: [83b96ee]
-plan_head_before: d5b91a1
-plan_head_after: 83b96ee
+commits: [062d779]
+plan_head_before: 1922093
+plan_head_after: 062d779
 created: 2026-12-25
 human_pending: []
 ---
@@ -45,7 +45,7 @@ First red run: "expected [ +0, 1, 4 ] to deeply equal [ +0, +0, +0 ]" (window, d
 ## Checks
 
 - Full gate: PASS, 1790 tests. Probes: 48 of 48 (`sub-path-build` skipped, no `--pages`). Smoke: as expected.
-- Visual lock: identical to w6. `ui-lock` against a build of d5b91a1: identical, 42 states.
+- Visual lock: identical to w6. `ui-lock` against a build of 1922093: identical, 42 states.
 
 ## Not verified
 

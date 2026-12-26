@@ -1,4 +1,4 @@
-# Drift A1 — after merge 34a22e1 (11.2-07 audible clock, 11.2-08 bilabial closure)
+# Drift A1 — after merge 1909acf (11.2-07 audible clock, 11.2-08 bilabial closure)
 
 Checker: haiku, read-only. Verdict: DRIFT (10 SEMANTIC, 9 LINE-SHIFT). Executors of 14/16/17 MUST apply these.
 
@@ -17,7 +17,7 @@ Checker: haiku, read-only. Verdict: DRIFT (10 SEMANTIC, 9 LINE-SHIFT). Executors
 ## LINE-SHIFT
 face-controller.ts +9 from ~l.76 (blinkProvider 90, testPhoneme 386, onInterruption 459, clearManualOverrides 695, render nowSec ~549); viseme-scheduler.ts +3/+4/+11; calibration.ts +10 past l.28; phoneme-visemes P/B/M ~l.112-120. Re-locate by symbol, not line. Affected: 16-01..05, 17-01, 17-02, contexts.
 
-# Drift A2 — after merge ff17385 (render track)
+# Drift A2 — after merge 0083aad (render track)
 
 Checker: haiku, read-only. Verdict: DRIFT (2 SEMANTIC low, 8 LINE-SHIFT files).
 
@@ -32,13 +32,13 @@ container.ts: dispose ~337, unsubLegacyBridge ~349, avatar:loaded ~111, update c
 - 14-04 unused sweep: `EnvironmentManager.setupRoomEnvironment` (environment.ts:17) has no production caller now (only test mock) → decide delete/keep.
 - 12-06: new Polish comment in src/scene/materials.ts covered by the translation task.
 
-# Drift B1 — after merge a8c8dc1 (12-01 language gate + docs renames)
+# Drift B1 — after merge e48e04d (12-01 language gate + docs renames)
 Checker: orchestrator inline grep. Verdict: DRIFT (LINE-SHIFT class — path renames).
 Docs renamed (git mv, history kept). Plans 16-01, 16-02, 16-07, 17-01, 17-02, 17-03 still cite OLD names → executors use the NEW path:
 docs/1-architektura-i-modele-3d.md → docs/1-architecture-and-3d-models.md · docs/2-integracja-elevenlabs-wss.md → docs/2-elevenlabs-wss-integration.md · docs/3-lip-sync-i-koartykulacja.md → docs/3-lip-sync-and-coarticulation.md · docs/4-audio-i-obsluga-przerwan.md → docs/4-audio-and-barge-in.md · docs/5-shadery-i-realizm.md → docs/5-shaders-and-realism.md · docs/6-analiza-opensource-i-rozwoj.md → docs/6-opensource-analysis-and-future.md · docs/A2F-LOCAL.md → docs/a2f-local-setup.md · docs/EN-visemes.md → docs/en-visemes.md
 12-04 references old names intentionally (Gate B skip-list must be emptied there). 12-01 added allowlist entry viseme-mappings.ts:320 (flag for 12-06).
 
-# Drift B2 — after merge 98802f5 (12-05 copy.ts registry + 12-06 src EN)
+# Drift B2 — after merge 8ec9f66 (12-05 copy.ts registry + 12-06 src EN)
 Checker: haiku, read-only. Verdict: DRIFT (15 SEMANTIC, 28 LINE-SHIFT groups in 14/15/16/17).
 
 ## SEMANTIC
@@ -61,7 +61,7 @@ Checker: haiku, read-only. Verdict: DRIFT (15 SEMANTIC, 28 LINE-SHIFT groups in 
 ## LINE-SHIFT
 24 src files changed line counts (user-settings, session-panel, visemes-panel, studio-shell, status-pill, container, animation-controller, …). Re-anchor by content, never by line. Any anchor quoting a Polish comment/string → search the English equivalent.
 
-# Drift C1 — after merges 23078ad (Phase 16) + da72a3f (Phase 15)
+# Drift C1 — after merges e20be8b (Phase 16) + 68a0760 (Phase 15)
 Checker: haiku, read-only. Verdict: DRIFT (21 SEMANTIC). Supersedes earlier anchors where they conflict.
 
 ## Phase 17
@@ -91,19 +91,19 @@ Checker: haiku, read-only. Verdict: DRIFT (21 SEMANTIC). Supersedes earlier anch
 - 18-02/03: README slot placeholders absent until 13-01 lands.
 - 18-06: scripts/ is untracked (owner's make-demo-clip.mjs) → "tracked files" checks fail until owner commits it.
 
-# Drift D1 — after merge 4fd5473 (13-01/02 README)
+# Drift D1 — after merge dd6c05b (13-01/02 README)
 Checker: orchestrator inline. Slots present: 13-03 hero (l.5), 18-05 demo (l.36), 18-03 CI badge (l.100), 18-02 license (l.101, 106).
 - SEMANTIC (owner decision): README 18-02 placeholder says "MIT", but ROADMAP Phase 18 / 18-02 say "All Rights Reserved (owner-confirmed)". 18-02 must follow the owner's confirmed choice, not the placeholder text. Blocked on owner.
 - README truthfully omits ARCHITECTURE.md, typecheck script, layering/lifecycle gates → 14-01 (typecheck), 14-02/03 (gates), 14-05 (ARCHITECTURE.md) should add a README line/link when they land (README is in Gate A root scope — English only).
 
-# Drift D2 — after merge 4a0e79e (Phase 17)
+# Drift D2 — after merge c75fea8 (Phase 17)
 Checker: haiku, read-only. Verdict: DRIFT. Re-verifies C1 for 14/18 (this section wins on conflict).
 
 ## Phase 14
 - 14-01: speech-backend `as any` already gone (17); real casts left: meta-person-loader.ts ~:59 (`k as any`), audio-engine.ts ~:52 (`floatData as any`) — 2, not 3. tsconfig still lacks noUncheckedIndexedAccess, include:["src"]; tsconfig.test.json + typecheck script absent → create.
 - 14-02: NEW upward edges realism → lipsync (emotion-layer.ts, gaze-saccades.ts, head-micro-movements.ts import lipsync/anim-config and lipsync/alloc-probe, from 16-04/16-05). Baseline will NOT pass unchanged → fix properly (move ANIM_DEFAULTS / allocProbe to a lower layer, or a reasoned EXCEPTIONS entry); never freeze silently. Add MODULE_RULES app/copy.ts. Record edges scene-panel→scene/skin-shader, container→core/adaptive-resolution.
 - 14-03: no handlerCount in events.ts; dispose (container.ts ~:371-400) lacks speechBackend.stop, conversation teardown, renderer.dispose, AudioContext.close → implement as written.
-- 14-04: eleven-client-smoke.ts ALREADY deleted (0a08e8c) → no-op. model-cache.ts + test: zero prod importers → delete. KEEP voice:error; delete compare:disposed (app-types.ts ~:70). Editable check container.ts ~:315-316; export isEditableTarget (ui-mode.ts ~:41) and reuse. environment.ts setupRoomEnvironment test-mock only → decide.
+- 14-04: eleven-client-smoke.ts ALREADY deleted (857e187) → no-op. model-cache.ts + test: zero prod importers → delete. KEEP voice:error; delete compare:disposed (app-types.ts ~:70). Editable check container.ts ~:315-316; export isEditableTarget (ui-mode.ts ~:41) and reuse. environment.ts setupRoomEnvironment test-mock only → decide.
 - 14-05: create ARCHITECTURE.md; AppEvents 17 keys now (16 after compare:disposed removal). Add README link (README in Gate A, English).
 
 ## Phase 18 / 13

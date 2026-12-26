@@ -1,6 +1,6 @@
 # v1.4 lead audit and decisions
 
-Date: 2026-12-25. Inputs: `01-architecture-analysis.md` (B-xx), `02-functional-analysis.md` (P, C, D, M), `03-code-audit.md` (another model family; its defects are called A-1 to A-10 here, its architecture list W-1 to W-10). State: v1.3 at `1aa9c95`.
+Date: 2026-12-25. Inputs: `01-architecture-analysis.md` (B-xx), `02-functional-analysis.md` (P, C, D, M), `03-code-audit.md` (another model family; its defects are called A-1 to A-10 here, its architecture list W-1 to W-10). State: v1.3 at `730dbdb`.
 
 ## Verdict
 

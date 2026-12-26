@@ -5,8 +5,8 @@ status: complete
 type: execute
 requirements: [BASE-08]
 commits: 1
-plan_head_before: 2dd102f
-plan_head_after: 1c39a9e
+plan_head_before: 1c0ec2e
+plan_head_after: 5d3f66b
 created: "2026-12-25"
 human_pending:
   - "Run `npm ci` once after the merge: the build tools changed."
@@ -33,7 +33,7 @@ human_pending:
 | Check | Result |
 |---|---|
 | `npm ci`, then the full gate | green, 78 files, 863 tests |
-| Visual lock against the build of `31a301e` | `identical`, 10 frames |
+| Visual lock against the build of `e0075ce` | `identical`, 10 frames |
 | Interface, 36 states, computed styles of all elements | equal, except `background-position: 0% 0%`, now written as `0px 0px` |
 | Acceptance suite | 2 of 36, as before |
 | `npm run dev` | loads the avatar; the only message is the missing `/favicon.ico`, as before (plan 19-02) |

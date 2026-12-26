@@ -4,9 +4,9 @@ plan: 08
 status: complete
 type: execute
 requirements: []
-commits: [121952f, 16dce09, 3f3b61a, 9ae08b1]
-plan_head_before: 5aa19c0
-plan_head_after: 9ae08b1
+commits: [ad463cb, 959cd47, 0c6edd4, a4959a8]
+plan_head_before: 6621bdd
+plan_head_after: a4959a8
 created: "2026-12-25"
 human_pending:
   - "R09 with a keyboard and a screen reader in a real browser, with a running A2F server"

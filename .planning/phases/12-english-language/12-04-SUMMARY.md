@@ -24,8 +24,8 @@ key-files:
     - .planning/prompts/review-a2f-unification.md
     - tests/language.test.ts
 commits: 4
-plan_head_before: 7fb5e92
-plan_head_after: 427ffc2
+plan_head_before: eea52d3
+plan_head_after: 1c257e7
 metrics:
   tasks: 4
   commits: 3
@@ -39,9 +39,9 @@ metrics:
 
 | Commit | Message | Content |
 |---|---|---|
-| 6d05c75 | docs(i18n): translate realism/opensource/a2f docs to English | docs/5, docs/6, docs/7, docs/a2f-local-setup |
-| e61e66f | test(i18n): enforce Gate A on all docs/ files (docs/all scope) | `tests/language.test.ts`: docs/all enforced |
-| 427ffc2 | docs(i18n): repair doc links to canonical EN filenames (living docs + README) | README, ROADMAP, prompts/review-a2f-unification |
+| 92646b9 | docs(i18n): translate realism/opensource/a2f docs to English | docs/5, docs/6, docs/7, docs/a2f-local-setup |
+| ec8a31b | test(i18n): enforce Gate A on all docs/ files (docs/all scope) | `tests/language.test.ts`: docs/all enforced |
+| 1c257e7 | docs(i18n): repair doc links to canonical EN filenames (living docs + README) | README, ROADMAP, prompts/review-a2f-unification |
 
 ## Task results
 
@@ -123,5 +123,5 @@ None. The skip-list is a documented temporary tolerance (TODO(12-04)), not a stu
 ## Self-Check: PASSED (with the partial status above)
 
 - Files exist: the four translated docs, README, ROADMAP and the prompt file (checked by grep and `git diff --stat`).
-- Commits `6d05c75`, `e61e66f`, `427ffc2` present; `git rev-list --count 7fb5e92..HEAD` = 3 before this SUMMARY commit.
+- Commits `92646b9`, `ec8a31b`, `1c257e7` present; `git rev-list --count eea52d3..HEAD` = 3 before this SUMMARY commit.
 - `npm run build` exit 0; `npx vitest run --dir tests` 51 files / 283 tests passed.

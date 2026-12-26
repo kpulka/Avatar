@@ -31,8 +31,8 @@ decisions:
 metrics:
   tasks: 4
   commits: 2
-  plan_head_before: ff17385d6f46dc1f764be7e0717b873df2305d7c
-  plan_head_after: 2bbd063b490cd139d1e6447403e197294fa01331
+  plan_head_before: 0083aad6bb46bb24cb4163fb358f29720549421f
+  plan_head_after: dd3479d2b5c3908dd6293830f0e94cec8070df78
 ---
 
 # Phase 12 Plan 01: Glossary, canonical renames, language gate Summary
@@ -43,13 +43,13 @@ Normative glossary re-verified and extended, eight docs renamed with `git mv` in
 
 | Commit | Message | Content |
 |---|---|---|
-| c715645 | test(i18n): language gate skeleton + glossary | gate file (6 tests), glossary |
-| 2bbd063 | docs(i18n): canonical English filenames (git mv, history preserved) | 8 renames, 0 content changes |
+| 978f650 | test(i18n): language gate skeleton + glossary | gate file (6 tests), glossary |
+| dd3479d | docs(i18n): canonical English filenames (git mv, history preserved) | 8 renames, 0 content changes |
 
 ## Task results
 
 1. **Glossary finalized.** Every row checked against `docs/`, `src/` and `.planning/`. Articulation terms from `docs/3` and `docs/EN-visemes.md` that were missing were added: vowel/consonant, rounding, smile, mouth corners, mouth opening, pucker ("beak"), lip protrusion, lip tube, alveolar, velar, half-open, closed/narrow.
-2. **Renames.** `git mv` of the 8 files, one commit. `git show --stat -M` reports 8 renames, 0 insertions, 0 deletions. `git log --follow` on `docs/3-lip-sync-and-coarticulation.md` reaches pre-rename history (cbd66cd, 77cc306).
+2. **Renames.** `git mv` of the 8 files, one commit. `git show --stat -M` reports 8 renames, 0 insertions, 0 deletions. `git log --follow` on `docs/3-lip-sync-and-coarticulation.md` reaches pre-rename history (73f135b, c040e25).
 3. **Gate file.** `tests/language.test.ts` is ASCII-only (every Polish code point written as a `\uXXXX` escape). It contains:
    - Gate A: diacritic scanner over five scopes (`docs/renamed`, `docs/all`, `src`, `tests`, `root`), all `enforced: false` in 12-01. Functional allowlist with six entries, one per 12-CONTEXT section 1.2 class plus one extra (see deviations).
    - Gate B: relative `.md` link resolver over `docs/`, `README.md`, `TODO_humanInTheLoop.md`, `a2f/README.md`, `.planning/*.md`, with the 8-name skip-list.
@@ -100,4 +100,4 @@ None. The Gate B skip-list is a documented temporary tolerance (TODO(12-04)), no
 
 - `tests/language.test.ts` exists and passes (6/6).
 - `12-DRAFT-glossary.md` carries the re-verification note and added rows.
-- Commits `c715645` and `2bbd063` present; `git rev-list --count ff17385..HEAD` = 2.
+- Commits `978f650` and `dd3479d` present; `git rev-list --count 0083aad..HEAD` = 2.

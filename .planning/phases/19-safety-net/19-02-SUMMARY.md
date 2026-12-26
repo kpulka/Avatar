@@ -5,8 +5,8 @@ status: complete
 type: execute
 requirements: [BASE-04, BASE-05]
 commits: 1
-plan_head_before: 5000ae7
-plan_head_after: 06b2fef
+plan_head_before: 92b673b
+plan_head_after: 9776482
 created: "2026-12-25"
 human_pending:
   - "First CI run with the step Smoke (nothing was pushed)."

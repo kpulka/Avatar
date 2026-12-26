@@ -18,7 +18,7 @@
 ```text
 agent=/root | role=reviewer | model=unknown | reasoning=unknown
 sandbox=read-only | approval=never | subagents=none | network=none
-scope=6ce6a87..647a9f1 | prior findings=12/12 checked | status=review complete
+scope=16167fc..ffcd688 | prior findings=12/12 checked | status=review complete
 verification=source inspection, in-memory reproductions, installed Three.js
 unverified=browser visuals, live service, physical GPU context loss
 ```

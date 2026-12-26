@@ -4,9 +4,9 @@ plan: 07
 status: complete
 type: execute
 requirements: [SIG-12, SIG-13]
-commits: [f922e1f]
-plan_head_before: 5000ae7
-plan_head_after: f922e1f
+commits: [cc91b38]
+plan_head_before: 92b673b
+plan_head_after: cc91b38
 created: "2026-12-25"
 human_pending:
   - "Once with a real microphone: speak, unplug the headset during the call, speak again."

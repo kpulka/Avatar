@@ -4,9 +4,9 @@ plan: 04
 status: complete
 type: execute
 requirements: [EASY-05]
-commits: [dbcdfb6, db9e688]
-plan_head_before: 86f7f4b
-plan_head_after: db9e688
+commits: [5b11e21, e864b7e]
+plan_head_before: 435a7f3
+plan_head_after: e864b7e
 created: "2026-12-25"
 human_pending: ["choose the storage days", "set the host list", "send the settings to the live agent (agent_configs/README.md)"]
 ---

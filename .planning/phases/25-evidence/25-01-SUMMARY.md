@@ -4,9 +4,9 @@ plan: 01
 status: complete
 type: execute
 requirements: [PROOF-01, PROOF-02]
-commits: [a99ddb8, c0b16f7, f7f1cb0]
-plan_head_before: b2acd91
-plan_head_after: f7f1cb0
+commits: [61cf240, ed5a0af, 114c291]
+plan_head_before: 5b33fe2
+plan_head_after: 114c291
 created: 2026-12-25
 human_pending: ["first CI run of the job public-build on GitHub"]
 ---

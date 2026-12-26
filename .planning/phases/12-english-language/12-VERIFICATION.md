@@ -24,19 +24,19 @@ automated_verdict: pass
 | Link integrity | Gate B green over the enforced file set; `GATE_B_SKIP_LIST` is EMPTY (mechanics test expects `[]`). | PASS |
 | Suite | `npm test` (= `vitest run`): 52 files / 293 tests passed (baseline for this plan 52 / 291; +2 from the `tests` and `root` Gate A scopes). | PASS |
 | Build | `npm run build` (`tsc && vite build`): exit 0. | PASS |
-| History preserved | `git log --follow docs/3-lip-sync-and-coarticulation.md` reaches `cbd66cd` (pre-rename); `git log --follow docs/en-visemes.md` reaches `77cc306`. | PASS |
-| Phase archives intact | `git diff --name-only ff17385 HEAD -- .planning/phases` lists zero paths outside `12-*` (32 commits since phase start, none touched phases 01–11 or other phases). | PASS |
+| History preserved | `git log --follow docs/3-lip-sync-and-coarticulation.md` reaches `73f135b` (pre-rename); `git log --follow docs/en-visemes.md` reaches `c040e25`. | PASS |
+| Phase archives intact | `git diff --name-only 0083aad HEAD -- .planning/phases` lists zero paths outside `12-*` (32 commits since phase start, none touched phases 01–11 or other phases). | PASS |
 
 ## 2. Per-requirement acceptance
 
 | Req | Check | Result |
 |---|---|---|
-| I18N-01 | Rename-only commit `2bbd063`: `git show --stat -M` reports 8 renames, 0 insertions, 0 deletions. | PASS |
+| I18N-01 | Rename-only commit `dd3479d`: `git show --stat -M` reports 8 renames, 0 insertions, 0 deletions. | PASS |
 | I18N-02 | 10/10 docs English (Gate A `docs/all`); heading order and numbering, tables and the `en-visemes` §6 control-sentence inventory were verified in the 12-02, 12-03 and 12-04 summaries. | PASS (automated; structure per earlier SUMMARY records) |
 | I18N-03 | Gate B green with an empty skip-list; the archives' old filenames resolve through the rename map in `.planning/README.md`. | PASS |
 | I18N-04 | `tests/copy.test.ts` (7 tests) green; `index.html` `lang="en"`. Manual UI pass (§3, item 1): see below. | AUTOMATED PASS; manual PENDING |
 | I18N-05 | Console and `Error` strings translated in 12-06 (`src/**`, `a2f/` script); `copy.test.ts` checks no dangling slot ids. Live devtools console check (§3): not performed. | AUTOMATED PASS; manual PENDING |
-| I18N-06 | Comment-line count per file (`^\s*(//|\*|/\*)`), before phase (`ff17385`) vs now: `face-controller.ts` 116/116, `speech-backend.ts` 29/29, `viseme-scheduler.ts` 42/42, `container.ts` 25/25, `calibration.ts` 37/37 (0% drift, within ±20%). Functional data intact: the allowlist stale-entry test passes. | PASS |
+| I18N-06 | Comment-line count per file (`^\s*(//|\*|/\*)`), before phase (`0083aad`) vs now: `face-controller.ts` 116/116, `speech-backend.ts` 29/29, `viseme-scheduler.ts` 42/42, `container.ts` 25/25, `calibration.ts` 37/37 (0% drift, within ±20%). Functional data intact: the allowlist stale-entry test passes. | PASS |
 | I18N-07 | Suite green (293 tests). Describe/it titles translated in 37 files; targeted sweeps for remaining Polish (diacritic and ASCII-only vocabulary) return no open hits in `tests/**`. The ASCII sweep is heuristic, not exhaustive. | PASS |
 | I18N-08 | `.planning/README.md` exists in English with the phase map 01–18 (plus 11.1, 11.2), the language policy and the rename map; `TODO_humanInTheLoop.md` translated in place; language gate runs in `npm test`; phases 01–11 archives untouched. | PASS |
 

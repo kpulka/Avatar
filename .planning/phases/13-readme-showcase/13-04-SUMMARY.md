@@ -5,8 +5,8 @@ status: partial
 type: execute
 requirements: [READ-02]
 commits: 2
-plan_head_before: 0a04806
-plan_head_after: eb8e993
+plan_head_before: 7ed6942
+plan_head_after: 810a6b1
 created: 2026-11-24
 ---
 
@@ -16,7 +16,7 @@ created: 2026-11-24
 
 ## Scope notes
 
-- Base: `0a04806` (`implement/v1.1-refactor`, fast-forwarded from `d05a18b`; includes drift D2).
+- Base: `7ed6942` (`implement/v1.1-refactor`, fast-forwarded from `5e4e7d5`; includes drift D2).
 - Phase 12 docs waves had landed, so `docs/` is English and enforced by the language gate (`docs/all`). Every edit was checked by that gate.
 - `README.md` was not edited. Coordination restricted README edits to the license slots (18-02) during this run, so the README count defect is handed over (see findings row 8).
 - `.planning/ROADMAP.md` and `.planning/STATE.md` were not edited, as instructed. Intended updates are in "Handoffs".
@@ -33,7 +33,7 @@ created: 2026-11-24
 | 5 | `docs/a2f-local-setup` §2.1 "Current blocker (2026-09-11)" | STATE (2026-11-18) still lists the OOM blocker as open, pending owner consent | **Fixed:** relabelled "Last recorded blocker", states STATE's current status |
 | 6 | `a2f/README` environment table: TensorRT missing; "Key blocker: CUDA 13.2 vs <13.0" | SDK built on CUDA 13.2 with a local workaround (`build-sdk.ps1`, docs §4) | **Fixed:** TensorRT row ✅; CUDA paragraph marked historical; current blocker stated |
 | 7 | `a2f/README` steps status "Missing: TensorRT, HF login" (2026-09-11) | Superseded by STATE 2026-09-12: TRT, SDK build, A2F models (no token) done; A2E still gated | **Fixed:** status line updated (2026-11-24) |
-| 8 | `README.md` lines 8 and 98: "417 tests in 66 files (measured 2026-11-24)" | Measured at HEAD `0a04806`: **73 files, 678 tests** | **NOT fixed here.** README edits restricted (coordination). Owner to apply after Phase 14 lands |
+| 8 | `README.md` lines 8 and 98: "417 tests in 66 files (measured 2026-11-24)" | Measured at HEAD `7ed6942`: **73 files, 678 tests** | **NOT fixed here.** README edits restricted (coordination). Owner to apply after Phase 14 lands |
 | 9 | `docs/3`: `src/audio/energy-fallback.ts`, "ALIGN: EL ✓ / FALLBACK ⚠", chip "Simplified lip-sync" | All three exist (`src/audio/energy-fallback.ts`; `src/app/copy.ts` strings) | Verified, no change |
 | 10 | `docs/en-visemes` Phase 17 symbols: `PHONEME_POSES`, `PL_PHONEME_POSES`, `DIPHTHONG_END_POSES`, `tests/lipsync-corpus.test.ts` | All present in `src/lipsync/g2p/phoneme-visemes.ts` and `tests/` | Verified, no change |
 | 11 | Repo paths cited in `docs/` and `a2f/README` | All exist except `a2f/fixtures/predict.sample.json` and `a2f/tools/extract_rig.py`. Both are future steps (09-01 dump; extract_rig postponed per STATE) | No change; a2f/README already labels the layout as "Target structure" |
@@ -58,7 +58,7 @@ Retro line to add to phases 15, 16, 17 and 18 (by the orchestrator, not by editi
 
 ## Task 4: 13-VERIFICATION
 
-Executed at `0a04806`: automated gates green except the README count (finding 8). Verdict **PARTIAL**. Manual UAT (30-second scan, visual pass, tone read-aloud) and all 13-03 asset items are PENDING, not confabulated. Details in `13-VERIFICATION.md`.
+Executed at `7ed6942`: automated gates green except the README count (finding 8). Verdict **PARTIAL**. Manual UAT (30-second scan, visual pass, tone read-aloud) and all 13-03 asset items are PENDING, not confabulated. Details in `13-VERIFICATION.md`.
 
 ## Handoffs (not applied in this run)
 
@@ -75,8 +75,8 @@ Executed at `0a04806`: automated gates green except the README count (finding 8)
 
 ## Self-Check
 
-- [x] `docs/0-roadmap-poc-mvp.md` status preamble present (commit `385c319`)
+- [x] `docs/0-roadmap-poc-mvp.md` status preamble present (commit `33d8eb5`)
 - [x] Sweep findings table with dispositions (above)
 - [ ] Staleness hooks for phases 15–18 recorded (orchestrator to confirm)
-- [x] 13-VERIFICATION executed; human items PENDING (commit `eb8e993`)
+- [x] 13-VERIFICATION executed; human items PENDING (commit `810a6b1`)
 - [ ] ROADMAP/STATE updated (handed off by instruction)

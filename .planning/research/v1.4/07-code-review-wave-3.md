@@ -18,7 +18,7 @@
 ```text
 agent=/root | role=reviewer | model=unknown | reasoning=unknown
 sandbox=read-only | approval=never | subagents=none
-scope=72c791a..6ce6a87 | prior findings=15/15 checked | status=review complete
+scope=d170845..16167fc | prior findings=15/15 checked | status=review complete
 verification=local inspection, in-memory reproductions, font metrics
 unverified=browser suite, real service, physical GPU context loss
 ```

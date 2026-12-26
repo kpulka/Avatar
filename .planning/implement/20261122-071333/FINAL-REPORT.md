@@ -1,6 +1,6 @@
 # FINAL REPORT — implement run 20261122-071333
 
-Auditor: opus, read-only, 2026-11-24. Scope: `impl-baseline-20261122` (d08154c, 47 files / 245 tests) .. HEAD `b84f37e` on `implement/v1.1-refactor` (164 commits, 14 merge commits).
+Auditor: opus, read-only, 2026-11-24. Scope: `impl-baseline-20261122` (56fce98, 47 files / 245 tests) .. HEAD `99d2b7f` on `implement/v1.1-refactor` (164 commits, 14 merge commits).
 
 ## Overall verdict: PASS at the automated level / PARTIAL overall
 
@@ -8,7 +8,7 @@ All automated gates are green, both in the working tree and in a **cold export o
 
 ## 1. Gates measured by the auditor
 
-| Gate | Working tree (HEAD b84f37e) | Cold export of HEAD (fresh `npm ci`, 202 packages) |
+| Gate | Working tree (HEAD 99d2b7f) | Cold export of HEAD (fresh `npm ci`, 202 packages) |
 |---|---|---|
 | `npm run typecheck` (tsc -p tsconfig.test.json, src+tests) | exit 0 | exit 0 |
 | `npm test` (`vitest run --dir tests`) | **75 files / 706 tests passed** | 75 / 706 passed |
@@ -34,20 +34,20 @@ Noise: vitest workers print `Warning: --localstorage-file was provided without a
 
 | Wave / track | Plans | Merge commit | Gate after merge (RUN.md) | Auditor check |
 |---|---|---|---|---|
-| A / lip11 | 11.2-07, 11.2-08 | 34a22e1 | 49 / 259 | SUMMARY 259 ✓ |
-| A / render | 11.2-04, 05, 06 | ff17385 | 50 / 275 | plausible |
-| B | 12-01 | a8c8dc1 | 51 / 281 | SUMMARY 281 ✓ |
-| B | 12-02 | 87530d4 | 51 / 282 | ✓ |
-| B | 12-03, 12-04 (PARTIAL) | a385f24 | 51 / 283 | ✓ |
-| B | 12-05, 12-06 | 98802f5 (conflict) | 52 / 291 | SUMMARY says 52/290 before merge; +1 after the language.test resolution. Plausible |
-| B | 12-07 | 3638304 | 52 / 293 | ✓ |
-| C / anim | 16-01..07 | 23078ad (6 test conflicts) | 59 / 346 | worktree 59/344, plus the base delta. Plausible |
-| C / ui | 15-01..07 | da72a3f (1 conflict) | 66 / 417 | worktree 59/362 from base 293 (+69). Merge adds 71. Plausible |
-| D / readme | 13-01, 13-02 | 4fd5473 | 66 / 417 | ✓ |
-| D / lip | 17-01..06 (17-05 PARTIAL) | 4a0e79e | 73 / 678 | SUMMARY 73/678 ✓ |
-| E / docs | 13-04 (PARTIAL), 18-02 | bde1543 | 73 / 678 | ✓ |
-| E / arch | 14-01..06 | 26d6ddd | 75 / 705 | SUMMARY 75/705 ✓. Inside the worktree the count dipped to 74/701 at 14-04 because `model-cache.test.ts` was deleted along with its module. Justified |
-| F | 18-03 (P), 18-04, 18-07 (P) | 3a0690b | 75 / 706 | **auditor measured 75 / 706** ✓ |
+| A / lip11 | 11.2-07, 11.2-08 | 1909acf | 49 / 259 | SUMMARY 259 ✓ |
+| A / render | 11.2-04, 05, 06 | 0083aad | 50 / 275 | plausible |
+| B | 12-01 | e48e04d | 51 / 281 | SUMMARY 281 ✓ |
+| B | 12-02 | aad30b1 | 51 / 282 | ✓ |
+| B | 12-03, 12-04 (PARTIAL) | d9fe51b | 51 / 283 | ✓ |
+| B | 12-05, 12-06 | 8ec9f66 (conflict) | 52 / 291 | SUMMARY says 52/290 before merge; +1 after the language.test resolution. Plausible |
+| B | 12-07 | f341b23 | 52 / 293 | ✓ |
+| C / anim | 16-01..07 | e20be8b (6 test conflicts) | 59 / 346 | worktree 59/344, plus the base delta. Plausible |
+| C / ui | 15-01..07 | 68a0760 (1 conflict) | 66 / 417 | worktree 59/362 from base 293 (+69). Merge adds 71. Plausible |
+| D / readme | 13-01, 13-02 | dd6c05b | 66 / 417 | ✓ |
+| D / lip | 17-01..06 (17-05 PARTIAL) | c75fea8 | 73 / 678 | SUMMARY 73/678 ✓ |
+| E / docs | 13-04 (PARTIAL), 18-02 | 291e2b3 | 73 / 678 | ✓ |
+| E / arch | 14-01..06 | d8d4cb8 | 75 / 705 | SUMMARY 75/705 ✓. Inside the worktree the count dipped to 74/701 at 14-04 because `model-cache.test.ts` was deleted along with its module. Justified |
+| F | 18-03 (P), 18-04, 18-07 (P) | b6e841f | 75 / 706 | **auditor measured 75 / 706** ✓ |
 
 The test count never dropped between merges: 245 → 259 → 275 → 281 → 282 → 283 → 291 → 293 → 346 → 417 → 417 → 678 → 678 → 705 → 706.
 
@@ -83,9 +83,9 @@ The test count never dropped between merges: 245 → 259 → 275 → 281 → 282
 
 Per-file test-case counts were compared at the merge base, both parents and the merge result:
 
-- **98802f5** `tests/language.test.ts`: 7 / 7 / 7 → 7. Both scope flags ON, as RUN.md states.
-- **23078ad**: in all 12 overlapping test files the merge result equals the phase-16 parent count (e.g. animation-router 6/6/7 → 7, face-driver 2/2/3 → 3). The phase-16 removals (telemetry 3 → 2, viseme-overrides 8 → 7) were deliberate, see §4. Diffs against the second parent are EN renames from 12-07 (equal +/- line counts). No test was lost.
-- **da72a3f**: container.test 4/4/7 → 7, copy.test 7/7/10 → 10. No test was lost.
+- **8ec9f66** `tests/language.test.ts`: 7 / 7 / 7 → 7. Both scope flags ON, as RUN.md states.
+- **e20be8b**: in all 12 overlapping test files the merge result equals the phase-16 parent count (e.g. animation-router 6/6/7 → 7, face-driver 2/2/3 → 3). The phase-16 removals (telemetry 3 → 2, viseme-overrides 8 → 7) were deliberate, see §4. Diffs against the second parent are EN renames from 12-07 (equal +/- line counts). No test was lost.
+- **68a0760**: container.test 4/4/7 → 7, copy.test 7/7/10 → 10. No test was lost.
 
 The post-merge gate count rose every time. **No lost logic or tests found.**
 

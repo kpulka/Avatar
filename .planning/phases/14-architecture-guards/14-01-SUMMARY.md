@@ -19,8 +19,8 @@ key-files:
     - src/avatar/meta-person-loader.ts
 status: complete
 commits: 2
-plan_head_before: 0a04806
-plan_head_after: 958d8ad
+plan_head_before: 7ed6942
+plan_head_after: f8ea8a8
 actuals:
   tasks: 5
   commits: 2
@@ -55,4 +55,4 @@ None.
 
 ## Self-Check: PASSED
 
-Files exist (`tsconfig.test.json`, `tests/helpers/defined.ts`, `scripts/lipsync-corpus.d.mts`); commits 8389485 and 958d8ad are ancestors of HEAD; `grep -rnE "as any|: any\b|@ts-ignore" src` matches only prose in comments.
+Files exist (`tsconfig.test.json`, `tests/helpers/defined.ts`, `scripts/lipsync-corpus.d.mts`); commits cb54602 and f8ea8a8 are ancestors of HEAD; `grep -rnE "as any|: any\b|@ts-ignore" src` matches only prose in comments.

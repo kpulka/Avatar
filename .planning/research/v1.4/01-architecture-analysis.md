@@ -1,6 +1,6 @@
 # v1.4 research 01: architecture analysis after v1.3
 
-Read and measured at commit `1aa9c95` (branch `agent/a14`). No product file was changed.
+Read and measured at commit `730dbdb` (branch `agent/a14`). No product file was changed.
 
 **How to read this.** A reference has the form `file#name`; a path without a top folder is under `src/`. "Measured" means that I ran it, on this computer (Windows, RTX 3090, Chrome headless, other work running). "Read" means that I saw it only in the code. "Prototype" means a patched copy outside the repo. Cost: S = a few small edits, M = several files or one new module, L = a structural change.
 
@@ -17,7 +17,7 @@ Read and measured at commit `1aa9c95` (branch `agent/a14`). No product file was 
 
 ## 2. What v1.3 has achieved, in numbers
 
-| Measure | Before (`31a301e`) | After (`1aa9c95`) | Source |
+| Measure | Before (`e0075ce`) | After (`730dbdb`) | Source |
 |---|---|---|---|
 | Browser probes that pass | 4 of 43 | 43 of 43, in 95 s | before: lead audit; after: measured |
 | Places that write the call state | 12 | 1 (`features/voice-session.ts#VoiceSession`) | report v1.3; read |

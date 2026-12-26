@@ -141,7 +141,7 @@
 
 Teza z §2 („osobny sprint niepotrzebny, mały pakiet przed fazami”) **się utrzymuje**, ale pakiet trzeba **rozszerzyć o bezpieczeństwo embed-bridge**. To blokuje publikację demo, a żaden plan faz tego nie pokrywa: 18-01 tylko „weryfikuje dokumentację” allowlisty. Obawa z §9.1 o konflikty z fazą 12 jest **nieistotna**: praca idzie sekwencyjnie na jednej gałęzi, więc 12 po prostu przetłumaczy już poprawiony kod. Jedyne ryzyko to R-8 z 12-CONTEXT (14-01 vs 12-06 na `speech-backend.ts`), a ono nie dotyczy pakietu.
 
-**Nowe ryzyko krytyczne (wcześniej niewidoczne):** `public/models/avatar.glb` **nie jest w repo**. `.gitignore:49` ignoruje `public/models/*.glb`, a commit d05a18b celowo usunął „obcy model” przed push. Mimo to 13-02 („GLB in repo”), 15-CONTEXT:106 („committed”), 18-05 i 18-06 (~11,9 MB) zakładają, że model jest w repo. Świeży klon i GitHub Pages pokażą tylko fallback, czyli awatara demo (`scene-controller.ts:59-65`). **Decyzja dla użytkownika (D1)**.
+**Nowe ryzyko krytyczne (wcześniej niewidoczne):** `public/models/avatar.glb` **nie jest w repo**. `.gitignore:49` ignoruje `public/models/*.glb`, a commit 5e4e7d5 celowo usunął „obcy model” przed push. Mimo to 13-02 („GLB in repo”), 15-CONTEXT:106 („committed”), 18-05 i 18-06 (~11,9 MB) zakładają, że model jest w repo. Świeży klon i GitHub Pages pokażą tylko fallback, czyli awatara demo (`scene-controller.ts:59-65`). **Decyzja dla użytkownika (D1)**.
 
 ### R2. Zweryfikowana lista bugów (zastępuje §3)
 
@@ -240,7 +240,7 @@ Równolegle 4 agenci Haiku 5.5 (P0, lipsync/G2P, plany faz 12–18, martwy kod i
 ### R9. Decyzje (zastępują R7)
 
 - **D1 — awatar: jeden model MetaPerson, tylko lokalnie. Wizytówką jest wideo, nie Pages z manekinem.**
-  - GLB nigdy nie trafił do historii git (`git log --all -- public/models/avatar.glb` jest pusty). d05a18b go wykluczył, nie usunął.
+  - GLB nigdy nie trafił do historii git (`git log --all -- public/models/avatar.glb` jest pusty). 5e4e7d5 go wykluczył, nie usunął.
   - Prawo do redystrybucji modelu z MetaPerson Creator jest niejasne: publiczne strony Avatar SDK nie mają regulaminu redystrybucji, a opisy planów są sprzeczne. Publiczne repo nie może więc go zawierać.
   - Fallback to manekin (kula + walec, `test-avatar-generator.ts:104-283`), który **szkodzi** wrażeniu. Dlatego:
     1. wizytówką jest **hero wideo/GIF w README**, nagrane lokalnie na prawdziwym awatarze *po* pakiecie Showcase (R10). Nagranie renderu to nie redystrybucja siatki;

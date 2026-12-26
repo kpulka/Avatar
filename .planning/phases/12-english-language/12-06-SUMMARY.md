@@ -12,8 +12,8 @@ key-files:
   modified: [src/**, vite.config.ts, a2f/README.md, a2f/scripts/setup-tensorrt-from-pip.ps1, tests/language.test.ts, tests/a2f-parser.test.ts, tests/a2f-backend.test.ts, tests/mic-capture-device.test.ts, tests/shape-normalizer.test.ts]
 requirements: [I18N-05]
 commits: 5
-plan_head_before: 2b953bf59959791ef85543d0ecac90f6bbf94640
-plan_head_after: b63682a623fbf81b1af73818756d5c85cde14087
+plan_head_before: aeaa7f3b8ef58b4bd1ad26d782b1b11e9ab8660d
+plan_head_after: 3d40187dd8f9204e5f5922c12ce3b05d084d0ddc
 metrics:
   tests_before: "52 files / 289 tests"
   tests_after: "52 files / 290 tests"
@@ -25,11 +25,11 @@ All code comments, console messages and thrown error strings in `src/`, plus `vi
 
 ## Commits (one per family)
 
-- `397c829` lipsync (+ `tests/a2f-parser.test.ts` assertions)
-- `34e30d9` audio (+ `tests/a2f-backend.test.ts`, `tests/mic-capture-device.test.ts` assertions)
-- `dd10270` app / features / ui / types / main.ts
-- `b22077b` realism / avatar / scene / core / prod (+ `tests/shape-normalizer.test.ts` assertion)
-- `b63682a` config / css / a2f + `tests/language.test.ts` (src scope ON, allowlist update)
+- `9eb457e` lipsync (+ `tests/a2f-parser.test.ts` assertions)
+- `36c58a3` audio (+ `tests/a2f-backend.test.ts`, `tests/mic-capture-device.test.ts` assertions)
+- `be1c85a` app / features / ui / types / main.ts
+- `24754e7` realism / avatar / scene / core / prod (+ `tests/shape-normalizer.test.ts` assertion)
+- `3d40187` config / css / a2f + `tests/language.test.ts` (src scope ON, allowlist update)
 
 ## Gate
 
@@ -60,5 +60,5 @@ None.
 
 ## Self-Check: PASSED
 
-- Commits 397c829, 34e30d9, dd10270, b22077b, b63682a present on the worktree branch; `git rev-list --count 2b953bf..HEAD` = 5 at the time of measurement.
+- Commits 9eb457e, 36c58a3, be1c85a, 24754e7, 3d40187 present on the worktree branch; `git rev-list --count aeaa7f3..HEAD` = 5 at the time of measurement.
 - `git status --short` clean before writing this SUMMARY.

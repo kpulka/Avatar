@@ -5,8 +5,8 @@ status: complete
 type: execute
 requirements: [SIG-01, SIG-02, SIG-03, SIG-04]
 commits: 2
-plan_head_before: 5000ae7
-plan_head_after: f22d461
+plan_head_before: 92b673b
+plan_head_after: 58af58a
 created: "2026-12-25"
 human_pending:
   - "Close code 1000 as \"the agent ended the call\" was not seen on a live agent yet (owner list, point 4)."
@@ -42,7 +42,7 @@ As listed in the plan: `raw-wss-client` (handshake, pong, interruption), `raw-ws
 |---|---|
 | Tests first | red before the code: socket and reconnect 11 of 21, backend 18 of 31, controller 4 of 6, demo phrase 1 |
 | Verify command of the plan, with `call-paths`, `language`, `architecture-doc`, `layering` and `container` | green, 12 files, 137 tests; typecheck, lint and format green |
-| `tests/call-paths.test.ts` against the sources of `5000ae7` | 6 of 11 fail: the mute survives, the hang-up opens a second connection |
+| `tests/call-paths.test.ts` against the sources of `92b673b` | 6 of 11 fail: the mute survives, the hang-up opens a second connection |
 | `rg -n "signedUrl\|contextual_update\|ping_ms" src` | only the type of the ping message |
 | Full gate, probes, visual lock | run on the head of plan 20-02, which contains this plan: see `20-02-SUMMARY.md` |
 

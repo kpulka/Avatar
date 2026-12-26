@@ -9,7 +9,7 @@ created: "2026-12-25"
 
 Goal: somebody else can put the avatar on a page with the guide alone.
 
-Checked by the lead on 2026-12-25 at `bbdb748`, not by the agents who wrote the code. Common proof for all phases of v1.4: typecheck, lint, format, 1816 tests in 107 files, build; `npm run acceptance` 49 of 49 in the first run; on the public build the 18 probes of the CI list; `npm run smoke` as expected; `npm run check:size` ok; ten pictures of the avatar identical to v1.3 pixel by pixel. `PROBE` stands for `npm run acceptance -- --only`.
+Checked by the lead on 2026-12-25 at `cb6f132`, not by the agents who wrote the code. Common proof for all phases of v1.4: typecheck, lint, format, 1816 tests in 107 files, build; `npm run acceptance` 49 of 49 in the first run; on the public build the 18 probes of the CI list; `npm run smoke` as expected; `npm run check:size` ok; ten pictures of the avatar identical to v1.3 pixel by pixel. `PROBE` stands for `npm run acceptance -- --only`.
 
 | # | What must be true | Requirement | Proof | Result |
 |---|---|---|---|---|

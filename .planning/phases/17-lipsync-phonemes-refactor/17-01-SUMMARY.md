@@ -25,8 +25,8 @@ key-files:
     - tests/viseme-mappings.test.ts
 status: complete
 commits: 2
-plan_head_before: e22cb82c338a1f3cd1f27638011e54bc0f396244
-plan_head_after: badcce1d8803705f251d4de0ad212cdb797a29b0
+plan_head_before: ab5184a79292ce94e7ccc103c4a423d48d66a058
+plan_head_after: 72eadaf75d366edb2591e3ed9eccc7b6d5301111
 actuals:
   tasks: 7
   commits: 2

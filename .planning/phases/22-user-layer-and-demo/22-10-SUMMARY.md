@@ -4,9 +4,9 @@ plan: 10
 status: complete
 type: execute
 requirements: []
-commits: [f84b138]
-plan_head_before: 59e35a9
-plan_head_after: f84b138
+commits: [ed9cd10]
+plan_head_before: 452c4f4
+plan_head_after: ed9cd10
 created: "2026-12-25"
 human_pending:
   - "R06 on a real phone on its side: a refused microphone, then Play demo"

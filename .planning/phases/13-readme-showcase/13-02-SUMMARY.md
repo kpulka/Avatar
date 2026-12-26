@@ -5,8 +5,8 @@ status: complete
 type: execute
 requirements: [READ-03]
 commits: 0
-plan_head_before: b5bf761
-plan_head_after: b5bf761
+plan_head_before: fa2be95
+plan_head_after: fa2be95
 created: 2026-11-24
 ---
 
@@ -16,7 +16,7 @@ created: 2026-11-24
 
 ## Method
 
-- Cold clone: `git clone` of the worktree branch (`worktree-agent-af76c220b737b8b0f` at `b5bf761`) into `L:/tmp/claude/avatar-coldstart`. Checked: no `node_modules`, no `dist`.
+- Cold clone: `git clone` of the worktree branch (`worktree-agent-af76c220b737b8b0f` at `fa2be95`) into `L:/tmp/claude/avatar-coldstart`. Checked: no `node_modules`, no `dist`.
 - Browser checks: headless Chrome (installed Chrome, not a new download). Screenshots and console read from `--enable-logging=stderr`. Interactions driven over the Chrome DevTools Protocol with `userGesture: true`, so AudioContext unlock behaves as it would for a real click.
 - Dev server processes were stopped after each check; ports 5310 and 9333 are free.
 - Worktree dev server (`/d/Projects/Avatar/.claude/worktrees/agent-af76c220b737b8b0f`) was used for the first pass, then stopped before the cold clone started, so port 5310 was never shared.

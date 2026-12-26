@@ -9,8 +9,8 @@ key-files:
   modified: [src/lipsync/face-controller.ts, src/lipsync/viseme-scheduler.ts, src/realism/gaze-saccades.ts, src/features/scene-controller.ts, src/features/animation-controller.ts, src/app/container.ts, src/avatar/face-driver.ts, src/types/avatar.ts, src/lipsync/a2f-parser.ts, src/lipsync/demo-frames.ts, tests/face-driver.test.ts]
 status: complete
 commits: 3
-plan_head_before: d8cbc7095aa58a39a62de7adfb40345843e3d273
-plan_head_after: ca8c106d42c4c881ae91cc3477d30ff677663b41
+plan_head_before: 88c3e21496ec534bfb954af5aa228c8c52ce87da
+plan_head_after: 5559a31a424fd83ac5d9923854b76d44feb3a990
 actuals:
   tasks: 9
   commits: 3

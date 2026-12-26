@@ -5,8 +5,8 @@ status: partial
 type: execute
 requirements: [QUAL-08]
 commits: 2
-plan_head_before: 2bf2dc9
-plan_head_after: 9c6831b
+plan_head_before: 46e5583
+plan_head_after: 53017e3
 created: 2026-11-24
 human_pending:
   - "18-05 Pages demo and 18-06 hygiene dispositions: BLOCKED on owner decisions"
@@ -22,7 +22,7 @@ human_pending:
 - `package.json`: `"verify": "npm run typecheck && npm test && npm run build && npm run lint && npm run format:check"` (order kept from the plan; typecheck fails fastest).
 - README Verification section: `npm run verify` as the headline, individual commands underneath, one line on CI. CONTRIBUTING: commands, gates, Node floor. Test counts refreshed to 706 / 75.
 - 18-VERIFICATION filled (automated PASS for 18-01..04 and verify; PENDING for demo, hygiene, UAT).
-- Phase 12 follow-up: `animation-sources.ts` labels translated (3231a7f) and pinned by a test.
+- Phase 12 follow-up: `animation-sources.ts` labels translated (c180d74) and pinned by a test.
 
 ## Not done (PENDING)
 
@@ -44,7 +44,7 @@ human_pending:
 
 **ROADMAP.md (Phase 18 row):** 18-01 done, 18-02 done (ARR license), 18-03 partial (workflow written, GitHub run deferred), 18-04 done, 18-05 blocked (owner), 18-06 blocked (owner), 18-07 partial. Phase 18 status: In progress / PARTIAL, not complete.
 
-**STATE.md:** position "Phase 18: 18-03/04/07 landed on worktree-agent-a165c9232049c0ed3 (HEAD 9c6831b plus this summary); gate typecheck 0, lint 0, 75 files / 706 tests, build OK, verify 22 s". Decisions: Prettier 140/es5/quoteProps preserve; ESLint layering rule shares `tests/layering-check.ts`; `require-await` off in tests only. Blockers: owner for 18-05/18-06, LICENSE wording, push for first CI run.
+**STATE.md:** position "Phase 18: 18-03/04/07 landed on worktree-agent-a165c9232049c0ed3 (HEAD 53017e3 plus this summary); gate typecheck 0, lint 0, 75 files / 706 tests, build OK, verify 22 s". Decisions: Prettier 140/es5/quoteProps preserve; ESLint layering rule shares `tests/layering-check.ts`; `require-await` off in tests only. Blockers: owner for 18-05/18-06, LICENSE wording, push for first CI run.
 
 **REQUIREMENTS.md:** QUAL-01 done; QUAL-02 partial (CI run pending); QUAL-03 done (wording approval pending); QUAL-04 done; QUAL-05 done; QUAL-06 pending; QUAL-07 pending; QUAL-08 partial (cold clone and CI run pending). Do not blanket-check.
 
@@ -69,4 +69,4 @@ human_pending:
 
 ## Self-Check: PASSED
 
-Commits 9c6831b and 3231a7f exist; `verify` re-run green after the last code commit.
+Commits 53017e3 and c180d74 exist; `verify` re-run green after the last code commit.

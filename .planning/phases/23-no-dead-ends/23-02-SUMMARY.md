@@ -4,9 +4,9 @@ plan: 02
 status: complete
 type: execute
 requirements: [CALL-05, CALL-06]
-commits: [8ebe7cf]
-plan_head_before: d3fa6bd
-plan_head_after: 8ebe7cf
+commits: [960932b]
+plan_head_before: 5fb5cd1
+plan_head_after: 960932b
 created: "2026-12-25"
 human_pending:
   - "`set_emotion` with the real agent (the tool still has to be registered there)"

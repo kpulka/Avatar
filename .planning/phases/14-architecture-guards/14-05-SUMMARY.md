@@ -15,8 +15,8 @@ key-files:
     - docs/1-architecture-and-3d-models.md
 status: complete
 commits: 1
-plan_head_before: 0e893c5
-plan_head_after: 55c6f43
+plan_head_before: 0cf8fdf
+plan_head_after: a730c77
 actuals:
   tasks: 4
   commits: 1
@@ -30,7 +30,7 @@ Gate after this plan: `npm run typecheck` exit 0; `npm run build` OK; `npx vites
 
 ## What changed
 
-- **ARCHITECTURE.md** lifted from `14-DRAFT-ARCHITECTURE.md` and rewritten against the code at `0e893c5`. Every `path:line` was re-read at write time (see spot-checks below).
+- **ARCHITECTURE.md** lifted from `14-DRAFT-ARCHITECTURE.md` and rewritten against the code at `0cf8fdf`. Every `path:line` was re-read at write time (see spot-checks below).
 - **tests/architecture-doc.test.ts** (4 tests): layer table == `LAYER_MAY_IMPORT` / `LAYER_ORDER`; event catalog keys == `AppEvents` keys, and the producer / consumer *files* in each row equal the files that call `.emit('<event>'` / `.on('<event>'` (line numbers are deliberately not asserted); every backticked `path` / `path:line` citation exists and is within the file; README and `.planning/README.md` link the doc. Mutation check: adding a bogus consumer to the `voice:error` row made the gate fail with `consumers of voice:error`.
 - **tests/language.test.ts:** `ARCHITECTURE.md` added to Gate A scope `root` and to `gateBFiles()` (link integrity). No Polish allowlist entries were needed.
 - **Links:** one sentence in README ("Documentation" section), one bullet in `.planning/README.md` "Where to start", one pointer in `docs/1-architecture-and-3d-models.md` ("Abstraction layers"). README test count updated 678/73 -> 705/75.
@@ -75,4 +75,4 @@ None.
 
 ## Self-Check: PASSED
 
-`ARCHITECTURE.md` and `tests/architecture-doc.test.ts` exist; commit 55c6f43 is an ancestor of HEAD; all 4 doc-sync tests and the language gate pass.
+`ARCHITECTURE.md` and `tests/architecture-doc.test.ts` exist; commit a730c77 is an ancestor of HEAD; all 4 doc-sync tests and the language gate pass.

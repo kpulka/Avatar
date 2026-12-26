@@ -21,8 +21,8 @@ key-files:
     - tests/container.test.ts
 status: complete
 commits: 1
-plan_head_before: ba8e3f6
-plan_head_after: 480fdb1
+plan_head_before: 17efda2
+plan_head_after: 9e6067f
 actuals:
   tasks: 5
   commits: 1
@@ -36,7 +36,7 @@ Gate after this plan: `npm run typecheck` exit 0; `npm run build` OK (three chun
 
 ## Pre-deletion proof (task 1, run at execution time)
 
-- `grep -rn "eleven-client-smoke" src tests` -> nothing; the file was already deleted upstream (commit 0a08e8c, drift D2), so that half of the plan was a no-op.
+- `grep -rn "eleven-client-smoke" src tests` -> nothing; the file was already deleted upstream (commit 857e187, drift D2), so that half of the plan was a no-op.
 - `grep -rn "model-cache" src tests` -> only `tests/model-cache.test.ts:2` (`import { ModelCache } ...`). Zero production importers; no dynamic import (the layering gate parses `import()` too).
 - Post-delete both greps return nothing.
 
@@ -71,4 +71,4 @@ None.
 
 ## Self-Check: PASSED
 
-`src/avatar/model-cache.ts` and `tests/model-cache.test.ts` absent; commit 480fdb1 is an ancestor of HEAD; the REMOVE WHEN block is present in `src/app/store/legacy-bridge.ts`; no `.bak` or temp files in `git status`.
+`src/avatar/model-cache.ts` and `tests/model-cache.test.ts` absent; commit 9e6067f is an ancestor of HEAD; the REMOVE WHEN block is present in `src/app/store/legacy-bridge.ts`; no `.bak` or temp files in `git status`.

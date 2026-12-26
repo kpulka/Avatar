@@ -28,11 +28,11 @@ decisions:
 metrics:
   tasks: 6
   commits: 6
-  plan_head_before: 666d2890ac2864429d2a63854148e6a56b930823
-  plan_head_after: a128aac1fb0d73531c7b2439598bcbcc161e4f37
+  plan_head_before: 4e36218dfc05f1f0a768d355928c991e928898d0
+  plan_head_after: 8d3a0f4230196c1658edee9cc3ffc374d10aebe2
 commits: 6
-plan_head_before: 666d2890ac2864429d2a63854148e6a56b930823
-plan_head_after: a128aac1fb0d73531c7b2439598bcbcc161e4f37
+plan_head_before: 4e36218dfc05f1f0a768d355928c991e928898d0
+plan_head_after: 8d3a0f4230196c1658edee9cc3ffc374d10aebe2
 ---
 
 # Phase 12 Plan 07: Test suite EN, TODO translation, .planning index, final gate Summary
@@ -45,12 +45,12 @@ are enforced, and the verification checklist was executed. Manual UAT remains wi
 
 | Commit | Message | Content |
 |---|---|---|
-| 58502e8 | test(i18n): empty Gate B skip-list after link repair (12-04/12-06) | `tests/language.test.ts`: skip-list `[]`, mechanics test expects `[]` |
-| e4dcbbb | docs(i18n): translate TODO_humanInTheLoop.md to English (in place) | TODO translated; checkbox structure kept; canonical filenames (CCR B) |
-| 2c8e764 | test(i18n): English suite descriptions and comments | 37 test files, 280 changed lines |
-| f914b73 | test(i18n): enable Gate A on tests/ and root scopes | `tests` and `root` scopes `enforced: true`, README exception documented |
-| 3236f8a | docs(i18n): English .planning index (process, phase map, language policy, rename map) | `.planning/README.md` (new) |
-| a128aac | docs(i18n): record 12-VERIFICATION results (automated PASS, manual UAT pending) | `12-VERIFICATION.md` executed |
+| 280900e | test(i18n): empty Gate B skip-list after link repair (12-04/12-06) | `tests/language.test.ts`: skip-list `[]`, mechanics test expects `[]` |
+| ea6e952 | docs(i18n): translate TODO_humanInTheLoop.md to English (in place) | TODO translated; checkbox structure kept; canonical filenames (CCR B) |
+| 6b3e54f | test(i18n): English suite descriptions and comments | 37 test files, 280 changed lines |
+| 6a7d4d5 | test(i18n): enable Gate A on tests/ and root scopes | `tests` and `root` scopes `enforced: true`, README exception documented |
+| eee6c1b | docs(i18n): English .planning index (process, phase map, language policy, rename map) | `.planning/README.md` (new) |
+| 8d3a0f4 | docs(i18n): record 12-VERIFICATION results (automated PASS, manual UAT pending) | `12-VERIFICATION.md` executed |
 
 ## Task results
 
@@ -81,7 +81,7 @@ are enforced, and the verification checklist was executed. Manual UAT remains wi
 | Gate A enforced scopes | `docs/core`, `docs/all`, `src`, `tests`, `root` | 5 of 6 enforced (`docs/renamed` OFF, superseded by `docs/all`); all green |
 | Gate B broken links | within gate | 0 unresolved; skip-list 0 |
 | Diacritics | Unicode-aware search over `tests/`, `TODO_humanInTheLoop.md`, `index.html` | 0 |
-| Comment lines | five src files, before (ff17385) vs now | 116/116, 29/29, 42/42, 25/25, 37/37 |
+| Comment lines | five src files, before (0083aad) vs now | 116/116, 29/29, 42/42, 25/25, 37/37 |
 
 ## Deviations from Plan
 
@@ -138,6 +138,6 @@ None. The README exception in the `root` gate is an intentional, documented scop
 ## Self-Check: PASSED
 
 - `.planning/README.md` exists; `tests/language.test.ts` shows skip-list `[]` and `tests`/`root` enforced.
-- Commits 58502e8, e4dcbbb, 2c8e764, f914b73, 3236f8a and a128aac present on the worktree branch (`git rev-list --count 666d289..HEAD` = 6 before this SUMMARY commit).
+- Commits 280900e, ea6e952, 6b3e54f, 6a7d4d5, eee6c1b and 8d3a0f4 present on the worktree branch (`git rev-list --count 4e36218..HEAD` = 6 before this SUMMARY commit).
 - `npm run build` exit 0; `npm test` 52 files / 293 tests passed.
 - Working tree clean for plan files apart from this SUMMARY.

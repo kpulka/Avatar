@@ -19,8 +19,8 @@ key-files:
     - docs/en-visemes.md
     - tests/language.test.ts
 commits: 2
-plan_head_before: 9862e8eb64255d9ea9de4dd2159cfc61aff0e9a8
-plan_head_after: c432e692f78a56b2732f8b38e370d64bab1d2c57
+plan_head_before: 69234a94e6a8f43204def8222ac07cb5982e49c8
+plan_head_after: 8052fd0751aa728a01896a9c9570bcb542be2722
 metrics:
   tasks: 5
   commits: 2
@@ -34,16 +34,16 @@ The three dense lip-sync documents (273 + 193 + 347 lines) are now in English. H
 
 | Commit | Message | Content |
 |---|---|---|
-| e146ec9 | docs(i18n): translate lip-sync canon (3-lip-sync, 4-audio, en-visemes) to English | 3 docs translated, links to canonical names |
-| c432e69 | test(i18n): enforce Gate A on the lip-sync docs (docs/core scope, 6 files) | `tests/language.test.ts`: docs/core file list extended |
+| 2fc8ed6 | docs(i18n): translate lip-sync canon (3-lip-sync, 4-audio, en-visemes) to English | 3 docs translated, links to canonical names |
+| 8052fd0 | test(i18n): enforce Gate A on the lip-sync docs (docs/core scope, 6 files) | `tests/language.test.ts`: docs/core file list extended |
 
 ## Task results
 
 1. **Pre-flight.** Outbound links listed per file. Old-name links found: docs/3 (to docs/6 and docs/4), docs/4 (to docs/2, docs/3, docs/6), en-visemes none. All rewritten to canonical 12-01 names. The `docs/EN-visemes.md` and `docs/3`/`docs/4` backtick references in prose were updated to the lowercase canonical filename.
 2. **Tables.** docs/3 char→viseme and digraph tables, and the en-visemes §1 index, §2–§3 descriptions, §4 parameter sheet, §5 comparison tables and §8 change log: headers and prose translated, phonetic tokens, shape names, numeric values and column order untouched. The §4 parameter sheet (29 rows) matches HEAD line for line (only its header label changed from `Wizem` to `Viseme`).
 3. **§6 control sentences.** The seven sentences are unchanged in content and order. Only the Polish opening quote marks were normalized to ASCII quotes, and two bullet labels were translated (`Wargi` → `Lips`, `Dyftongi` → `Diphthongs`). Verified with a diff against HEAD over the §6 bullets.
-4. **docs/4 and 16-07.** No phase 16-07 sync exists in docs/4 (file last changed at the rename commit 2bbd063), so the on-disk text was translated. 16-07 will append its sync in EN directly (noted in the commit body).
-5. **Commits.** Translation `e146ec9`, gate scope `c432e69`.
+4. **docs/4 and 16-07.** No phase 16-07 sync exists in docs/4 (file last changed at the rename commit dd3479d), so the on-disk text was translated. 16-07 will append its sync in EN directly (noted in the commit body).
+5. **Commits.** Translation `2fc8ed6`, gate scope `8052fd0`.
 
 ## Gate numbers
 
@@ -95,5 +95,5 @@ None.
 ## Self-Check: PASSED
 
 - Files exist: `docs/3-lip-sync-and-coarticulation.md`, `docs/4-audio-and-barge-in.md`, `docs/en-visemes.md`, `tests/language.test.ts` (checked via gate run and `git status`).
-- Commits `e146ec9` and `c432e69` present; `git rev-list --count 9862e8e..HEAD` = 2 before this SUMMARY commit.
+- Commits `2fc8ed6` and `8052fd0` present; `git rev-list --count 69234a9..HEAD` = 2 before this SUMMARY commit.
 - `npm run build` exit 0; `npx vitest run --dir tests` 51 files / 282 tests passed.

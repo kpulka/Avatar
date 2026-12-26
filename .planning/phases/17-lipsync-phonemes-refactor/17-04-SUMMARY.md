@@ -27,8 +27,8 @@ key-files:
     - src/ui/studio/panels/animation-panel.ts
 status: complete
 commits: 3
-plan_head_before: 49a2c822a779cb5f4f064778f40362763a8339b7
-plan_head_after: e0a2be6c048e2e37488522a57bd238f3d4ff359d
+plan_head_before: 89f0c061133571704f36aa6ae0f848d03453a803
+plan_head_after: f58a3f36750e76b2ca2986b2fb24f28c5f9242f6
 actuals:
   tasks: 6
   commits: 3

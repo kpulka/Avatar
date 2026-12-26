@@ -5,8 +5,8 @@ status: complete
 type: execute
 requirements: [USER-09, USER-10]
 commits: 1
-plan_head_before: 3d1092b
-plan_head_after: baf75ed
+plan_head_before: 46a2ebd
+plan_head_after: 175335c
 created: "2026-12-25"
 human_pending: ["read the text of the own-agent field in a build without an agent (22-07)"]
 ---

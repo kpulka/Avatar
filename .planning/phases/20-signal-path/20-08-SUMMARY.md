@@ -5,8 +5,8 @@ status: complete
 type: execute
 requirements: [SIG-14, SIG-15, SIG-16]
 commits: 3
-plan_head_before: dd6f0e0
-plan_head_after: c43cf1b
+plan_head_before: f1746d0
+plan_head_after: c318e81
 created: "2026-12-25"
 human_pending: []
 ---
@@ -75,14 +75,14 @@ Cross-check: 17 rules of this plan were broken one at a time, and a test failed 
 | Check | Result |
 |---|---|
 | Verify command of the plan | all its test files are part of the full gate run, green |
-| Full gate on `c43cf1b`, with the step `pages` | green, 80 files, 888 tests; both builds succeed |
+| Full gate on `c318e81`, with the step `pages` | green, 80 files, 888 tests; both builds succeed |
 | Visual lock against `base-a`| `identical`, 10 frames, largest difference 0 |
 | Probe `progress-is-true` | pass (20 percentages seen, max 100, rising) |
 | Probe `avatar-missing-is-honest` | pass (error shown, Start not available) |
 | Probe `sub-path-build` | fails as the plan expects without plan 20-04: "missing files: none", but the comparison panel asks `127.0.0.1:8000` and the content policy blocks it. The 404 in its log is `/favicon.ico` |
 | Probe `embed-conversation-works` | pass |
 | Probe `embed-without-avatar-starts-nothing` | fails: no "ready" is sent, but `avatar:connect` still opens the microphone and one conversation. The plan leaves this to plan 21-02 |
-| UI lock against the build of the integrator | pixels identical in 36 states. One computed style differs: `background-position` `0% 0%` to `0px 0px` on 114 elements. The build of the integrator is from `31a301e`, before the Vite upgrade, whose minifier writes `background: transparent` as `background: 0 0`. Not caused by this plan |
+| UI lock against the build of the integrator | pixels identical in 36 states. One computed style differs: `background-position` `0% 0%` to `0px 0px` on 114 elements. The build of the integrator is from `e0075ce`, before the Vite upgrade, whose minifier writes `background: transparent` as `background: 0 0`. Not caused by this plan |
 | `rg -n "gstatic\|DRACO\|avatarRetry\|retryLabel" src docs/1-architecture-and-3d-models.md` | nothing found |
 
 ## Not verified

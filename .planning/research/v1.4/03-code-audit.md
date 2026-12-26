@@ -45,7 +45,7 @@ I would prioritize the first five before broader restructuring. The existing dep
 | 7 | A locked background survives theme changes and startup. | `tests/container.test.ts:261–271` covers manually selected scenes. Add a locked automatic preset, switch themes, recreate the app and check the rendered preset both times. |
 | 8 | Public-page configuration and playback guards work through the actual services. | `tests/agent-id.test.ts:40–63` checks resolution, and `tests/container.test.ts:361–393` checks disabled buttons. Assert the displayed effective agent matches the socket target and that direct demo playback before avatar readiness schedules no sound. |
 
-**Not checked** — Runtime execution, builds, browser rendering, real devices, live services and CI. This was an offline, read-only static audit of `agent/int` at `1aa9c95`, including both requested diff ranges.  
+**Not checked** — Runtime execution, builds, browser rendering, real devices, live services and CI. This was an offline, read-only static audit of `agent/int` at `730dbdb`, including both requested diff ranges.  
 **Merge decision** — **Hold.** Fix D1 and D2 with regression tests before merging. I would also resolve D3–D5 in the same patch series.
 
 ```yaml

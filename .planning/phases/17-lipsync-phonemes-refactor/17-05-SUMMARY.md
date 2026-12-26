@@ -11,7 +11,7 @@ key-files:
     - .planning/phases/17-lipsync-phonemes-refactor/17-VERIFICATION.md
 status: partial
 commits: 2
-plan_head_before: d25321e
+plan_head_before: 1d41c15
 actuals:
   tasks: 2
   commits: 2

@@ -1,6 +1,6 @@
 # v1.3 research 03: lead audit and decisions
 
-Date: 2026-12-25. Input: reports 01 (architecture), 02 (function), 02a (UI/UX), 02b (stack, models, cost), a read-only review by a second model family (codex, 14 findings) and the lead's own probes. Base commit `31a301e`.
+Date: 2026-12-25. Input: reports 01 (architecture), 02 (function), 02a (UI/UX), 02b (stack, models, cost), a read-only review by a second model family (codex, 14 findings) and the lead's own probes. Base commit `e0075ce`.
 
 This file decides what is built, in which order, and who has the last word. Where a report and this file differ, this file counts.
 

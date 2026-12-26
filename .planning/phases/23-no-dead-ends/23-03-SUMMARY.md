@@ -4,9 +4,9 @@ plan: 03
 status: complete
 type: execute
 requirements: [CALL-05]
-commits: [c35a5e6]
-plan_head_before: a600247
-plan_head_after: c35a5e6
+commits: [0c888ab]
+plan_head_before: fd12d2c
+plan_head_after: 0c888ab
 created: "2026-12-25"
 human_pending:
   - "Questions 7 and 8 for the first recording of the real agent (docs/2)"

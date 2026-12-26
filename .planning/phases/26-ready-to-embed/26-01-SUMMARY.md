@@ -4,9 +4,9 @@ plan: 01
 status: complete
 type: execute
 requirements: [EMB-01, EMB-02, EMB-03, EMB-04, EMB-05]
-commits: [42682ff, bfbc7c0]
-plan_head_before: e52dcad
-plan_head_after: bfbc7c0
+commits: [9996f34, 0fb6193]
+plan_head_before: 18ca2d0
+plan_head_after: 0fb6193
 created: 2026-12-25
 human_pending: ["the real close message at the time limit (docs/2, question 9)", "VITE_EMBED_ORIGINS and the header frame-ancestors before a deployment for a customer"]
 ---

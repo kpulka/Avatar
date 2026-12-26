@@ -3,13 +3,13 @@ phase: 13-readme-showcase
 type: verification
 created: 2026-11-18
 executed: 2026-11-24
-head: 0a04806
+head: 7ed6942
 manual_uat: pending
 ---
 
 # 13-VERIFICATION — README recruiter showcase
 
-> Executed 2026-11-24 at HEAD `0a04806` (`worktree-agent-af122de4aeb8bb7c3`, fast-forwarded to `implement/v1.1-refactor`). Human items stay PENDING — never confabulated.
+> Executed 2026-11-24 at HEAD `7ed6942` (`worktree-agent-af122de4aeb8bb7c3`, fast-forwarded to `implement/v1.1-refactor`). Human items stay PENDING — never confabulated.
 
 ## 1. Automated gates
 
@@ -44,7 +44,7 @@ manual_uat: pending
 - 15 → 13-03 gate: respected. 13-03 was not executed (human-blocked), so no assets were captured.
 - 18-02 / 18-03 / 18-05 slot comments: present in README (lines 36, 100, 101, 106). 18-02 is executed in this run (license slots only).
 - 16-07 / 17-06 deep-dive markers: none present in README (grep). Nothing to consume.
-- **Owner action (not applied here):** README lines 8 and 98 must read `678 automated tests in 73 files` (measured at HEAD `0a04806` with `npx vitest run --dir tests`, same date) and the "measured" stamp must be refreshed when the count is re-measured. Apply after Phase 14 lands, since Phase 14 touches README near the docs/dev sections.
+- **Owner action (not applied here):** README lines 8 and 98 must read `678 automated tests in 73 files` (measured at HEAD `7ed6942` with `npx vitest run --dir tests`, same date) and the "measured" stamp must be refreshed when the count is re-measured. Apply after Phase 14 lands, since Phase 14 touches README near the docs/dev sections.
 
 ## 5. Result
 

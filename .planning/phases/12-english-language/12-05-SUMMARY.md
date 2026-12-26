@@ -13,8 +13,8 @@ key-files:
   modified: [src/ui/**, src/app/container.ts, src/app/store/settings-schema.ts, src/app/store/settings-store.ts, src/features/{conversation,compare,animation}-controller.ts, src/features/scene-presets.ts, src/lipsync/viseme-overrides.ts, index.html]
 requirements: [I18N-04]
 commits: 1
-plan_head_before: 9862e8eb64255d9ea9de4dd2159cfc61aff0e9a8
-plan_head_after: 3e9c984
+plan_head_before: 69234a94e6a8f43204def8222ac07cb5982e49c8
+plan_head_after: 30e48ca
 metrics:
   tests_before: "51 files / 282 tests"
   tests_after: "52 files / 289 tests"
@@ -55,4 +55,4 @@ None.
 
 ## Self-Check: PASSED
 
-- `src/app/copy.ts`, `tests/copy.test.ts` exist; commit `3e9c984` present on the branch.
+- `src/app/copy.ts`, `tests/copy.test.ts` exist; commit `30e48ca` present on the branch.

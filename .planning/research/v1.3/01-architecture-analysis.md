@@ -1,6 +1,6 @@
 # v1.3 research 01: architecture analysis
 
-Read at commit `31a301e`, branch `implement/v1.1-refactor`. No product file was changed.
+Read at commit `e0075ce`, branch `implement/v1.1-refactor`. No product file was changed.
 
 **How to read the references.** A path without a top folder is under `src/`. "Executed" means I ran the real modules (fakes only for the browser and the server) and saw the result. "Prototype" means a patched copy in the scratch folder that passes the existing tests, except where a test pins the bug. Package IDs (`AP-..`) are defined in section 7. Effort is a judgement: S = a few small edits, M = several files or one new module, L = a structural change.
 

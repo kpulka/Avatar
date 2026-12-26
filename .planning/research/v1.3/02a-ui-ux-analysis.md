@@ -1,7 +1,7 @@
 # 02a UI and UX analysis (v1.2)
 
 Scope: user layer, Studio, conversation loop, failure paths, responsive, accessibility. Analysis and proposal only; no product file was changed.
-Method: real app (dev server) in headless Chrome through the mock harness, so no session ever reached ElevenLabs. Screenshots: `L:\tmp\claude\s\484526048109\scratchpad\shots\` (file names below are in that folder). Logs: `tmp-func\ux-0N.log`, scripts `tmp-func\ux-0N-*.mjs`. Line numbers: working copy at commit `31a301e`; a file name without a folder is unique in the repo (`animation-panel.ts` = `src/ui/studio/panels/animation-panel.ts`).
+Method: real app (dev server) in headless Chrome through the mock harness, so no session ever reached ElevenLabs. Screenshots: `L:\tmp\claude\s\484526048109\scratchpad\shots\` (file names below are in that folder). Logs: `tmp-func\ux-0N.log`, scripts `tmp-func\ux-0N-*.mjs`. Line numbers: working copy at commit `e0075ce`; a file name without a folder is unique in the repo (`animation-panel.ts` = `src/ui/studio/panels/animation-panel.ts`).
 Images named `*-MOCK-*` are layout previews injected into the running app, not product code. `ux-08-MOCK-*` show the final wording; `ux-06` and `ux-07` are earlier rounds.
 Protocol order: the harness sends the answer text before the audio. The ElevenLabs documentation says the opposite is usual in voice conversations: `agent_response` "usually arrives after the message's audio has already started streaming" (client-events page, read 2026-12-25). Where this matters (U-07, U-10) the documented order was used.
 

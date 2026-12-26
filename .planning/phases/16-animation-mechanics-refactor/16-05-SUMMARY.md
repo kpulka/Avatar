@@ -9,8 +9,8 @@ key-files:
   modified: [src/lipsync/viseme-scheduler.ts, src/lipsync/face-controller.ts, src/realism/emotion-layer.ts, src/realism/gaze-saccades.ts, src/lipsync/procedural-blink.ts]
 status: complete
 commits: 2
-plan_head_before: acbde32
-plan_head_after: 59cef71
+plan_head_before: e5f1948
+plan_head_after: 56e8e55
 actuals:
   tasks: 8
   commits: 2

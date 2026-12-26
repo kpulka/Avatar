@@ -5,8 +5,8 @@ status: complete
 type: execute
 requirements: [READ-01, READ-02, READ-04, READ-06]
 commits: 1
-plan_head_before: e22cb82
-plan_head_after: 363e73b
+plan_head_before: ab5184a
+plan_head_after: e809b1a
 created: 2026-11-24
 ---
 
@@ -16,7 +16,7 @@ created: 2026-11-24
 
 ## Scope notes
 
-- Base was `e22cb82` (`implement/v1.1-refactor`, fast-forwarded; includes drift C1).
+- Base was `ab5184a` (`implement/v1.1-refactor`, fast-forwarded; includes drift C1).
 - Drift C1 applied: `docs/animation-runtime.md` and `docs/lipsync-deep-dive.md` do not exist, so the two deep-dive rows were removed and the pointer now goes to `docs/3-lip-sync-and-coarticulation.md` and `docs/4-audio-and-barge-in.md`. No skip-list entry was needed, so `GATE_B_SKIP_LIST` stays empty.
 - Drift C1: README removed from the language-gate exemption in `tests/language.test.ts` (root scope). Only that scope line and its comment changed.
 - Drift B1: docs links use the post-rename canonical filenames.
@@ -88,7 +88,7 @@ Done as a read-through of the final text while writing it (clunkers fixed: "to t
 - **Found during:** Task 1 (tree re-verification) and task 3 (truthfulness pass)
 - **Issues:** "Listen" button (does not exist); "no agent -> readable error" (a default agent is bundled, so that path does not exist); "~200 tests" (417 measured); "layers enforced by a test" and "lifecycle gate" (not present); `npm run typecheck` (not a script); `ARCHITECTURE.md`, `LICENSE`, `THIRD-PARTY-NOTICES.md` links (absent); "audio stops < 50 ms, face relaxes < 300 ms" (unbacked); "permissive and audited" (no audit).
 - **Fix:** corrected in README; table above records each change.
-- **Commit:** 363e73b
+- **Commit:** e809b1a
 
 **2. [Plan deviation - task 2 link rule] Deep-dive rows replaced**
 - Per drift C1 the two deep-dive docs do not exist, so the rows were removed rather than marked "(landing in v1.1)". No skip-list entries were added to Gate B, which is required to stay empty.
@@ -106,6 +106,6 @@ None. Documentation-only change plus a test-scope line.
 
 ## Self-Check: PASSED
 
-- README.md present and committed in 363e73b.
-- tests/language.test.ts committed in 363e73b.
+- README.md present and committed in e809b1a.
+- tests/language.test.ts committed in e809b1a.
 - Build and full test gates green (see above).

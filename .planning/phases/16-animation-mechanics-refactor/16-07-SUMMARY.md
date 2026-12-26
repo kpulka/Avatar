@@ -8,8 +8,8 @@ key-files:
   modified: [docs/4-audio-and-barge-in.md, docs/3-lip-sync-and-coarticulation.md, .planning/phases/16-animation-mechanics-refactor/16-VERIFICATION.md, .planning/phases/16-animation-mechanics-refactor/16-DRAFT-animation-runtime.md]
 status: complete
 commits: 2
-plan_head_before: a289386
-plan_head_after: 66e7e36
+plan_head_before: 6743453
+plan_head_after: 022b538
 actuals:
   tasks: 4
   commits: 2

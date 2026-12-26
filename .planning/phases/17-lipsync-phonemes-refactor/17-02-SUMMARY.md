@@ -17,8 +17,8 @@ key-files:
     - tests/phoneme-visemes.test.ts
 status: complete
 commits: 3
-plan_head_before: d03e3093e5ba2f9112adb892f910a146a4df61c9
-plan_head_after: c99ac2cfd2f15e4df6a32b4dd01ec7a71434e41f
+plan_head_before: e410b689b29b3693e5d80f31afcdd7e21abe93f6
+plan_head_after: 2274a22f18fbddd27a835e40305e29a2e9b82366
 actuals:
   tasks: 6
   commits: 3

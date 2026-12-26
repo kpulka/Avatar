@@ -1,6 +1,6 @@
 # 02 Functional analysis (v1.2): what to improve, ranked by return
 
-Scope: product behaviour, UI and UX, voice stack, models, cost. Analysis and proposal only; no product file was changed. Date of all measurements and web facts: 2026-12-25, working copy at `31a301e`.
+Scope: product behaviour, UI and UX, voice stack, models, cost. Analysis and proposal only; no product file was changed. Date of all measurements and web facts: 2026-12-25, working copy at `e0075ce`.
 Details: `02a-ui-ux-analysis.md` (IDs `U-xx`), `02b-stack-models-cost.md` (IDs `S-xx`). My own findings have the IDs `F-xx` (section 3).
 
 Labels: **[M]** measured here, **[D]** from official documentation, **[E]** estimate. Scripts are in `L:\tmp\claude\s\484526048109\scratchpad\tmp-func\lead\`, screenshots in `...\scratchpad\shots\`. No session with the owner's ElevenLabs agent was opened: every conversation ran against a mock server.

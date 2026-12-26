@@ -15,8 +15,8 @@ key-files:
     - tests/container.test.ts
 status: complete
 commits: 1
-plan_head_before: b97d5be5f52ffe8d3739140c2d13578398414cd8
-plan_head_after: 3a58c2d
+plan_head_before: 2bf56bbd91d20506fb79109cc2bc5cc537a2c5ac
+plan_head_after: 268c027
 actuals:
   tasks: 5
   commits: 1
@@ -47,4 +47,4 @@ None.
 
 ## Self-Check: PASSED
 
-`tests/conversation-dispose.test.ts` exists; commit 3a58c2d is an ancestor of HEAD; `handlerCount` present in `src/app/events.ts`.
+`tests/conversation-dispose.test.ts` exists; commit 268c027 is an ancestor of HEAD; `handlerCount` present in `src/app/events.ts`.

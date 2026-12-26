@@ -21,7 +21,7 @@
 ```text
 agent=root | role=reviewer | model=unknown | reasoning=unknown
 sandbox=read-only | approval=never | subagents=none
-scope=b2acd91..72c791a | status=review complete
+scope=5b33fe2..d170845 | status=review complete
 verification=local inspection and in-memory reproductions
 unverified=browser suite, Linux CI, real-device rendering
 ```

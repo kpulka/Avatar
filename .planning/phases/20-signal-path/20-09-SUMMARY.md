@@ -4,9 +4,9 @@ plan: 09
 status: complete
 type: execute
 requirements: [SIG-22]
-commits: [d3f02f2]
-plan_head_before: 02d0c5b
-plan_head_after: d3f02f2
+commits: [0927237]
+plan_head_before: f5b2bc7
+plan_head_after: 0927237
 created: "2026-12-25"
 human_pending:
   - "Studio \"Sample speech (EN)\" now smiles (the word \"delighted\"): confirm and take a new visual lock base."

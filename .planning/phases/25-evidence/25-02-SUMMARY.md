@@ -4,9 +4,9 @@ plan: 02
 status: complete
 type: execute
 requirements: [PROOF-03]
-commits: [0b46e22]
-plan_head_before: d3fa6bd
-plan_head_after: 0b46e22
+commits: [ec107de]
+plan_head_before: 5fb5cd1
+plan_head_after: ec107de
 created: 2026-12-25
 human_pending: ["one recorded call of the real agent, 2 to 3 minutes; it answers the six questions in docs/2"]
 ---

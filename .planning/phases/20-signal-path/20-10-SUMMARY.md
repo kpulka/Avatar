@@ -5,8 +5,8 @@ status: complete
 type: execute
 requirements: [SIG-17]
 commits: 1
-plan_head_before: 5000ae7
-plan_head_after: fa3edb0
+plan_head_before: 92b673b
+plan_head_after: 513fb35
 created: "2026-12-25"
 human_pending: []
 ---
@@ -46,7 +46,7 @@ None. Three tests are new. Each one failed before the fix:
 | Check | Result |
 |---|---|
 | Verify command of the plan | 3 files, 22 tests, green |
-| Full gate on `fa3edb0` | green, 78 files, 866 tests |
+| Full gate on `513fb35` | green, 78 files, 866 tests |
 | Visual lock against `base-a` | `identical`, 10 frames, largest difference 0 |
 
 ## Not verified

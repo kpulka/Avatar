@@ -24,15 +24,15 @@ decisions:
 metrics:
   tasks: 5
   commits: 2
-  plan_head_before: 25044ec0aa065bebc27bb56318ec6fec6af4b8cc
-  plan_head_after: e4ea1ece04ad2742071699fc1bac23ec38358d9e
+  plan_head_before: 7e9e8c128c398753de73154c6a879b1439e33ff7
+  plan_head_after: 44c7c00f008e27b0c15e808a1c95517aee8bb945
 actuals:
   tokens: 6200
   tasks: 5
   commits: 2
 commits: 2
-plan_head_before: 25044ec0aa065bebc27bb56318ec6fec6af4b8cc
-plan_head_after: e4ea1ece04ad2742071699fc1bac23ec38358d9e
+plan_head_before: 7e9e8c128c398753de73154c6a879b1439e33ff7
+plan_head_after: 44c7c00f008e27b0c15e808a1c95517aee8bb945
 ---
 
 # Phase 12 Plan 02: Docs translation, wave 1 (core: roadmap, architecture, EL integration) Summary
@@ -43,15 +43,15 @@ The three foundation docs (92 + 137 + 186 lines) are now in English. Section ord
 
 | Commit | Message | Content |
 |---|---|---|
-| 3e5001b | docs(i18n): translate core set (0-roadmap, 1-architecture, 2-elevenlabs) to English | 3 docs translated, 176 lines changed each way |
-| e4ea1ec | test(i18n): enforce Gate A on translated core docs (docs/core scope) | `tests/language.test.ts`: new `docs/core` scope, enforced |
+| a83a504 | docs(i18n): translate core set (0-roadmap, 1-architecture, 2-elevenlabs) to English | 3 docs translated, 176 lines changed each way |
+| 44c7c00 | test(i18n): enforce Gate A on translated core docs (docs/core scope) | `tests/language.test.ts`: new `docs/core` scope, enforced |
 
 ## Task results
 
 1. **Pre-flight (links).** Outbound relative links were listed for each file. Every target is now a canonical 12-01 name: `1-architecture-and-3d-models.md`, `2-elevenlabs-wss-integration.md`, `3-lip-sync-and-coarticulation.md`, `4-audio-and-barge-in.md`, `5-shaders-and-realism.md`, `6-opensource-analysis-and-future.md`. The section link `[docs/2, section "SDK vs raw WSS"]` uses the translated heading text.
 2. **Translation.** Prose, headings, table headers and cells, code-block comments, and diagram labels are translated. Technical tokens stay verbatim: API/event/field names (`agent_response_correction`, `char_start_times_ms`, `morphTargetInfluences`), file paths, URLs, config keys, `jawOpen`/ARKit names, and the `docs/N` shorthand.
 3. **Terminology.** Glossary terms are used throughout (for example `barge-in`, `viseme`, `coarticulation`, `morph targets`, `AV sync`, `phase`, `risk register`). The Polish originals are not kept in parentheses, because the docs have no allowlist entry for them (see deviation 2).
-4. **Commit.** Translation commit `3e5001b`, gate-scope commit `e4ea1ec`.
+4. **Commit.** Translation commit `a83a504`, gate-scope commit `44c7c00`.
 
 ## Gate numbers
 
@@ -104,5 +104,5 @@ None.
 ## Self-Check: PASSED
 
 - Files exist: the three translated docs and `tests/language.test.ts` (checked by the gate run and `git diff --numstat`).
-- Commits `3e5001b` and `e4ea1ec` present; `git rev-list --count 25044ec..HEAD` = 2 before this SUMMARY commit.
+- Commits `a83a504` and `44c7c00` present; `git rev-list --count 7e9e8c1..HEAD` = 2 before this SUMMARY commit.
 - `npm run build` exit 0; `npx vitest run --dir tests` 51 files / 282 tests passed.

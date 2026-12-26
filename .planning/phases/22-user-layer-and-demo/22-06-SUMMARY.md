@@ -5,8 +5,8 @@ status: complete
 type: execute
 requirements: [USER-08]
 commits: 1
-plan_head_before: 0702ab0
-plan_head_after: e8a8754
+plan_head_before: 412cef9
+plan_head_after: bac4e65
 created: "2026-12-25"
 human_pending: ["listen to the demo once on a real machine and judge the lips"]
 ---

@@ -4,9 +4,9 @@ plan: 07
 status: complete
 type: execute
 requirements: [USER-09, USER-11]
-commits: [d74c336]
-plan_head_before: 8e5f689
-plan_head_after: d74c336
+commits: [5877ad8]
+plan_head_before: ec4d34d
+plan_head_after: 5877ad8
 created: "2026-12-25"
 human_pending:
   - "publish on a fresh host and look at the page once in a private window"

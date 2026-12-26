@@ -5,8 +5,8 @@ status: complete
 type: execute
 requirements: [QUAL-05]
 commits: 2
-plan_head_before: e99cbd1
-plan_head_after: 801eaef
+plan_head_before: ba7229a
+plan_head_after: 4dcef76
 created: 2026-11-24
 human_pending:
   - "CI lint/format steps: first GitHub run unobserved (DEFERRED-HUMAN, see 18-03-SUMMARY)"
@@ -20,8 +20,8 @@ human_pending:
 
 | Commit | Label | Content |
 |---|---|---|
-| 36c65e2 | `chore(lint): ESLint + Prettier config; fix violations` | `eslint.config.ts`, `.prettierrc.json`, `tests/layering-check.ts`, scripts, devDeps, rule violations fixed |
-| 801eaef | `style: prettier one-shot format` | formatting of `src/**/*.ts`, `tests/**/*.ts`, 2 config files; CI lint + format steps |
+| 60b0184 | `chore(lint): ESLint + Prettier config; fix violations` | `eslint.config.ts`, `.prettierrc.json`, `tests/layering-check.ts`, scripts, devDeps, rule violations fixed |
+| 4dcef76 | `style: prettier one-shot format` | formatting of `src/**/*.ts`, `tests/**/*.ts`, 2 config files; CI lint + format steps |
 
 Gate before and after the format commit: typecheck exit 0, lint exit 0, 75 files / 705 tests, build OK. The format sweep did expose three text-sensitive consumers, all fixed without touching tests: Prettier unquoting `'toast'` in `AppEvents` broke the ARCHITECTURE.md event-catalog test (fixed with `quoteProps: preserve`); Prettier on `src/style.css` broke `responsive-layout.test.ts` (CSS, JSON dictionary and JSON fixtures are now out of the format scope); one `eslint-disable` moved after reflow in `tests/speech-backend.test.ts`.
 
@@ -61,4 +61,4 @@ Observations: no `any` survived in `src/` beyond the DOM/JSON boundaries above; 
 
 ## Self-Check: PASSED
 
-Commits 36c65e2 and 801eaef exist on the branch; `npm run lint`, `npm run format:check`, typecheck, tests and build re-run green after the last commit.
+Commits 60b0184 and 4dcef76 exist on the branch; `npm run lint`, `npm run format:check`, typecheck, tests and build re-run green after the last commit.

@@ -8,7 +8,7 @@ status: executed
 stopped_at: "v1.3 and v1.4 executed (Phases 19-27), merged into implement/v1.1-refactor on 2026-12-25 (PR #1). Next: decisions of the owner (docs/9-directions.md). v1.1 owner-blocked: 11.2-03, 11.2-09, 13-03, 18-05, 18-06; partial: 13-04, 17-05, 18-03, 18-07."
 last_updated: "2026-12-25"
 last_activity: "2026-12-25"
-last_activity_desc: "v1.4 executed and checked at bbdb748: 1816 tests, 49 of 49 browser probes, public build 18 of 18, 3D picture identical to v1.3. Four code reviews by another model family."
+last_activity_desc: "v1.4 executed and checked at cb6f132: 1816 tests, 49 of 49 browser probes, public build 18 of 18, 3D picture identical to v1.3. Four code reviews by another model family."
 progress:
   total_phases: 29
   completed_phases: 19
@@ -124,7 +124,7 @@ Recent decisions affecting current work:
 - **A2** (człowiek): UAT F11 konwersacyjnie + zaadaptowany UAT **08-04** przez nowe Studio → Animacja (demo A2F, Przerwij, switch mid-speech, 60 FPS) — checklisty: `11-VERIFICATION.md` §3 i `TODO_humanInTheLoop.md` pkt 1
 - ~~**A3**: zamknięcie F11 — SUMMARY 11-01..11-06~~ — **WYKONANE 2026-09-12** (dodatkowo 11-07); zostaje `manual_uat: pass` w `11-VERIFICATION.md` i ROADMAP 11-07 [x] **po sesji UAT**
 - ~~**A4**: artefakty F8 — `08-VERIFICATION.md` + SUMMARY 08-01..03~~ — **WYKONANE 2026-09-12**; `08-VERIFICATION.md` ma `manual_uat: pending` (do zamknięcia po UAT 08-04)
-- ~~**A5**: commit checkpoint~~ — **WYKONANE 2026-09-12** — 5 commitów: `32dc05d` (gitignore+config), `e3da658` (src+public), `20b2874` (testy), `856797a` (a2f scaffold), `7da0052` (kanon .planning+docs); repo przedtem śledziło **tylko 14 plików docs** — cały kod był nieśledzony
+- ~~**A5**: commit checkpoint~~ — **WYKONANE 2026-09-12** — 5 commitów: `f92485c` (gitignore+config), `e3da658` (src+public), `20b2874` (testy), `856797a` (a2f scaffold), `7da0052` (kanon .planning+docs); repo przedtem śledziło **tylko 14 plików docs** — cały kod był nieśledzony
 - ~~**A6**: aktualizacja `TODO_humanInTheLoop.md` do ścieżek nowego Studio~~ — **WYKONANE wcześniej (2026-09-10/11)**
 - **B1** (człowiek): środowisko F9 — **w praktyce gotowe**: CUDA 12.9/13.2, TensorRT 10.13 (pip), Python 3.10, SDK zbudowany, 4 modele A2F pobrane; preflight: 9×PASS + 2×WARN (tylko `CUDA_PATH`/`TENSORRT_ROOT_DIR` — kosmetyczne). Zostaje wolny commit/RAM na build silników
 - **B2**: `/gsd-execute-phase 9` od 09-01 — start po odblokowaniu OOM (patrz Blockers); potem 09-02..09-04 (rig ARKit-52 z `avatar.glb`, `extract_rig.py` czeka na szablon topologii NPZ z wyjścia A2F)

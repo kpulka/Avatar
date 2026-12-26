@@ -4,9 +4,9 @@ plan: 02
 status: complete
 type: execute
 requirements: [VIEW-03, VIEW-04, VIEW-05]
-commits: [fe18641, df3e58b]
-plan_head_before: 3614916
-plan_head_after: df3e58b
+commits: [040ed9c, e4ff1a6]
+plan_head_before: d4566fe
+plan_head_after: e4ff1a6
 created: "2026-12-25"
 human_pending:
   - "Listen with NVDA: loading is heard as two sentences; the setting silences the answers."
@@ -37,7 +37,7 @@ human_pending:
 8 new tests failed before the change (loader, setting, Privacy and next-step links, notice text, narrow CSS).
 
 ## Checks
-Full gate: typecheck, lint, format, build pass; 1567 of 1567 tests. Smoke as expected. Probes 45/45, `sub-path-build` skipped. Visual lock: identical. UI lock (on fe18641): 12 of 42 states differ, all idle and Settings states.
+Full gate: typecheck, lint, format, build pass; 1567 of 1567 tests. Smoke as expected. Probes 45/45, `sub-path-build` skipped. Visual lock: identical. UI lock (on 040ed9c): 12 of 42 states differ, all idle and Settings states.
 
 ## Head, measured
 Pixels of the avatar under the card (picture without the interface, rows down to the chin): 0 at 1440x900, 390x844, 360x640, 320x480, 844x390, at rest and after the demo, also with both links. At 300x300 the notice covers the chin (and the link the hair and forehead after the demo); the eyes are free.

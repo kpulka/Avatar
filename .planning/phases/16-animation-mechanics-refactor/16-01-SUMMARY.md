@@ -9,8 +9,8 @@ key-files:
   modified: [src/lipsync/face-controller.ts, src/features/animation-controller.ts]
 status: complete
 commits: 2
-plan_head_before: baba904dcb9e14135dae0997d450a0f4752dfd76
-plan_head_after: afe66bb7cf7287f9520bfd4a2eef9d9bd3ef5818
+plan_head_before: 858619f922d5ce402404f39e8e30e4fd7c1c739b
+plan_head_after: 36b32a43712f9f23968d5855891438fc460ffd0b
 actuals:
   tasks: 4
   commits: 2

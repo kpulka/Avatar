@@ -5,8 +5,8 @@ status: complete
 type: execute
 requirements: [SIG-01, SIG-05]
 commits: 4
-plan_head_before: c75ea71
-plan_head_after: 8335bdd
+plan_head_before: ad65e15
+plan_head_after: 5eb6ddb
 created: "2026-12-25"
 human_pending:
   - "Mute and unmute with a real microphone and a live agent."

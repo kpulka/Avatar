@@ -5,8 +5,8 @@ status: partial
 type: execute
 requirements: [QUAL-02]
 commits: 1
-plan_head_before: cda8128
-plan_head_after: e2573c0
+plan_head_before: f852caf
+plan_head_after: 1661467
 created: 2026-11-24
 human_pending:
   - "CI green on GitHub: DEFERRED-HUMAN (owner pushes; the first run and its runtime are unobserved)"
@@ -51,4 +51,4 @@ human_pending:
 
 ## Self-Check: PASSED
 
-`.github/workflows/ci.yml` exists; commit e2573c0 is on the branch.
+`.github/workflows/ci.yml` exists; commit 1661467 is on the branch.

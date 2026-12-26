@@ -3,7 +3,7 @@ phase: 21-one-owner
 type: context
 milestone: v1.3
 created: "2026-12-25"
-base_commit: 31a301e
+base_commit: e0075ce
 ---
 
 # Phase 21 context: one owner each

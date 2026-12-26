@@ -5,8 +5,8 @@ status: complete
 type: execute
 requirements: [SIG-11]
 commits: 2
-plan_head_before: abbda3c
-plan_head_after: 11fe3c9
+plan_head_before: 51efb90
+plan_head_after: 1042202
 created: "2026-12-25"
 human_pending: []
 ---

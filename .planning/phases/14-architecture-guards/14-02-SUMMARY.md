@@ -24,8 +24,8 @@ key-files:
     - docs/4-audio-and-barge-in.md
 status: complete
 commits: 2
-plan_head_before: cd05aff99e601734f7f69def6df3d149468aedea
-plan_head_after: 53b7a85
+plan_head_before: 3a8f1967063bdd5908c1464eeef5523f47f79b8a
+plan_head_after: cb878cc
 actuals:
   tasks: 5
   commits: 2
@@ -61,4 +61,4 @@ None.
 
 ## Self-Check: PASSED
 
-`tests/layering-rules.ts`, `tests/layering.test.ts`, `src/realism/anim-config.ts`, `src/realism/alloc-probe.ts` exist; `src/lipsync/anim-config.ts` and `src/lipsync/alloc-probe.ts` do not; commits eb7a5de and 53b7a85 are ancestors of HEAD; `grep -rn "lipsync/anim-config\|lipsync/alloc-probe" src tests docs` returns nothing.
+`tests/layering-rules.ts`, `tests/layering.test.ts`, `src/realism/anim-config.ts`, `src/realism/alloc-probe.ts` exist; `src/lipsync/anim-config.ts` and `src/lipsync/alloc-probe.ts` do not; commits a67e80c and cb878cc are ancestors of HEAD; `grep -rn "lipsync/anim-config\|lipsync/alloc-probe" src tests docs` returns nothing.

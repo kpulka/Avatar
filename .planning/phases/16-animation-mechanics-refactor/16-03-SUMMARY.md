@@ -9,8 +9,8 @@ key-files:
   modified: [src/lipsync/face-controller.ts, tests/face-controller-transitions.test.ts, tests/barge-in-pipeline.test.ts]
 status: complete
 commits: 2
-plan_head_before: 8277538
-plan_head_after: a972aee
+plan_head_before: 6af54c2
+plan_head_after: cc27a1b
 actuals:
   tasks: 5
   commits: 2

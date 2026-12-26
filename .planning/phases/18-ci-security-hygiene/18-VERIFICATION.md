@@ -32,7 +32,7 @@ manual_uat: pending
 | QUAL-02 | workflow and badge URL in README are real; badge shows "no status" until the first run | PARTIAL (first green run DEFERRED-HUMAN) |
 | QUAL-03 | LICENSE is All Rights Reserved (owner decision 2026-11-19, not MIT); THIRD-PARTY-NOTICES verified against installed manifests. GitHub detection of an ARR file cannot apply | PASS (wording approval DEFERRED-HUMAN) |
 | QUAL-04 | CONTRIBUTING lists setup, all commands, gates, language rule, PR rules; updated for `verify` | PASS |
-| QUAL-05 | two labeled commits (36c65e2, 801eaef); single-source layering rule proven by a negative probe | PASS |
+| QUAL-05 | two labeled commits (60b0184, 4dcef76); single-source layering rule proven by a negative probe | PASS |
 | QUAL-06 | demo not built | PENDING (18-05 BLOCKED) |
 | QUAL-07 | dispositions, metadata checklist, size table not done | PENDING (18-06 BLOCKED) |
 | QUAL-08 | `npm run verify` exists and is green locally; README Verification final. The cold-clone proof is 13-02's earlier run plus a first CI run that has not happened | PARTIAL |
@@ -49,7 +49,7 @@ manual_uat: pending
 
 - 14-01/14-02 outputs consumed: `typecheck` step in CI, layering rule data and decision code in ESLint. Single source held.
 - 13-01 slots: CI badge filled; license section filled (18-02); demo link slot still open (18-05).
-- 12-01 language gate runs inside `npm test` and so inside CI and `verify`. One gap found: it matches diacritics only, so two Polish labels without diacritics in `animation-sources.ts` passed it; translated in 3231a7f and pinned by a test.
+- 12-01 language gate runs inside `npm test` and so inside CI and `verify`. One gap found: it matches diacritics only, so two Polish labels without diacritics in `animation-sources.ts` passed it; translated in c180d74 and pinned by a test.
 - Milestone close-out prep delivered in 18-07-SUMMARY (not applied to ROADMAP / STATE / REQUIREMENTS by this executor).
 
 ## 5. Result

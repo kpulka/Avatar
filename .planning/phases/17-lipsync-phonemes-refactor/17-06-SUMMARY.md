@@ -18,8 +18,8 @@ key-files:
     - .planning/phases/17-lipsync-phonemes-refactor/17-VERIFICATION.md
 status: complete
 commits: 3
-plan_head_before: 45533fff8fc516df1c537625bc9dda32278f1a18
-plan_head_after: b47d4bac786ecd038f75d6b1e7df257a8722583b
+plan_head_before: f3a970c0ee3ee47ba907aa70a2e5f103f7cd0eb3
+plan_head_after: a3aed401540d14b964ed3d0996d2e9cb4840e6ee
 actuals:
   tasks: 3
   commits: 3

@@ -9,8 +9,8 @@ key-files:
   modified: [src/lipsync/face-controller.ts, src/lipsync/viseme-scheduler.ts, src/lipsync/procedural-blink.ts, src/lipsync/demo-frames.ts, src/lipsync/a2f-parser.ts, src/lipsync/viseme-overrides.ts, src/realism/gaze-saccades.ts, src/realism/head-micro-movements.ts, src/realism/emotion-layer.ts, src/audio/audio-engine.ts, src/app/container.ts]
 status: complete
 commits: 3
-plan_head_before: 1d00b79
-plan_head_after: bc77204
+plan_head_before: 03d9f0d
+plan_head_after: 16d4142
 actuals:
   tasks: 6
   commits: 3

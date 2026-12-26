@@ -9,8 +9,8 @@ key-files:
   modified: [src/lipsync/animation-sources.ts, src/lipsync/animation-router.ts, src/lipsync/face-controller.ts, src/types/avatar.ts, tests/animation-router.test.ts]
 status: complete
 commits: 2
-plan_head_before: f7c4dd8
-plan_head_after: b5bee7c
+plan_head_before: 6c6c10a
+plan_head_after: 05e40c5
 actuals:
   tasks: 5
   commits: 2

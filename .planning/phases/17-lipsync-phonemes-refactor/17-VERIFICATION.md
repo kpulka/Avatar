@@ -88,4 +88,4 @@ No FAIL findings exist because nothing was run live; the first human session may
 
 ## Addendum 2026-11-24 (post-audit)
 
-The T-8 gap is closed by commit 03bd9da. `tests/a2f-parser.test.ts` now pins empty frames, duplicate `frame_time`, absent `fps` (defaults to 60) and non-numeric `fps` (60). The parser needed no change. 17-05 live UAT remains DEFERRED-HUMAN.
+The T-8 gap is closed by commit 2738c15. `tests/a2f-parser.test.ts` now pins empty frames, duplicate `frame_time`, absent `fps` (defaults to 60) and non-numeric `fps` (60). The parser needed no change. 17-05 live UAT remains DEFERRED-HUMAN.
